@@ -1,0 +1,24 @@
+[package]
+name = "sieve-service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "sieve-service"
+path = "src/main.rs"
+
+[dependencies]
+sieve-core = { path = "../sieve-core" }
+tokio = { version = "1.43", features = ["full"] }
+serde_json = "1.0"
+windows-service = "0.7"
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_System_Services",
+    "Win32_System_Threading",
+] }
+
+[build-dependencies]
+winresource = "0.1"

@@ -1,0 +1,3363 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+<title>Sieve</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --sidebar: #0f131b;
+    --card: #141923;
+    --card-hover: #19202d;
+    --input: #0d1118;
+    --border: #232b3a;
+    --border-bright: #334155;
+    --text: #f1f5f9;
+    --muted: #8b98ae;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --green: #22c55e;
+    --green-dim: rgba(34, 197, 94, 0.14);
+    --amber: #f59e0b;
+    --amber-dim: rgba(245, 158, 11, 0.14);
+    --red: #ef4444;
+    --red-dim: rgba(239, 68, 68, 0.14);
+    --topbar-bg: rgba(15, 19, 27, 0.65);
+    --btn-bg: #1c2433;
+    --btn-hover: #253044;
+    --seg-active: #1f293a;
+    --cat-bg: #1a2232;
+    --cat-text: #94a3b8;
+    --chip-text: #cbd5e1;
+    --ok-text: #86efac;
+    --warn-text: #fcd34d;
+    --err-text: #fca5a5;
+    --nav-active-text: #93c5fd;
+    --pill-blue-text: #60a5fa;
+    --toast-bg: #1d2534;
+    --toast-err-text: #fecaca;
+    --drawer-bg: #101622;
+    --drawer-ok: #0e1a15;
+    --drawer-warn: #1c160d;
+    --drawer-err: #1f1114;
+    --log-bg: #080a0f;
+    --log-text: #c7d2e4;
+    --log-tag-tls: #86efac;
+    --log-tag-http: #93c5fd;
+    --log-tag-dns: #d8b4fe;
+    --log-tag-err: #fca5a5;
+    --log-tag-sys: #cbd5e1;
+    --mono: "Cascadia Code", "Consolas", monospace;
+    --sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+
+  :root[data-theme="light"] {
+    --bg: #f1f5f9;
+    --sidebar: #ffffff;
+    --card: #ffffff;
+    --card-hover: #f8fafc;
+    --input: #f8fafc;
+    --border: #cbd5e1;
+    --border-bright: #94a3b8;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --green: #16a34a;
+    --green-dim: rgba(22, 163, 74, 0.12);
+    --amber: #d97706;
+    --amber-dim: rgba(217, 119, 6, 0.12);
+    --red: #dc2626;
+    --red-dim: rgba(220, 38, 38, 0.12);
+    --topbar-bg: rgba(255, 255, 255, 0.88);
+    --btn-bg: #f1f5f9;
+    --btn-hover: #e2e8f0;
+    --seg-active: #ffffff;
+    --cat-bg: #e2e8f0;
+    --cat-text: #334155;
+    --chip-text: #1e293b;
+    --ok-text: #15803d;
+    --warn-text: #b45309;
+    --err-text: #b91c1c;
+    --nav-active-text: #1d4ed8;
+    --pill-blue-text: #1d4ed8;
+    --toast-bg: #0f172a;
+    --toast-err-text: #fecaca;
+    --drawer-bg: #ffffff;
+    --drawer-ok: #ecfdf5;
+    --drawer-warn: #fffbeb;
+    --drawer-err: #fef2f2;
+    --log-bg: #0f172a;
+    --log-text: #e2e8f0;
+    --log-tag-tls: #86efac;
+    --log-tag-http: #93c5fd;
+    --log-tag-dns: #d8b4fe;
+    --log-tag-err: #fca5a5;
+    --log-tag-sys: #cbd5e1;
+  }
+  @media (prefers-color-scheme: light) {
+    :root[data-theme="system"] {
+      --bg: #f1f5f9;
+      --sidebar: #ffffff;
+      --card: #ffffff;
+      --card-hover: #f8fafc;
+      --input: #f8fafc;
+      --border: #cbd5e1;
+      --border-bright: #94a3b8;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --green: #16a34a;
+      --green-dim: rgba(22, 163, 74, 0.12);
+      --amber: #d97706;
+      --amber-dim: rgba(217, 119, 6, 0.12);
+      --red: #dc2626;
+      --red-dim: rgba(220, 38, 38, 0.12);
+      --topbar-bg: rgba(255, 255, 255, 0.88);
+      --btn-bg: #f1f5f9;
+      --btn-hover: #e2e8f0;
+      --seg-active: #ffffff;
+      --cat-bg: #e2e8f0;
+      --cat-text: #334155;
+      --chip-text: #1e293b;
+      --ok-text: #15803d;
+      --warn-text: #b45309;
+      --err-text: #b91c1c;
+      --nav-active-text: #1d4ed8;
+      --pill-blue-text: #1d4ed8;
+      --toast-bg: #0f172a;
+      --toast-err-text: #fecaca;
+      --drawer-bg: #ffffff;
+      --drawer-ok: #ecfdf5;
+      --drawer-warn: #fffbeb;
+      --drawer-err: #fef2f2;
+      --log-bg: #0f172a;
+      --log-text: #e2e8f0;
+      --log-tag-tls: #86efac;
+      --log-tag-http: #93c5fd;
+      --log-tag-dns: #d8b4fe;
+      --log-tag-err: #fca5a5;
+      --log-tag-sys: #cbd5e1;
+    }
+  }
+  :root[data-density="compact"] .card { padding: 11px 13px; }
+  :root[data-density="compact"] .content { padding: 12px 16px 18px; }
+  :root[data-density="compact"] .view { gap: 9px; }
+  :root[data-density="compact"] .nav-btn { padding: 7px 10px; font-size: 12px; }
+  :root[data-density="compact"] .metric { padding: 9px 11px; }
+  :root[data-density="compact"] .hero { padding: 15px 18px; }
+
+  .log-row { display: flex; gap: 6px; padding: 1px 0; border-bottom: 1px solid rgba(148,163,184,0.06); }
+  .log-tag { font-weight: 700; font-size: 10.5px; padding: 0 5px; border-radius: 4px; flex-shrink: 0; align-self: flex-start; }
+  .log-tag.tls { background: rgba(34,197,94,0.16); color: var(--log-tag-tls); }
+  .log-tag.http { background: rgba(59,130,246,0.18); color: var(--log-tag-http); }
+  .log-tag.dns { background: rgba(168,85,247,0.18); color: var(--log-tag-dns); }
+  .log-tag.err { background: rgba(239,68,68,0.2); color: var(--log-tag-err); }
+  .log-tag.sys { background: rgba(148,163,184,0.16); color: var(--log-tag-sys); }
+  .data-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .data-table th { text-align: left; padding: 6px 8px; color: var(--muted); border-bottom: 1px solid var(--border); font-weight: 600; }
+  .data-table td { padding: 6px 8px; border-bottom: 1px solid rgba(148,163,184,0.1); font-family: var(--mono); }
+  .relay-chip { font-size: 10px; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--border-bright); background: transparent; color: var(--muted); cursor: pointer; }
+  .relay-chip.on { border-color: rgba(245,158,11,0.55); background: var(--amber-dim); color: var(--warn-text); }
+  .inline-badge { font-size: 10.5px; font-family: var(--mono); padding: 2px 6px; border-radius: 5px; }
+  .batch-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .qr-wrap { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 6px; }
+  .qr-warn { font-size: 11px; color: var(--warn-text); text-align: center; max-width: 196px; }
+  :root[data-theme="light"] .toast { color: #f1f5f9; }
+  :root[data-theme="light"] .pill.amber { color: var(--warn-text); }
+  @media (prefers-color-scheme: light) {
+    :root[data-theme="system"] .toast { color: #f1f5f9; }
+    :root[data-theme="system"] .pill.amber { color: var(--warn-text); }
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; overflow: hidden; user-select: none; }
+
+  .app { display: flex; height: 100vh; width: 100vw; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 226px; min-width: 226px; background: var(--sidebar); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; padding: 18px 12px; gap: 6px;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; padding: 4px 10px 18px 10px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+  .brand-logo {
+    width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(180deg, #1e3354, #111c30);
+    border: 1px solid #2f4b78; display: flex; align-items: center; justify-content: center; position: relative;
+    box-shadow: inset 0 1px 0 rgba(168, 231, 255, 0.14);
+  }
+  .brand-logo .elek-dot { fill: #64748b; transition: fill .25s, filter .25s; }
+  .brand-logo.on { border-color: rgba(73, 227, 187, 0.45); }
+  .brand-logo.on .elek-dot { fill: #49e3bb; filter: drop-shadow(0 0 3px rgba(73, 227, 187, 0.7)); }
+  .brand-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; line-height: 1.1; }
+  .brand-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+  .nav-btn {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 9px;
+    border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500;
+    cursor: pointer; text-align: left; transition: all .15s;
+  }
+  .nav-btn:hover { background: var(--card); color: var(--text); }
+  .nav-btn.active { background: rgba(59, 130, 246, 0.14); color: var(--nav-active-text); border-color: rgba(59, 130, 246, 0.35); }
+  .nav-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+  .sidebar-footer { margin-top: auto; padding: 12px 10px 4px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--input); border: 1px solid var(--border); }
+  .pill.green { color: var(--green); background: var(--green-dim); border-color: rgba(34,197,94,.3); }
+  .pill.amber { color: var(--amber); background: var(--amber-dim); border-color: rgba(245,158,11,.3); }
+  .pill.red { color: var(--red); background: var(--red-dim); border-color: rgba(239,68,68,.3); }
+  .pill.blue { color: var(--pill-blue-text); background: rgba(59,130,246,.14); border-color: rgba(59,130,246,.3); }
+
+  /* Main content */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .topbar {
+    height: 54px; min-height: 54px; padding: 0 22px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; background: var(--topbar-bg);
+  }
+  .topbar h1 { font-size: 15.5px; font-weight: 600; }
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+
+  .content { flex: 1; overflow-y: auto; padding: 20px 22px 28px; }
+  .view { display: none; flex-direction: column; gap: 14px; width: 100%; max-width: 1480px; margin: 0 auto; }
+  .view.active { display: flex; }
+
+  .banner {
+    padding: 10px 14px; border-radius: 9px; border: 1px solid rgba(245,158,11,.35); background: var(--amber-dim);
+    color: var(--warn-text); font-size: 12px; display: none; align-items: center; justify-content: space-between; gap: 12px;
+    width: 100%; max-width: 1480px; margin: 0 auto 12px auto;
+  }
+  .banner.show { display: flex; }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .card-title { font-size: 13px; font-weight: 600; color: var(--text); display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .card-sub { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+
+  /* Hero Connect Card */
+  .hero {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 24px;
+    background: radial-gradient(circle at 85% 50%, rgba(59,130,246,0.12), transparent 55%), var(--card);
+  }
+  .hero.on { background: radial-gradient(circle at 85% 50%, rgba(34,197,94,0.14), transparent 55%), var(--card); border-color: rgba(34,197,94,.3); }
+  .hero h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+  .hero p { font-size: 12.5px; color: var(--muted); margin-top: 6px; max-width: 680px; line-height: 1.5; }
+  .power-btn {
+    min-width: 148px; height: 50px; border-radius: 12px; border: 1px solid rgba(59,130,246,.5);
+    background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: all .18s;
+  }
+  .power-btn:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
+  .power-btn:disabled { opacity: .6; cursor: not-allowed; }
+  .power-btn.on { background: var(--green-dim); color: var(--green); border-color: rgba(34,197,94,.45); }
+  .power-btn.on:hover:not(:disabled) { background: rgba(34,197,94,.22); }
+
+  .metric { background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .metric-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  .metric-val { font-size: 19px; font-weight: 700; margin-top: 4px; font-family: var(--mono); }
+
+  .gsb-bar { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 16px;
+    background:linear-gradient(105deg,rgba(59,130,246,.10),transparent 65%),var(--card); }
+  .gsb-bar svg { color:var(--accent); flex:none; }
+  .gsb-bar.active { border-color:rgba(34,197,94,.4); }
+  .gsb-bar.active svg { color:var(--green); }
+  .gsb-body { flex:1 1 230px; min-width:0; }
+  .gsb-body strong { font-size:13px; }
+  .gsb-body .card-sub { margin-top:3px; overflow-wrap:anywhere; }
+  #gsbFeedback { color:var(--text); }
+  #gsbFeedback:empty { display:none; }
+  .gsb-bar .row { margin-left:auto; }
+  .gsb-bar button[hidden] { display:none; }
+
+  .gsb-options { flex-basis:100%; border-top:1px solid var(--border); padding-top:9px; }
+  .gsb-options label, .update-controls label { cursor:pointer; display:flex; align-items:center; gap:7px; font-size:12px; }
+  .gsb-options input, .update-controls input { accent-color:var(--accent); }
+  .gsb-options .btn { margin-left:auto; }
+  #historyPanel { flex-basis:100%; border-top:1px solid var(--border); padding-top:10px; }
+  #historyFilter { width:auto; padding:5px 8px; }
+  #historySummary { display:flex; flex-wrap:wrap; gap:10px 22px; margin:10px 0; font-size:12px; }
+  .history-scroll { overflow:auto; max-height:232px; }
+  #historyPanel table { width:100%; border-collapse:collapse; font-size:12px; }
+  #historyPanel td, #historyPanel th { text-align:left; padding:7px 6px; border-bottom:1px solid var(--border); }
+  #historyPanel th { color:var(--muted); position:sticky; top:0; background:var(--card); }
+  .history-value { font-variant-numeric:tabular-nums; min-width:110px; }
+  .history-value i { display:block; margin-top:4px; height:3px; border-radius:2px; background:var(--accent); }
+  .history-value i.direct { background:var(--muted); }
+  .update-controls { margin-top:10px; }
+  #updateRepo { flex:1 1 215px; }
+  #updateStatus { margin-top:9px; overflow-wrap:anywhere; }
+  #updateInstall[hidden] { display:none; }
+  /* Readiness Strip */
+  .step-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .step-item {
+    display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-radius: 8px;
+    background: var(--input); border: 1px solid var(--border); font-size: 11.5px; color: var(--muted);
+  }
+  .step-item.ok { border-color: rgba(34,197,94,.4); color: var(--ok-text); background: var(--green-dim); }
+  .step-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .step-item.ok .step-dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+  /* Controls */
+  .btn {
+    padding: 7px 13px; border-radius: 8px; border: 1px solid var(--border-bright); background: var(--btn-bg);
+    color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; transition: all .15s; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--btn-hover); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn.danger { background: var(--red-dim); border-color: rgba(239,68,68,.35); color: var(--err-text); }
+  .btn.warn { background: var(--amber-dim); border-color: rgba(245,158,11,.35); color: var(--warn-text); }
+  .btn.sm { padding: 4px 10px; font-size: 11px; }
+
+  input[type="text"], input[type="number"], select, textarea {
+    background: var(--input); border: 1px solid var(--border); border-radius: 8px; color: var(--text);
+    padding: 8px 11px; font-size: 12.5px; font-family: var(--sans); outline: none; width: 100%; user-select: text;
+  }
+  input[type="text"]:focus, input[type="number"]:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .mono { font-family: var(--mono); }
+
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row-nowrap { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+  /* Toggle switch */
+  .switch { position: relative; width: 38px; height: 21px; flex-shrink: 0; display: inline-block; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; cursor: pointer; background: #252e3f; border: 1px solid var(--border-bright);
+    border-radius: 999px; transition: .2s;
+  }
+  .slider::before {
+    content: ""; position: absolute; height: 15px; width: 15px; left: 2px; top: 2px; border-radius: 50%;
+    background: #cbd5e1; transition: .2s;
+  }
+  .switch input:checked + .slider { background: rgba(34,197,94,.28); border-color: var(--green); }
+  .switch input:checked + .slider::before { transform: translateX(17px); background: var(--green); }
+
+  /* Segment chips */
+  .seg { display: flex; gap: 6px; background: var(--input); padding: 4px; border-radius: 9px; border: 1px solid var(--border); }
+  .seg button {
+    flex: 1; padding: 7px 10px; border: none; border-radius: 6px; background: transparent; color: var(--muted);
+    font-size: 12px; font-weight: 500; cursor: pointer; transition: .15s;
+  }
+  .seg button.active { background: var(--seg-active); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border-bright); }
+
+  /* Profiles */
+  .profile-card { background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .profile-card:hover { border-color: var(--border-bright); }
+  .profile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .profile-name { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .cat-badge { font-size: 10px; padding: 2px 6px; border-radius: 5px; background: var(--cat-bg); color: var(--cat-text); white-space: nowrap; }
+
+  .log-box {
+    background: var(--log-bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    font-family: var(--mono); font-size: 11.5px; color: var(--log-text); height: clamp(260px, 38vh, 520px); overflow-y: auto;
+    white-space: pre-wrap; word-break: break-word; user-select: text; line-height: 1.55;
+  }
+
+  .qr-frame { background: #f8fafc; padding: 10px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; width: 196px; height: 196px; flex-shrink: 0; }
+  .qr-frame svg { width: 176px; height: 176px; }
+
+  .ping-bar-wrap { flex: 1; height: 8px; background: #0a0d12; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+  .ping-bar { height: 100%; border-radius: 999px; background: var(--green); transition: width .3s; }
+
+  .chip-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 140px; overflow-y: auto; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 6px; background: var(--input); border: 1px solid var(--border); color: var(--chip-text); }
+  .chip button { border: none; background: transparent; color: var(--err-text); cursor: pointer; font-size: 12px; line-height: 1; padding: 0 2px; }
+
+  .diag-result { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--input); border: 1px solid var(--border); display: none; }
+  .diag-result.show { display: block; }
+  .diag-result.ok { border-color: rgba(34,197,94,.45); }
+  .diag-result.fail { border-color: rgba(239,68,68,.45); }
+  .diag-result.pending { border-color: rgba(59,130,246,.45); }
+
+  .import-panel { display: none; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .import-panel.show { display: flex; }
+
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; padding: 10px 16px; border-radius: 9px;
+    background: var(--toast-bg); border: 1px solid var(--border-bright); color: var(--text); font-size: 12px;
+    opacity: 0; pointer-events: none; transform: translateY(8px); transition: all .2s; z-index: 999; max-width: 420px;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.err { border-color: rgba(239,68,68,.55); color: var(--toast-err-text); }
+
+  /* Bottom Preparation / Auto-Repair Drawer */
+  .prep-drawer {
+    display: none; border-top: 1px solid var(--border-bright); background: var(--drawer-bg);
+    padding: 12px 24px; flex-shrink: 0;
+  }
+  .prep-drawer.show { display: block; }
+  .prep-drawer.ok { border-top-color: rgba(34,197,94,.5); background: var(--drawer-ok); }
+  .prep-drawer.warn { border-top-color: rgba(245,158,11,.55); background: var(--drawer-warn); }
+  .prep-drawer.err { border-top-color: rgba(239,68,68,.55); background: var(--drawer-err); }
+  .prep-inner { max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+  .prep-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .prep-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
+  .prep-detail { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .prep-track { width: 100%; height: 6px; border-radius: 999px; background: #080b10; border: 1px solid var(--border); overflow: hidden; }
+  .prep-bar { height: 100%; width: 0%; border-radius: 999px; background: var(--accent); transition: width .25s ease, background .25s ease; }
+  .prep-drawer.ok .prep-bar { background: var(--green); }
+  .prep-drawer.warn .prep-bar { background: var(--amber); }
+  .prep-drawer.err .prep-bar { background: var(--red); }
+  .prep-steps { display: flex; flex-wrap: wrap; gap: 6px; }
+  .prep-step {
+    font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--input); color: var(--muted);
+  }
+  .prep-step.active { border-color: rgba(59,130,246,.55); color: var(--nav-active-text); background: rgba(59,130,246,.14); }
+  .prep-step.done { border-color: rgba(34,197,94,.45); color: var(--ok-text); background: var(--green-dim); }
+  .prep-close {
+    border: none; background: transparent; color: var(--muted); font-size: 18px; line-height: 1;
+    cursor: pointer; padding: 2px 6px; border-radius: 6px;
+  }
+  .prep-close:hover { background: rgba(255,255,255,.08); color: var(--text); }
+
+  /* In-app dark confirm modal (replaces native browser confirm()) */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(5, 7, 11, 0.72); display: none;
+    align-items: center; justify-content: center; z-index: 1200; backdrop-filter: blur(2px);
+  }
+  .modal-backdrop.show { display: flex; }
+  .modal-box {
+    width: min(440px, 92vw); background: var(--card); border: 1px solid var(--border-bright);
+    border-radius: 14px; padding: 20px 22px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+  .modal-title { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+  .modal-msg { font-size: 12.5px; color: var(--muted); line-height: 1.55; margin-bottom: 18px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  @media (min-width: 1320px) {
+    .content { padding: 24px 32px 32px; }
+    .topbar { padding: 0 32px; }
+    .hero { padding: 26px 28px; }
+    #profilesGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 1040px) {
+    .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: 1fr; }
+    .sidebar { width: 204px; min-width: 204px; }
+  }
+
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-thumb { background: #293244; border-radius: 999px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo" id="brandLogo">
+        <svg width="24" height="24" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+          <path d="M21 25h58" stroke="#b2ebff" stroke-width="11" stroke-linecap="round"/>
+          <path d="M31 44h38" stroke="#87d7ff" stroke-width="11" stroke-linecap="round"/>
+          <path d="M41 63h18" stroke="#6ec8f7" stroke-width="11" stroke-linecap="round"/>
+          <circle class="elek-dot" cx="50" cy="81" r="7.5"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">Sieve</div>
+        <div class="brand-sub" id="brandSub">v1 · Rust · Sürücüsüz</div>
+      </div>
+    </div>
+
+    <button class="nav-btn active" data-tab="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L3 7v6c0 5.5 3.8 10 9 11 5.2-1 9-5.5 9-11V7l-9-5z"/></svg>
+      Ana Sayfa &amp; Sağlık
+    </button>
+    <button class="nav-btn" data-tab="sites">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+      Siteler &amp; CDN
+    </button>
+    <button class="nav-btn" data-tab="hotspot">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14 0M8.5 16a6 6 0 0 1 7 0M12 20h.01"/></svg>
+      Hotspot Paylaşım
+    </button>
+    <button class="nav-btn" data-tab="dns">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2"/></svg>
+      DNS &amp; Şeffaflık
+    </button>
+    <button class="nav-btn" data-tab="system">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Sistem &amp; Kalkan
+    </button>
+
+    <div class="sidebar-footer">
+      <div>Sıfır kernel sürücüsü (WinDivert yok)</div>
+      <div>Anti-cheat &amp; Banka kalkanı açık</div>
+      <div style="margin-top:6px;">
+        <span class="pill blue" id="svcBadge">Servis kontrol ediliyor…</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <header class="topbar">
+      <h1 id="pageTitle">Ana Sayfa &amp; Sağlık</h1>
+      <div class="topbar-right">
+        <span class="pill" id="statusPill">Durduruldu</span>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="banner" id="serviceBanner">
+        <span>SieveService henüz kurulu veya çalışır değil. Tek tıkla hazırlayıp bağlanabilirsiniz.</span>
+        <button class="btn primary sm" id="bannerFixBtn" type="button">Tek Tıkla Hazırla &amp; Bağlan</button>
+      </div>
+      <div class="banner" id="conflictBanner"></div>
+
+      <!-- TAB 1: HOME -->
+      <section class="view active" id="view-home">
+        <div class="card" id="onboardingCard" style="display:none; border-color:rgba(59,130,246,0.45); background:linear-gradient(135deg, rgba(59,130,246,0.12), var(--card) 60%);">
+          <div class="row-between">
+            <div>
+              <div style="font-size:14px; font-weight:700;">Hızlı Başlangıç Sihirbazı</div>
+              <div class="card-sub" style="margin-top:3px;">Tek tıkla en hızlı DoH sunucusunu bulup <b>Akıllı Otomatik + DoT Yedeği + Anti-Cheat Kalkanı</b> ile korumayı başlatalım.</div>
+            </div>
+            <div class="row-nowrap">
+              <button class="btn primary sm" id="onboardingApplyBtn" type="button">Önerilen Kurulumu Uygula</button>
+              <button class="btn sm" id="onboardingDismissBtn" type="button">Kapat</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card hero" id="heroCard">
+          <div>
+            <h2 id="heroHeading">Sieve Koruması Kapalı</h2>
+            <p id="heroDesc">Akıllı Otomatik mod web siteleri için bağlantı yöntemini seçer. Kalkan kapsamındaki oyunlar ve bankalar doğrudan bağlanır.</p>
+          </div>
+          <button class="power-btn" id="powerBtn">
+            <span>Bağlan</span>
+          </button>
+        </div>
+
+        <div class="card gsb-bar" id="gsbBar">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M2 8a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/>
+            <circle cx="12" cy="19.5" r="1.4" fill="currentColor" stroke="none"/>
+          </svg>
+          <div class="gsb-body">
+            <strong id="gsbTitle">GSBWiFi · KYK yurt ağı</strong>
+            <div class="card-sub" id="gsbInfo">Yurt ağına bağlandıktan sonra DNS seçimini ve tarayıcı proxy ayarını tek tıkla yap.</div>
+            <div class="card-sub" id="gsbFeedback" role="status" aria-live="polite"></div>
+          </div>
+          <div class="row">
+            <button class="btn sm" id="gsbLogin" type="button">GSB girişi</button>
+            <button class="btn sm" id="gsbUndo" type="button" hidden>Geri al</button>
+            <button class="btn sm" id="gsbSpeed" type="button" hidden title="Cloudflare üzerinden doğrudan ve Sieve ile indirme karşılaştırması">Hızı ölç · 4 MB</button>
+            <button class="btn primary" id="gsbApply" type="button">GSBWiFi’yi kur</button>
+          </div>
+          <div class="row gsb-options">
+            <label><input id="gsbAuto" type="checkbox">GSBWiFi’ye bağlanınca profili etkinleştir</label>
+            <span class="card-sub" id="gsbAutoStatus" role="status"></span>
+            <button class="btn sm" type="button" id="historyToggle" aria-expanded="false" aria-controls="historyPanel">Bağlantı geçmişi</button>
+          </div>
+          <div id="historyPanel" hidden>
+            <div class="row-between">
+              <strong>Bağlantı kalitesi ve hız</strong>
+              <div class="row">
+                <select id="historyFilter" aria-label="Ölçüm türü">
+                  <option value="all">Tüm ölçümler</option><option value="speed">İndirme hızı</option>
+                  <option value="dns">DNS</option><option value="quality">Bağlantı gecikmesi</option>
+                </select>
+                <button type="button" class="btn sm" id="historyRefresh">Yenile</button>
+              </div>
+            </div>
+            <div id="historySummary" role="status"></div>
+            <div class="history-scroll">
+              <table><thead><tr><th>Zaman</th><th>Ölçüm</th><th>Doğrudan</th><th>Sieve</th></tr></thead><tbody id="historyRows"></tbody></table>
+            </div>
+            <div class="card-sub" style="margin-top:8px">Son 120 kayıt bu bilgisayarda tutulur. Gecikme, Sieve üzerinden kurulan bağlantıların oturum ortalamasıdır. Hız yalnızca ölçüm başlattığında kaydedilir.</div>
+          </div>
+        </div>
+
+        <div class="grid-4">
+          <div class="metric">
+            <div class="metric-label">Aktif Bağlantı</div>
+            <div class="metric-val" id="mActive">0</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Ort. Gecikme</div>
+            <div class="metric-val" id="mLatency">-</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Aşılan İstek</div>
+            <div class="metric-val" id="mBypassed">0</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Servis RAM</div>
+            <div class="metric-val" id="mMem">-</div>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-title">Çalışma Modu</div>
+            <div class="seg">
+              <button id="modeSmart" class="active">Akıllı Otomatik</button>
+              <button id="modeWhite">Yalnızca Seçili</button>
+            </div>
+            <div class="card-sub" style="margin-top:8px;">Akıllı Otomatik mod, fail-open PAC Proxy ile listeye eklemeden (boykot/yeni domainler dahil) SNI engelli siteleri açar.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">ISS Profili</div>
+            <select id="ispSelect">
+              <option value="auto">Otomatik (Önerilen)</option>
+              <option value="superonline">Turkcell Superonline</option>
+              <option value="turk_telecom">Türk Telekom</option>
+              <option value="turk_net">TurkNet</option>
+              <option value="vodafone">Vodafone</option>
+              <option value="kablonet">Kablonet</option>
+              <option value="millenicom">Millenicom</option>
+              <option value="gsb_wifi">GSBWIFI (KYK Yurt Ağı)</option>
+            </select>
+            <div class="card-sub" style="margin-top:8px;">Hattına göre en hızlı açılan TLS strateji sırasını öne alır.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Aşma Gücü</div>
+            <select id="bypassSelect">
+              <option value="turbo">Turbo (En Hızlı)</option>
+              <option value="balanced">Dengeli (Güvenli TLS · Önerilen)</option>
+              <option value="strong">Güçlü (Eski Hat / OOB dahil)</option>
+            </select>
+            <div class="card-sub" style="margin-top:8px;">OOB yalnızca Güçlü modda ve yerel PC'de açılır; Hotspot cihazlarında kapalı tutulur.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Popüler Siteleri Toplu Test Et</span>
+            <button class="btn sm primary" id="batchTestBtn" type="button">Toplu Test Et</button>
+          </div>
+          <div class="card-sub">Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük ve WhatsApp için GSBWiFi modunda HTTPS yanıtını, diğer modlarda TLS bağlantısını kontrol eder.</div>
+          <div class="batch-strip" id="batchResults"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>3 Saniyelik Hat &amp; Sistem Sağlık Taraması</span>
+            <div class="row">
+              <button class="btn sm" id="applyHealthBtn" style="display:none;">Önerileni Uygula</button>
+              <button class="btn primary sm" id="healthBtn">Şimdi Tara</button>
+            </div>
+          </div>
+          <div class="grid-2" id="healthBody">
+            <div class="card-sub">ISS DNS zehirlenmesi, IPv6 DNS kaçağı, Chrome/Edge/Brave/Firefox DoH ayarları, en hızlı DoH ve en iyi DPI stratejisini tek tıkla ölçmek için <b>Şimdi Tara</b> butonuna basın.</div>
+          </div>
+          <div id="healthPingSummary" class="card-sub mono" style="margin-top:10px; display:none;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: SITES & CDN -->
+      <section class="view" id="view-sites">
+        <div class="card">
+          <div class="card-title">
+            <span>Yeni Site / Domain Grubu Ekle (Otomatik Wildcard)</span>
+            <button class="btn sm" id="resetAllBtnSites">Tüm Stratejileri Sıfırla</button>
+          </div>
+          <div class="row-nowrap">
+            <input type="text" id="newDomainInput" class="mono" placeholder="Örn: gofile.io veya https://cdn.ornek.com">
+            <button class="btn" id="testDomainBtn">Test Et</button>
+            <button class="btn primary" id="addDomainBtn">Ekle</button>
+          </div>
+          <div class="card-sub" id="rootSuggestBox" style="margin-top:6px; display:none;"></div>
+          <div class="diag-result" id="diagResult">
+            <div style="font-weight:600; font-size:12.5px;" id="diagTitle"></div>
+            <div class="card-sub" id="diagDetail" style="margin-top:3px;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Bu Site Yarım Açılıyor — Eksik CDN / Alt Domain Yakalayıcı</span>
+            <button class="btn primary sm" id="cdnScanBtn">Son 30 sn DNS Akışını Tara</button>
+          </div>
+          <div class="card-sub" id="cdnScanHint">Bir site eksik veya kırık açılıyorsa siteyi yenile, ardından bu butona bas. Liste dışı kalıp DPI'a takılan CDN/API domainlerini bulup tek tıkla ekletir.</div>
+          <div id="cdnResults" style="margin-top:10px; display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Sitelerde Ara &amp; Filtrele</span>
+          </div>
+          <input type="text" id="siteSearchInput" placeholder="Hazır paketler veya özel siteler içinde ara (ör: discord, mediafire, gofile)…">
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Hazır Servis &amp; Topluluk Paketleri</span></div>
+          <div class="grid-2" id="profilesGrid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Özel Sitelerim &amp; Gruplarım</span></div>
+          <div id="customGroupsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: HOTSPOT -->
+      <section class="view" id="view-hotspot">
+        <div class="card">
+          <div class="row-between">
+            <div>
+              <div style="font-size:15px; font-weight:700;">Windows Mobil Erişim Noktası (Hotspot) Paylaşımı</div>
+              <div class="card-sub" style="margin-top:4px;">Bu bilgisayardaki sansürsüz interneti Hotspot'a (ve istersen aynı Wi-Fi'a) bağlanan telefon, tablet ve konsollarla paylaş.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="hotspotToggle">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="step-strip">
+            <div class="step-item" id="stepSieve"><span class="step-dot"></span><span>1. Sieve Aktif</span></div>
+            <div class="step-item" id="stepWinHs"><span class="step-dot"></span><span>2. Windows Hotspot Açık</span></div>
+            <div class="step-item" id="stepShare"><span class="step-dot"></span><span>3. Paylaşım Açık</span></div>
+          </div>
+
+          <div class="grid-3" style="margin-top:12px;">
+            <div class="metric">
+              <div class="metric-label">Hotspot Durumu</div>
+              <div class="metric-val" id="hsState" style="font-size:15px;">Kapalı</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Aktif Paylaşım IP</div>
+              <div class="metric-val" id="hsIp" style="font-size:15px;">-</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Bağlı Cihaz</div>
+              <div class="metric-val" id="hsClients" style="font-size:15px;">0</div>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-top:14px;">
+            <div>
+              <div class="card-sub" style="margin-bottom:6px; font-weight:600; color:var(--text);">Paylaşım Modu</div>
+              <div class="seg">
+                <button id="hsModeBoth" class="active">DNS + Evrensel Proxy</button>
+                <button id="hsModeProxy">Yalnızca Proxy / PAC</button>
+              </div>
+              <div class="card-sub" style="margin-top:8px;">
+                Güvenlik kalkanı: Yalnızca Hotspot alt ağına (<span class="mono">192.168.137.0/24</span>) ve seçiliyse kendi ev LAN alt ağına açılır; asla <span class="mono">0.0.0.0</span> dinlenmez ve telefonlar PC'nin yerel servislerine erişemez (SSRF koruması).
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; justify-content:center; gap:10px;">
+              <label class="row-nowrap" style="cursor:pointer; align-items:flex-start;">
+                <input type="checkbox" id="lanShareCheck" style="margin-top:3px;">
+                <span style="font-size:12px; line-height:1.4;">Aynı Wi-Fi (Ev Ağı / LAN) cihazlarına da proxy paylaş<br><span class="card-sub" style="font-size:11px;">Yalnızca güvenilen ev ağınızda açın; kafe/ortak Wi-Fi'da kapalı tutun.</span></span>
+              </label>
+              <div class="row-nowrap">
+                <span class="card-sub" style="white-space:nowrap;">Proxy Port:</span>
+                <input type="number" id="proxyPortInput" class="mono" min="1024" max="65535" style="width:100px;" value="8080">
+                <button class="btn sm" id="savePortBtn">Portu Kaydet</button>
+                <button class="btn sm" id="refreshHsBtn">Yenile</button>
+                <button class="btn sm primary" id="openWinHsBtn" type="button">Windows Hotspot Ayarları</button>
+              </div>
+              <label class="row-nowrap" style="cursor:pointer;">
+                <input type="checkbox" id="icloudCanaryCheck">
+                <span style="font-size:11.5px;">iPhone/iPad iCloud Private Relay atlamasını engelle (kanarya)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Telefon / Tablet Kolay Kurulum (QR Kod, iOS Profil &amp; PAC)</span></div>
+          <div class="row-nowrap" style="align-items:flex-start; gap:20px;">
+            <div class="qr-wrap">
+              <div class="qr-frame" id="qrBox">
+                <span class="card-sub">QR yükleniyor…</span>
+              </div>
+              <div class="qr-warn" id="qrReadyHint"></div>
+            </div>
+            <div style="flex:1; display:flex; flex-direction:column; gap:10px; min-width:0;">
+              <div>
+                <div class="card-sub" style="margin-bottom:4px;">Mobil Kurulum Portalı (QR bu adresi açar · iOS <span class="mono">.mobileconfig</span> dahil)</div>
+                <div class="row-nowrap">
+                  <input type="text" id="setupUrlBox" class="mono" readonly value="http://192.168.137.1:8080/setup">
+                  <button class="btn sm" data-copy="setupUrlBox">Kopyala</button>
+                </div>
+              </div>
+              <div>
+                <div class="card-sub" style="margin-bottom:4px;">Otomatik Proxy (PAC) Adresi</div>
+                <div class="row-nowrap">
+                  <input type="text" id="pacUrlBox" class="mono" readonly value="http://192.168.137.1:8080/sieve.pac">
+                  <button class="btn sm" data-copy="pacUrlBox">Kopyala</button>
+                </div>
+              </div>
+              <div>
+                <div class="card-sub" style="margin-bottom:4px;">Manuel HTTP / SOCKS5 Proxy</div>
+                <div class="row-nowrap">
+                  <input type="text" id="manualProxyBox" class="mono" readonly value="192.168.137.1:8080">
+                  <button class="btn sm" data-copy="manualProxyBox">Kopyala</button>
+                </div>
+              </div>
+              <div class="card-sub" style="line-height:1.55;">
+                <b>1.</b> Windows Ayarlar → Ağ ve İnternet → <b>Mobil erişim noktası</b>'nı aç.<br>
+                <b>2.</b> Telefondan QR kodu okutup açılan <b>/setup</b> sayfasından iPhone profili indirebilir veya Android PAC ayarını kopyalayabilirsin.<br>
+                <b>İpucu:</b> Android <i>Özel DNS (dns.google)</i> veya iPhone <i>Özel Geçiş</i> açıksa bile <b>Proxy/PAC modu %100 çalışır!</b>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Bağlı Hotspot Cihazları</span>
+            <span class="pill blue" id="hsTableCount">0 cihaz</span>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>IP Adresi</th><th>MAC Adresi</th><th>Proxy İsteği</th></tr></thead>
+            <tbody id="hsDeviceBody">
+              <tr><td colspan="3" style="font-family:var(--sans); color:var(--muted);">Aktif bağlı cihaz yok.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: DNS & TRANSPARENCY -->
+      <section class="view" id="view-dns">
+        <div class="card">
+          <div class="card-title">
+            <span>Sistem Geneli Şifreli DNS (DoH) &amp; Ping Testi</span>
+            <button class="btn primary sm" id="pingDohBtn">Ping Testi Yap</button>
+          </div>
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div>
+              <div class="card-sub" style="margin-bottom:6px;">DoH Sağlayıcısı</div>
+              <select id="dohSelect">
+                <option value="auto">Otomatik (En Hızlı)</option>
+                <option value="cloudflare">Cloudflare (1.1.1.1)</option>
+                <option value="google">Google (8.8.8.8)</option>
+                <option value="ad_guard">AdGuard (Standart)</option>
+                <option value="ad_guard_ad_block">AdGuard (Reklam Engellemeli)</option>
+                <option value="open_dns">OpenDNS</option>
+                <option value="custom">Özel DoH / DoT URL</option>
+              </select>
+              <div id="customDnsWrap" style="margin-top:7px; display:none;" class="row-nowrap">
+                <input type="text" id="customDnsInput" class="mono" placeholder="https://dns.ornek.com/dns-query veya tls://1.1.1.1:853">
+                <button class="btn sm" id="saveCustomDnsBtn" type="button">Kaydet</button>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:7px; justify-content:center;">
+              <label class="row-nowrap" style="cursor:pointer;">
+                <input type="checkbox" id="encryptAllDnsCheck">
+                <span style="font-size:12px;">Tüm sistem DNS sorgularını şifreli DoH ile çöz</span>
+              </label>
+              <label class="row-nowrap" style="cursor:pointer;">
+                <input type="checkbox" id="dotFallbackCheck">
+                <span style="font-size:12px;">DoH engellenirse otomatik DoT (:853) yedeği kullan</span>
+              </label>
+              <label class="row-nowrap" style="cursor:pointer;">
+                <input type="checkbox" id="poisonDetectCheck">
+                <span style="font-size:12px;">DNS zehirlenmesini otomatik algıla</span>
+              </label>
+            </div>
+          </div>
+          <div id="dohPingResults" style="display:flex; flex-direction:column; gap:7px;"></div>
+          <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+            <div class="card-sub" style="margin-bottom:6px; font-weight:600; color:var(--text);">Split-DNS (Kurumsal / Yerel Ağ Uzantıları — Yerel DHCP DNS'e gider)</div>
+            <div class="row-nowrap" style="margin-bottom:6px;">
+              <input type="text" id="splitSuffixInput" class="mono" placeholder="Örn: corp veya nas.ev">
+              <button class="btn sm" id="addSplitSuffixBtn" type="button">Ekle</button>
+            </div>
+            <div class="chip-list" id="splitSuffixChips"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Uygulama Bazlı Canlı Trafik &amp; .exe Hariç Tutma Kalkanı</span>
+            <div class="row">
+              <button class="btn sm" id="refreshTrafficBtn" type="button">Yenile</button>
+              <button class="btn sm" id="clearTrafficBtn" type="button">Temizle</button>
+            </div>
+          </div>
+          <div class="card-sub" style="margin-bottom:8px;">Ortak CDN'lerde bile anti-cheat veya banka uygulamalarını <b>.exe</b> adıyla doğrudan hariç tutabilirsin.</div>
+          <div class="row-nowrap" style="margin-bottom:8px;">
+            <input type="text" id="excludedAppInput" class="mono" placeholder="Örn: banka.exe veya vgc.exe">
+            <button class="btn sm primary" id="addExcludedAppBtn" type="button">.exe Hariç Tut</button>
+          </div>
+          <div class="chip-list" id="excludedAppChips" style="margin-bottom:10px;"></div>
+          <div style="max-height:190px; overflow-y:auto;">
+            <table class="data-table">
+              <thead><tr><th>Saat</th><th>Uygulama</th><th>Hedef</th><th>Durum</th><th></th></tr></thead>
+              <tbody id="appTrafficBody">
+                <tr><td colspan="5" style="font-family:var(--sans); color:var(--muted);">Henüz uygulama trafik kaydı yok.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Anti-Cheat &amp; Banka Koruması (Hariç Tutma Kalkanı)</span>
+            <span class="pill green" id="shieldCount">0 domain</span>
+          </div>
+          <div class="row" style="margin-bottom:8px; gap:16px;">
+            <label class="row-nowrap" style="cursor:pointer;">
+              <input type="checkbox" id="shieldGamesCheck">
+              <span style="font-size:12px;">Anti-Cheat &amp; Oyunlar (Vanguard, EAC, Steam)</span>
+            </label>
+            <label class="row-nowrap" style="cursor:pointer;">
+              <input type="checkbox" id="shieldBanksCheck">
+              <span style="font-size:12px;">e-Devlet &amp; Türk Bankaları</span>
+            </label>
+          </div>
+          <div class="chip-list" id="shieldChips"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Canlı Akış (Tam Şeffaflık — TLS Şifresi Çözülmez)</span>
+            <div class="row">
+              <button class="btn sm" id="pauseLogsBtn" type="button">Duraklat</button>
+              <button class="btn sm" id="exportLogsBtn" type="button">.txt Dışa Aktar</button>
+              <button class="btn sm" id="copyLogsBtn">Kopyala</button>
+              <button class="btn sm" id="clearLogsBtn">Temizle</button>
+            </div>
+          </div>
+          <div class="row-nowrap" style="margin-bottom:8px;">
+            <input type="text" id="logSearchInput" placeholder="Loglarda ara (ör: discord, tlsrec, hata)…" style="flex:1;">
+            <div class="seg" style="flex-shrink:0;">
+              <button class="active" data-logfilter="all">Tümü</button>
+              <button data-logfilter="bypass">Aşılanlar</button>
+              <button data-logfilter="error">Hatalar</button>
+            </div>
+          </div>
+          <div class="log-box" id="logBox"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: SYSTEM & SHIELD -->
+      <section class="view" id="view-system">
+        <div class="card">
+          <div class="card-title"><span>İmzalı güncellemeler</span><span id="updateBuild" class="pill">v1</span></div>
+          <div class="card-sub">GitHub Releases üzerinden yeni derlemeyi bulur. İmza ve dosya özeti doğrulanınca kurulumu sen başlatırsın.</div>
+          <div class="row update-controls">
+            <input id="updateRepo" type="text" maxlength="240" placeholder="https://github.com/kullanıcı/depo" aria-label="Sieve GitHub deposu">
+            <button class="btn" id="updateSave" type="button">Kaydet</button>
+            <button class="btn" id="updateCheck" type="button">Şimdi denetle</button>
+            <button class="btn primary" type="button" id="updateInstall" hidden>Güncellemeyi kur</button>
+          </div>
+          <div class="row update-controls"><label><input id="updateAuto" type="checkbox">Tepsi açıkken günlük denetle ve imzalı paketi indir</label></div>
+          <div class="card-sub" id="updateStatus" role="status"></div>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>Görünüm, Tema &amp; Kurulum Sihirbazı</span></div>
+          <div class="grid-3">
+            <div>
+              <div class="card-sub" style="margin-bottom:5px;">Tema</div>
+              <select id="themeSelect">
+                <option value="dark">Koyu (Varsayılan)</option>
+                <option value="light">Açık</option>
+                <option value="system">Sistem Varsayılanı</option>
+              </select>
+            </div>
+            <div>
+              <div class="card-sub" style="margin-bottom:5px;">Yoğunluk</div>
+              <select id="densitySelect">
+                <option value="comfortable">Rahat</option>
+                <option value="compact">Kompakt</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+              <button class="btn sm" id="resetOnboardingBtn" type="button">Kurulum Sihirbazını Göster</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>GSBWIFI (KYK Yurt Ağı) Teşhis &amp; Captive Portal</span>
+            <div class="row">
+              <button class="btn sm" id="detectRelaysBtn" type="button">Yerel Tünel / WARP Tara</button>
+              <button class="btn sm" id="openPortalBtn" type="button">wifi.gsb.gov.tr Aç</button>
+              <button class="btn sm" id="copyGsbReportBtn" type="button" style="display:none;">Raporu Kopyala</button>
+              <button class="btn primary sm" id="gsbProbeBtn" type="button">GSBWIFI Ağ Testi</button>
+            </div>
+          </div>
+          <div class="card-sub" style="margin-bottom:6px;">GSBWIFI'a bağlanıp giriş yaptıktan sonra testi çalıştırın: captive portal, statik DNS uyarısı, UDP:53, UDP Oyun/STUN ping, DoH vs DoT (:853), yerel tünel ve TLS yanıtlarını raporlar.</div>
+          <label class="row-nowrap" style="cursor:pointer; margin-top:6px;">
+            <input type="checkbox" id="skipSystemDnsCheck">
+            <span style="font-size:12px;"><b>GSBWIFI Güvenli DNS Modu</b> — Sistem DNS'e dokunma (yalnızca PAC/Proxy + dahili DoH)</span>
+          </label>
+          <div class="card-sub" style="margin-top:3px; margin-bottom:8px;">Bazı bilgisayarlarda DNS değiştirince GSBWIFI hiçbir site açmıyorsa bunu açın; Windows DNS DHCP'de kalır, tarayıcı/Discord yine Sieve'in hızlı dahili DoH'unu kullanır.</div>
+          <div id="detectedRelaysBox" style="display:none; margin-bottom:8px; flex-direction:column; gap:6px;"></div>
+          <div class="log-box" id="gsbReportBox" style="height:170px; display:none;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Davranış, Başlangıç ve Protokol Koruması</span></div>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <label class="row-nowrap" style="cursor:pointer;">
+              <input type="checkbox" id="autoStartCheck">
+              <span style="font-size:12.5px;">Bilgisayar açılınca / servis başlayınca korumayı otomatik devreye al</span>
+            </label>
+            <label class="row-nowrap" style="cursor:pointer;">
+              <input type="checkbox" id="stripQuicCheck">
+              <span style="font-size:12.5px;">QUIC / HTTP3 (HTTPS/SVCB) kayıtlarını süz — Chrome &amp; Edge'in DPI aşmalı TLS kullanmasını sağlar</span>
+            </label>
+            <label class="row-nowrap" style="cursor:pointer;">
+              <input type="checkbox" id="minTrayCheck">
+              <span style="font-size:12.5px;">Pencereyi kapatınca arayüzü bellekten tamamen çıkar (tepsiye küçült — <b>0 MB UI RAM</b>)</span>
+            </label>
+            <label class="row-nowrap" style="cursor:pointer;">
+              <input type="checkbox" id="ipv6Check">
+              <span style="font-size:12.5px;">IPv6 DNS sızıntı koruması (<span class="mono">[::1]:53</span> yönlendirmesi)</span>
+            </label>
+            <label class="row-nowrap" style="cursor:pointer;">
+              <input type="checkbox" id="sysPacCheck">
+              <span style="font-size:12.5px;">Windows sistem PAC ayarını otomatik yapılandır (Akıllı Mod için önerilir)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Özel Hariç Tutma Kalkanı (Sieve'in Hiç Dokunmayacağı Siteler)</span></div>
+          <div class="card-sub" style="margin-bottom:8px;">İş ağı, özel banka veya istemediğin herhangi bir domaini buraya ekle; Sieve bu domainleri her modda doğrudan geçirir.</div>
+          <div class="row-nowrap" style="margin-bottom:8px;">
+            <input type="text" id="customShieldInput" class="mono" placeholder="Örn: ozelbanka.com.tr veya kurum.local">
+            <button class="btn primary sm" id="addCustomShieldBtn">Ekle</button>
+          </div>
+          <div class="chip-list" id="customShieldChips"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>İsteğe bağlı tünel / Relay</span></div>
+          <div class="card-sub" style="margin-bottom:8px;">Varsayılan olarak kapalıdır. Yalnızca güvendiğiniz bir SOCKS5 veya HTTP proxy kullanın. Hız ve erişim tünel sağlayıcısına ve ağ koşullarına bağlıdır.</div>
+          <div class="row-nowrap">
+            <label class="switch">
+              <input type="checkbox" id="relayEnabled">
+              <span class="slider"></span>
+            </label>
+            <input type="text" id="relayUrl" class="mono" placeholder="socks5://127.0.0.1:40000 veya http://127.0.0.1:8118">
+            <button class="btn sm" id="saveRelayBtn">Kaydet</button>
+          </div>
+          <div style="margin-top:8px;">
+            <div class="card-sub" style="margin-bottom:4px;">Yönlendirme Modu</div>
+            <select id="relayRoutingSelect">
+              <option value="blocked_only">Sadece Engelli / IP Kara Delik Siteler (Varsayılan)</option>
+              <option value="all_web_except_shield">Kalkan dışındaki web trafiğini tünele yönlendir</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Ağ Adaptörleri &amp; Çakışma Taraması</span></div>
+          <div class="log-box" id="adapterBox" style="height:120px; margin-bottom:10px;"></div>
+          <div class="row-between">
+            <div class="card-sub" id="conflictText">Taranıyor…</div>
+            <button class="btn sm" id="refreshSysBtn">Yeniden Tara</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Ayar Yedeği &amp; Teşhis Raporu</span></div>
+          <div class="card-sub" style="margin-bottom:10px;">Ayarlarını JSON olarak kopyalayabilir, başka bilgisayardan içe aktarabilir veya sorun bildirirken kullanabileceğin gizli bilgiden arındırılmış teşhis raporunu panoya alabilirsin.</div>
+          <div class="row">
+            <button class="btn sm" id="exportCfgBtn">Ayarları Dışa Aktar (JSON Kopyala)</button>
+            <button class="btn sm" id="toggleImportBtn">Ayarları İçe Aktar</button>
+            <button class="btn sm" id="copyDiagBtn">Teşhis Raporunu Kopyala</button>
+          </div>
+          <div class="import-panel" id="importPanel">
+            <textarea id="importJsonInput" class="mono" rows="6" placeholder="Dışa aktarılan Sieve JSON ayarını buraya yapıştırın…"></textarea>
+            <div class="row">
+              <button class="btn primary sm" id="applyImportBtn">İçe Aktar ve Uygula</button>
+              <button class="btn sm" id="cancelImportBtn">Vazgeç</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Güvenlik, Kurtarma ve Açık Kaynak Şeffaflığı</span></div>
+          <div class="card-sub" style="margin-bottom:12px; line-height:1.55;">
+            Sieve v1 çalışma zamanında sıfır <span class="mono">netsh.exe</span> / <span class="mono">schtasks.exe</span> / <span class="mono">powershell.exe</span> çağırır; tüm DNS, Firewall ve servis işlemleri doğrudan yerleşik Windows Win32/COM API'leriyle yapılır. Kapanışta <span class="mono">PRESHUTDOWN</span> kancası DNS ve PAC ayarlarını kesin geri yükler.
+          </div>
+          <div class="row">
+            <button class="btn warn" id="flushDnsBtn">DNS Önbelleğini Temizle</button>
+            <button class="btn warn" id="emergencyRestoreBtn">DNS &amp; PAC Acil Sıfırla</button>
+            <button class="btn danger" id="resetAllBtnSys">Öğrenilen Stratejileri Sıfırla</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="prep-drawer" id="prepDrawer">
+      <div class="prep-inner">
+        <div class="prep-head">
+          <div style="min-width:0;">
+            <div class="prep-title" id="prepTitle">Bağlantı hazırlanıyor…</div>
+            <div class="prep-detail" id="prepDetail"></div>
+          </div>
+          <div class="row-nowrap">
+            <button class="btn primary sm" id="prepActionBtn" type="button" style="display:none;">Hazırla ve Bağlan</button>
+            <button class="prep-close" id="prepCloseBtn" type="button" title="Kapat">×</button>
+          </div>
+        </div>
+        <div class="prep-track"><div class="prep-bar" id="prepBar"></div></div>
+        <div class="prep-steps">
+          <span class="prep-step" id="pStepSvc">1. Servis</span>
+          <span class="prep-step" id="pStepDoh">2. DNS (DoH)</span>
+          <span class="prep-step" id="pStepStrat">3. Strateji</span>
+          <span class="prep-step" id="pStepConn">4. Bağlantı</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <div class="modal-title" id="confirmTitle">Onay</div>
+    <div class="modal-msg" id="confirmMsg"></div>
+    <div class="modal-actions">
+      <button class="btn" id="confirmCancelBtn" type="button">Vazgeç</button>
+      <button class="btn primary" id="confirmOkBtn" type="button">Onayla</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+"use strict";
+
+let reqSeq = 1;
+const pending = new Map();
+let cfg = null;
+let lastStatus = null;
+let lastHealth = null;
+let learnedStrategies = {};
+let lastLogSeq = 0;
+let allLogs = [];
+let logFilter = "all";
+let wasServiceConnected = null;
+let toastTimer = null;
+let lastAddedSubdomain = null;
+let prepBusy = false;
+let prepDismissed = false;
+let prepAutoHideTimer = null;
+let prepActionHandler = null;
+let statusBusy = false;
+let logsBusy = false;
+let hsBusy = false;
+let logsPaused = false;
+let lastGsbReportText = "";
+let gsbBusy = false;
+let speedBusy = false;
+let gsbRetry = false;
+const gsbNode = id => document.getElementById("gsb" + id);
+let testSeq = 0;
+let lastRenderedLogText = "";
+let inlineTestBadges = {};
+let confirmResolver = null;
+const MAX_LOGS_UI = 1500;
+const loadedTabs = new Set(["home"]);
+const ISP_LABELS = {
+  auto: "Otomatik",
+  superonline: "Turkcell Superonline",
+  turk_telecom: "Türk Telekom",
+  turk_net: "TurkNet",
+  vodafone: "Vodafone",
+  kablonet: "Kablonet",
+  millenicom: "Millenicom",
+  gsb_wifi: "GSBWIFI (KYK Yurt Ağı)"
+};
+
+function askConfirm(title, message, okLabel = "Onayla", danger = false) {
+  return new Promise((resolve) => {
+    if (confirmResolver) {
+      confirmResolver(false);
+      confirmResolver = null;
+    }
+    const modal = document.getElementById("confirmModal");
+    document.getElementById("confirmTitle").textContent = title;
+    document.getElementById("confirmMsg").textContent = message;
+    const okBtn = document.getElementById("confirmOkBtn");
+    okBtn.textContent = okLabel;
+    okBtn.className = danger ? "btn danger" : "btn primary";
+    modal.classList.add("show");
+    confirmResolver = resolve;
+    okBtn.focus();
+  });
+}
+
+function closeConfirm(result) {
+  const modal = document.getElementById("confirmModal");
+  modal.classList.remove("show");
+  if (confirmResolver) {
+    const fn = confirmResolver;
+    confirmResolver = null;
+    fn(!!result);
+  }
+}
+
+document.getElementById("confirmCancelBtn").addEventListener("click", () => closeConfirm(false));
+document.getElementById("confirmOkBtn").addEventListener("click", () => closeConfirm(true));
+document.getElementById("confirmModal").addEventListener("click", (e) => {
+  if (e.target.id === "confirmModal") closeConfirm(false);
+});
+
+function rpc(cmd, payload = {}) {
+  return new Promise((resolve, reject) => {
+    const id = reqSeq++;
+    const timeout = cmd === "update_check" ? 195000 : cmd === "gsb_speed" ? 45000 :
+      cmd === "ensure_service_running" || cmd === "update_install" ? 95000 : 40000;
+    const timer = setTimeout(() => {
+      if (pending.delete(id)) reject(new Error("Yanıt alınamadı. İşlem durumunu kontrol et."));
+    }, timeout);
+    pending.set(id, { resolve, reject, timer });
+    try {
+      window.ipc.postMessage(JSON.stringify({ id, cmd, payload }));
+    } catch (e) {
+      clearTimeout(timer);
+      pending.delete(id);
+      reject(e);
+    }
+  });
+}
+
+window.__sieveReply = function(resp) {
+  const entry = pending.get(resp.id);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  pending.delete(resp.id);
+  if (resp.ok) entry.resolve(resp.data);
+  else entry.reject(new Error(resp.error || "Hata"));
+};
+
+window.addEventListener("error", (ev) => {
+  toast("Arayüz hatası: " + (ev.message || "Bilinmeyen hata"), true);
+});
+window.addEventListener("unhandledrejection", (ev) => {
+  toast("İşlem hatası: " + (ev.reason?.message || ev.reason || "Bilinmeyen hata"), true);
+});
+
+function toast(msg, isError = false) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.toggle("err", !!isError);
+  el.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.remove("show");
+    toastTimer = null;
+  }, 2800);
+}
+
+async function copyText(text, okMsg = "Panoya kopyalandı.") {
+  try {
+    await rpc("copy_to_clipboard", { text: String(text ?? "") });
+    toast(okMsg);
+  } catch (e) {
+    toast("Kopyalanamadı: " + e.message, true);
+  }
+}
+
+function el(tag, attrs = {}, text = null) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k === "style") node.style.cssText = v;
+    else if (k === "checked") node.checked = !!v;
+    else if (v !== null && v !== undefined) node.setAttribute(k, String(v));
+  }
+  if (text !== null) node.textContent = text;
+  return node;
+}
+
+function makeSwitch(checked, onChange) {
+  const label = el("label", { class: "switch" });
+  const input = el("input", { type: "checkbox", checked });
+  input.addEventListener("change", () => onChange(input.checked, input));
+  label.appendChild(input);
+  label.appendChild(el("span", { class: "slider" }));
+  return label;
+}
+
+function resolveStrategyBadge(domain) {
+  if (!domain) return "auto";
+  const d = domain.toLowerCase().replace(/\.$/, "");
+  if (learnedStrategies[d]) return learnedStrategies[d];
+  if (learnedStrategies["www." + d]) return learnedStrategies["www." + d];
+  const bare = d.startsWith("www.") ? d.slice(4) : d;
+  if (learnedStrategies[bare]) return learnedStrategies[bare];
+  const parts = bare.split(".");
+  for (let i = 1; i < parts.length - 1; i++) {
+    const parent = parts.slice(i).join(".");
+    if (learnedStrategies[parent]) return learnedStrategies[parent];
+    if (learnedStrategies["www." + parent]) return learnedStrategies["www." + parent];
+  }
+  return "auto";
+}
+
+function localizeCdnStatus(status) {
+  switch (status) {
+    case "blocked_by_dpi": return { label: "DPI Engelli", cls: "amber" };
+    case "failed_or_reset": return { label: "Hata / Reset", cls: "red" };
+    case "open": return { label: "Açık", cls: "green" };
+    default: return { label: String(status || "Bilinmiyor"), cls: "" };
+  }
+}
+
+// Disable default browser context menu outside editable inputs / log boxes
+document.addEventListener("contextmenu", (e) => {
+  const t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.closest(".log-box"))) {
+    return;
+  }
+  e.preventDefault();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (confirmResolver) closeConfirm(false);
+    else if (document.getElementById("importPanel").classList.contains("show")) {
+      document.getElementById("importPanel").classList.remove("show");
+    } else if (document.getElementById("prepDrawer").classList.contains("show")) {
+      prepDismissed = true;
+      document.getElementById("prepDrawer").classList.remove("show");
+    }
+    return;
+  }
+  if (e.ctrlKey && !e.altKey && !e.shiftKey) {
+    const tabOrder = ["home", "sites", "hotspot", "dns", "system"];
+    if (e.key >= "1" && e.key <= "5") {
+      if (gsbBusy || speedBusy) { e.preventDefault(); return; }
+      e.preventDefault();
+      const targetTab = tabOrder[parseInt(e.key, 10) - 1];
+      document.querySelector(`.nav-btn[data-tab="${targetTab}"]`)?.click();
+    } else if (e.key.toLowerCase() === "k") {
+      if (gsbBusy || speedBusy) { e.preventDefault(); return; }
+      e.preventDefault();
+      document.querySelector('.nav-btn[data-tab="sites"]')?.click();
+      setTimeout(() => document.getElementById("siteSearchInput")?.focus(), 40);
+    }
+  }
+});
+
+// Tab navigation with lazy loading
+document.querySelectorAll(".nav-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.tab;
+    document.getElementById("view-" + tab).classList.add("active");
+    document.getElementById("pageTitle").textContent = btn.textContent.trim();
+    loadedTabs.add(tab);
+    if (tab === "sites") refreshStrategies();
+    if (tab === "hotspot") refreshHotspot();
+    if (tab === "dns") { refreshShield(); refreshLogs(); refreshAppTraffic(); renderSplitSuffixChips(); renderExcludedAppChips(); }
+    if (tab === "system") { updateAction("update_status"); refreshSystemInfo(); renderCustomShieldChips(); }
+  });
+});
+
+// Bind static controls cleanly (zero inline JS)
+document.getElementById("powerBtn").addEventListener("click", toggleEngine);
+document.getElementById("onboardingApplyBtn").addEventListener("click", runRecommendedOnboarding);
+document.getElementById("onboardingDismissBtn").addEventListener("click", dismissOnboarding);
+document.getElementById("batchTestBtn").addEventListener("click", runBatchPopularTests);
+document.getElementById("openWinHsBtn").addEventListener("click", () => rpc("open_ms_settings").catch(() => {}));
+document.getElementById("icloudCanaryCheck").addEventListener("change", async (e) => {
+  if (!cfg) return;
+  cfg.hotspot_sharing = cfg.hotspot_sharing || {};
+  cfg.hotspot_sharing.block_icloud_private_relay = e.target.checked;
+  await saveConfig();
+});
+document.getElementById("saveCustomDnsBtn").addEventListener("click", saveCustomDns);
+document.getElementById("dotFallbackCheck").addEventListener("change", (e) => saveField("enable_dot_fallback", e.target.checked));
+document.getElementById("addSplitSuffixBtn").addEventListener("click", addSplitSuffix);
+document.getElementById("splitSuffixInput").addEventListener("keydown", (e) => { if (e.key === "Enter") addSplitSuffix(); });
+document.getElementById("addExcludedAppBtn").addEventListener("click", addExcludedApp);
+document.getElementById("excludedAppInput").addEventListener("keydown", (e) => { if (e.key === "Enter") addExcludedApp(); });
+document.getElementById("refreshTrafficBtn").addEventListener("click", refreshAppTraffic);
+document.getElementById("clearTrafficBtn").addEventListener("click", async () => {
+  await rpc("clear_app_traffic").catch(() => {});
+  refreshAppTraffic();
+});
+document.getElementById("pauseLogsBtn").addEventListener("click", () => {
+  logsPaused = !logsPaused;
+  document.getElementById("pauseLogsBtn").textContent = logsPaused ? "Devam Et" : "Duraklat";
+  if (!logsPaused) renderLogs();
+});
+document.getElementById("exportLogsBtn").addEventListener("click", exportLogsTxt);
+document.getElementById("themeSelect").addEventListener("change", (e) => saveUiPref("theme", e.target.value));
+document.getElementById("densitySelect").addEventListener("change", (e) => saveUiPref("density", e.target.value));
+document.getElementById("resetOnboardingBtn").addEventListener("click", async () => {
+  await saveUiPref("onboarding_completed", false);
+  document.querySelector('.nav-btn[data-tab="home"]')?.click();
+});
+document.getElementById("openPortalBtn").addEventListener("click", () => rpc("open_captive_portal").catch(() => {}));
+document.getElementById("detectRelaysBtn").addEventListener("click", detectLocalRelays);
+document.getElementById("skipSystemDnsCheck").addEventListener("change", (e) => saveField("skip_system_dns", e.target.checked));
+gsbNode("Login").addEventListener("click", () => rpc("open_captive_portal"));
+gsbNode("Apply").addEventListener("click", () => configureGsb(true));
+gsbNode("Undo").addEventListener("click", () => configureGsb(false));
+gsbNode("Speed").addEventListener("click", measureGsbSpeed);
+document.getElementById("gsbProbeBtn").addEventListener("click", runGsbWifiProbe);
+document.getElementById("copyGsbReportBtn").addEventListener("click", () => copyText(lastGsbReportText, "GSBWIFI raporu panoya kopyalandı."));
+document.getElementById("modeSmart").addEventListener("click", () => setOperationMode("smart_auto"));
+document.getElementById("modeWhite").addEventListener("click", () => setOperationMode("whitelist_only"));
+document.getElementById("ispSelect").addEventListener("change", (e) => saveField("isp_preset", e.target.value));
+document.getElementById("bypassSelect").addEventListener("change", (e) => saveField("bypass_mode", e.target.value));
+document.getElementById("healthBtn").addEventListener("click", runHealthScan);
+document.getElementById("applyHealthBtn").addEventListener("click", applyHealthRecommendation);
+
+document.getElementById("newDomainInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") addCustomDomain();
+});
+document.getElementById("testDomainBtn").addEventListener("click", testInputDomain);
+document.getElementById("addDomainBtn").addEventListener("click", () => addCustomDomain());
+document.getElementById("cdnScanBtn").addEventListener("click", scanMissingCdns);
+document.getElementById("siteSearchInput").addEventListener("input", () => {
+  renderProfiles();
+  renderCustomGroups();
+});
+document.getElementById("resetAllBtnSites").addEventListener("click", resetAllStrategies);
+document.getElementById("resetAllBtnSys").addEventListener("click", resetAllStrategies);
+
+document.getElementById("hotspotToggle").addEventListener("change", (e) => toggleHotspot(e.target));
+document.getElementById("lanShareCheck").addEventListener("change", (e) => toggleHotspot(e.target));
+document.getElementById("hsModeBoth").addEventListener("click", () => setHotspotMode("dns_and_proxy"));
+document.getElementById("hsModeProxy").addEventListener("click", () => setHotspotMode("proxy_only"));
+document.getElementById("savePortBtn").addEventListener("click", saveProxyPort);
+document.getElementById("refreshHsBtn").addEventListener("click", refreshHotspot);
+
+document.querySelectorAll("[data-copy]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const target = document.getElementById(btn.dataset.copy);
+    if (target) copyText(target.value || "", "Adres kopyalandı.");
+  });
+});
+
+document.getElementById("pingDohBtn").addEventListener("click", runDohPing);
+document.getElementById("dohSelect").addEventListener("change", (e) => {
+  const val = e.target.value;
+  document.getElementById("customDnsWrap").style.display = val === "custom" ? "flex" : "none";
+  if (val !== "custom") saveField("doh_provider", val);
+});
+document.getElementById("encryptAllDnsCheck").addEventListener("change", (e) => saveField("encrypt_all_dns", e.target.checked));
+document.getElementById("poisonDetectCheck").addEventListener("change", (e) => saveField("auto_detect_dns_poisoning", e.target.checked));
+document.getElementById("shieldGamesCheck").addEventListener("change", saveShield);
+document.getElementById("shieldBanksCheck").addEventListener("change", saveShield);
+document.getElementById("copyLogsBtn").addEventListener("click", () => {
+  copyText(document.getElementById("logBox").textContent || "", "Loglar panoya kopyalandı.");
+});
+document.getElementById("clearLogsBtn").addEventListener("click", clearLogs);
+document.getElementById("logSearchInput").addEventListener("input", renderLogs);
+document.querySelectorAll("[data-logfilter]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-logfilter]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    logFilter = btn.dataset.logfilter;
+    renderLogs();
+  });
+});
+
+document.getElementById("autoStartCheck").addEventListener("change", (e) => saveField("auto_start_protection", e.target.checked));
+document.getElementById("stripQuicCheck").addEventListener("change", (e) => saveField("strip_quic_https_records", e.target.checked));
+document.getElementById("minTrayCheck").addEventListener("change", (e) => saveField("minimize_to_tray_on_close", e.target.checked));
+document.getElementById("ipv6Check").addEventListener("change", (e) => saveField("enable_ipv6_dns", e.target.checked));
+document.getElementById("sysPacCheck").addEventListener("change", (e) => saveField("configure_system_pac", e.target.checked));
+
+document.getElementById("addCustomShieldBtn").addEventListener("click", addCustomShieldDomain);
+document.getElementById("customShieldInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") addCustomShieldDomain();
+});
+
+document.getElementById("relayEnabled").addEventListener("change", saveRelay);
+document.getElementById("relayRoutingSelect").addEventListener("change", saveRelay);
+document.getElementById("saveRelayBtn").addEventListener("click", saveRelay);
+document.getElementById("refreshSysBtn").addEventListener("click", refreshSystemInfo);
+
+document.getElementById("exportCfgBtn").addEventListener("click", exportConfig);
+document.getElementById("toggleImportBtn").addEventListener("click", () => {
+  document.getElementById("importPanel").classList.toggle("show");
+});
+document.getElementById("cancelImportBtn").addEventListener("click", () => {
+  document.getElementById("importPanel").classList.remove("show");
+});
+document.getElementById("applyImportBtn").addEventListener("click", importConfig);
+document.getElementById("copyDiagBtn").addEventListener("click", copyDiagnosticBundle);
+
+document.getElementById("flushDnsBtn").addEventListener("click", flushDns);
+document.getElementById("emergencyRestoreBtn").addEventListener("click", emergencyRestore);
+document.getElementById("bannerFixBtn").addEventListener("click", () => {
+  prepDismissed = false;
+  prepareAndConnect(false);
+});
+document.getElementById("prepCloseBtn").addEventListener("click", () => {
+  if (prepAutoHideTimer) { clearTimeout(prepAutoHideTimer); prepAutoHideTimer = null; }
+  prepDismissed = true;
+  document.getElementById("prepDrawer").classList.remove("show");
+});
+document.getElementById("prepActionBtn").addEventListener("click", () => {
+  if (typeof prepActionHandler === "function") prepActionHandler();
+});
+
+function setPrepDrawer({ show, state = "", title = "", detail = "", pct = 0, steps = {}, actionLabel = null, onAction = null }) {
+  const drawer = document.getElementById("prepDrawer");
+  if (!show) {
+    drawer.classList.remove("show", "ok", "warn", "err");
+    return;
+  }
+  drawer.className = "prep-drawer show" + (state ? " " + state : "");
+  document.getElementById("prepTitle").textContent = title;
+  document.getElementById("prepDetail").textContent = detail;
+  document.getElementById("prepBar").style.width = `${Math.max(0, Math.min(100, pct))}%`;
+
+  const stepMap = {
+    svc: "pStepSvc",
+    doh: "pStepDoh",
+    strat: "pStepStrat",
+    conn: "pStepConn"
+  };
+  for (const [k, id] of Object.entries(stepMap)) {
+    const node = document.getElementById(id);
+    const val = steps[k] || "";
+    node.className = "prep-step" + (val ? " " + val : "");
+  }
+
+  const actionBtn = document.getElementById("prepActionBtn");
+  prepActionHandler = onAction || null;
+  if (actionLabel && onAction) {
+    actionBtn.textContent = actionLabel;
+    actionBtn.style.display = "inline-flex";
+    actionBtn.disabled = prepBusy;
+  } else {
+    actionBtn.style.display = "none";
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    refreshStatus();
+    if (document.getElementById("view-dns").classList.contains("active")) refreshLogs();
+  }
+});
+
+async function init() {
+  // Tell native host immediately that the dark UI shell is parsed so splash swaps cleanly!
+  rpc("ui_ready").catch(() => {});
+  try {
+    const [loadedCfg, strategies, status] = await Promise.all([
+      rpc("get_config"),
+      rpc("get_strategies").catch(() => ({})),
+      rpc("get_status").catch(() => null)
+    ]);
+    cfg = loadedCfg;
+    learnedStrategies = strategies || {};
+    applyConfigToUi();
+    if (status) applyStatusToUi(status);
+    else await refreshStatus();
+  } catch (e) {
+    toast("Başlangıç hatası: " + e.message, true);
+  }
+  // Background conflict check so Home shows GoodbyeDPI/Zapret/WinDivert warning without visiting Tab 5
+  rpc("scan_conflicts").then((conflicts) => {
+    const banner = document.getElementById("conflictBanner");
+    if (Array.isArray(conflicts) && conflicts.length) {
+      banner.textContent = "Çakışabilecek DPI aracı algılandı: " + conflicts.join(", ");
+      banner.classList.add("show");
+    }
+  }).catch(() => {});
+
+  setInterval(() => {
+    if (!document.hidden) refreshStatus();
+  }, 2500);
+  setInterval(() => {
+    if (!document.hidden && document.getElementById("view-dns").classList.contains("active")) {
+      refreshLogs();
+      refreshAppTraffic();
+    }
+  }, 2000);
+  setInterval(() => {
+    if (!document.hidden && document.getElementById("view-hotspot").classList.contains("active")) {
+      refreshHotspot();
+    }
+  }, 4000);
+}
+
+function applyUiPrefs() {
+  const prefs = cfg?.ui_prefs || { theme: "dark", density: "comfortable", onboarding_completed: false };
+  const theme = prefs.theme || "dark";
+  const density = prefs.density || "comfortable";
+  document.documentElement.setAttribute("data-theme", theme);
+  document.documentElement.setAttribute("data-density", density);
+  const tSel = document.getElementById("themeSelect");
+  const dSel = document.getElementById("densitySelect");
+  if (tSel) tSel.value = theme;
+  if (dSel) dSel.value = density;
+  document.getElementById("onboardingCard").style.display = prefs.onboarding_completed ? "none" : "block";
+  rpc("set_window_theme", { theme }).catch(() => {});
+}
+
+async function saveUiPref(key, value) {
+  if (!cfg) return;
+  cfg.ui_prefs = cfg.ui_prefs || { theme: "dark", density: "comfortable", onboarding_completed: false };
+  cfg.ui_prefs[key] = value;
+  applyUiPrefs();
+  await saveConfig();
+}
+
+async function dismissOnboarding() {
+  await saveUiPref("onboarding_completed", true);
+}
+
+async function runRecommendedOnboarding() {
+  if (!cfg) return;
+  const btn = document.getElementById("onboardingApplyBtn");
+  btn.disabled = true;
+  btn.textContent = "Ayarlanıyor…";
+  try {
+    cfg.operation_mode = "smart_auto";
+    cfg.bypass_mode = "balanced";
+    cfg.enable_dot_fallback = true;
+    cfg.strip_quic_https_records = true;
+    cfg.ui_prefs = cfg.ui_prefs || {};
+    cfg.ui_prefs.onboarding_completed = true;
+    const h = await rpc("run_health_scan").catch(() => null);
+    if (h) {
+      const pings = Array.isArray(h.doh_pings) ? h.doh_pings : [];
+      const fastestOk = pings.filter(p => p.ok).sort((a, b) => a.latency_ms - b.latency_ms)[0];
+      if (fastestOk?.provider) cfg.doh_provider = fastestOk.provider;
+    }
+    applyConfigToUi();
+    await saveConfig();
+    await prepareAndConnect(false);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Önerilen Kurulumu Uygula";
+  }
+}
+
+async function detectLocalRelays() {
+  const btn = document.getElementById("detectRelaysBtn");
+  const box = document.getElementById("detectedRelaysBox");
+  btn.disabled = true;
+  btn.textContent = "Taranıyor…";
+  box.style.display = "flex";
+  box.textContent = "";
+  box.appendChild(el("div", { class: "card-sub" }, "Yerel WARP / V2Ray / Sing-box / Hiddify / Clash / SSH SOCKS5 portları taranıyor…"));
+  try {
+    const relays = await rpc("detect_local_relays");
+    box.textContent = "";
+    if (!Array.isArray(relays) || !relays.length) {
+      box.appendChild(el("div", { class: "card-sub" }, "Aktif yerel tünel bulunamadı. GSBWiFi kurulumu için tünel gerekmez."));
+      return;
+    }
+    relays.forEach(r => {
+      const row = el("div", {
+        class: "profile-card",
+        style: "flex-direction:row; align-items:center; justify-content:space-between; gap:10px;"
+      });
+      const left = el("div");
+      left.appendChild(el("div", { style: "font-weight:600; font-size:12px;" }, r.name));
+      left.appendChild(el("div", { class: "card-sub mono" }, `${r.url} · ${r.latency_ms} ms`));
+      const pickBtn = el("button", { class: "btn primary sm", type: "button" }, "Seç & Aktif Et");
+      pickBtn.addEventListener("click", async () => {
+        document.getElementById("relayEnabled").checked = true;
+        document.getElementById("relayUrl").value = r.url;
+        document.getElementById("relayRoutingSelect").value = "all_web_except_shield";
+        await saveRelay();
+        toast(`${r.name} web trafiği için seçildi.`);
+      });
+      row.appendChild(left);
+      row.appendChild(pickBtn);
+      box.appendChild(row);
+    });
+  } catch (e) {
+    box.textContent = "";
+    box.appendChild(el("div", { class: "card-sub" }, "Hata: " + e.message));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Yerel Tünel / WARP Tara";
+  }
+}
+
+async function runBatchPopularTests() {
+  const btn = document.getElementById("batchTestBtn");
+  const box = document.getElementById("batchResults");
+  btn.disabled = true;
+  btn.textContent = "Test ediliyor…";
+  box.textContent = "";
+  box.appendChild(el("span", { class: "card-sub" }, "8 popüler site paralel test ediliyor…"));
+  const domains = [
+    "discord.com",
+    "www.roblox.com",
+    "www.mediafire.com",
+    "api.gofile.io",
+    "www.instagram.com",
+    "www.youtube.com",
+    "eksisozluk.com",
+    "web.whatsapp.com"
+  ];
+  try {
+    const results = await rpc("batch_test_domains", { domains });
+    box.textContent = "";
+    (results || []).forEach(r => {
+      const ok = !!r.success;
+      const lbl = `${r.domain || r.input}: ${ok ? "✓ " + (r.strategy || "ok") + " (" + r.latency_ms + "ms)" : "× " + (r.status || "hata")}`;
+      box.appendChild(el("span", { class: "pill mono " + (ok ? "green" : "red") }, lbl));
+    });
+  } catch (e) {
+    box.textContent = "";
+    box.appendChild(el("span", { class: "card-sub" }, e.message));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Toplu Test Et";
+  }
+}
+
+async function saveCustomDns() {
+  if (!cfg) return;
+  const val = document.getElementById("customDnsInput").value.trim();
+  if (!val || (!val.startsWith("https://") && !val.startsWith("tls://") && !val.startsWith("dot://"))) {
+    return toast("Adres 'https://', 'tls://' veya 'dot://' ile başlamalıdır.", true);
+  }
+  cfg.doh_provider = "custom";
+  cfg.custom_dns_url = val;
+  await saveConfig();
+}
+
+function renderSplitSuffixChips() {
+  const box = document.getElementById("splitSuffixChips");
+  if (!box) return;
+  box.textContent = "";
+  const list = cfg?.split_dns_suffixes || [];
+  if (!list.length) {
+    box.appendChild(el("span", { class: "card-sub" }, "Split-DNS uzantısı yok."));
+    return;
+  }
+  list.forEach(sfx => {
+    const chip = el("span", { class: "chip" });
+    chip.appendChild(document.createTextNode("*." + sfx));
+    const rm = el("button", { type: "button", title: "Kaldır" }, "×");
+    rm.addEventListener("click", async () => {
+      cfg.split_dns_suffixes = cfg.split_dns_suffixes.filter(s => s !== sfx);
+      renderSplitSuffixChips();
+      await saveConfig();
+    });
+    chip.appendChild(rm);
+    box.appendChild(chip);
+  });
+}
+
+async function addSplitSuffix() {
+  if (!cfg) return;
+  const inp = document.getElementById("splitSuffixInput");
+  const val = inp.value.trim().toLowerCase().replace(/^\*\./, "").replace(/^\.+|\.+$/g, "");
+  if (!val || /\s/.test(val)) return toast("Geçerli bir uzantı girin (ör: corp).", true);
+  cfg.split_dns_suffixes = cfg.split_dns_suffixes || [];
+  if (!cfg.split_dns_suffixes.includes(val)) cfg.split_dns_suffixes.push(val);
+  inp.value = "";
+  renderSplitSuffixChips();
+  await saveConfig();
+}
+
+function renderExcludedAppChips() {
+  const box = document.getElementById("excludedAppChips");
+  if (!box) return;
+  box.textContent = "";
+  const list = cfg?.exclusion_shield?.excluded_apps || [];
+  if (!list.length) {
+    box.appendChild(el("span", { class: "card-sub" }, "Hariç tutulan .exe yok."));
+    return;
+  }
+  list.forEach(app => {
+    const chip = el("span", { class: "chip" });
+    chip.appendChild(document.createTextNode(app));
+    const rm = el("button", { type: "button", title: "Kaldır" }, "×");
+    rm.addEventListener("click", async () => {
+      cfg.exclusion_shield.excluded_apps = cfg.exclusion_shield.excluded_apps.filter(a => a !== app);
+      renderExcludedAppChips();
+      await saveConfig();
+    });
+    chip.appendChild(rm);
+    box.appendChild(chip);
+  });
+}
+
+async function addExcludedApp(override = null) {
+  if (!cfg) return;
+  const inp = document.getElementById("excludedAppInput");
+  const raw = (override || inp.value).trim().toLowerCase();
+  const base = raw.split(/[\\/]/).pop();
+  if (!base || !base.includes(".")) return toast("Örnek: banka.exe", true);
+  cfg.exclusion_shield = cfg.exclusion_shield || { protect_anticheat_games: true, protect_banks_gov: true, custom_exclusions: [], excluded_apps: [] };
+  cfg.exclusion_shield.excluded_apps = cfg.exclusion_shield.excluded_apps || [];
+  if (!cfg.exclusion_shield.excluded_apps.includes(base)) {
+    cfg.exclusion_shield.excluded_apps.push(base);
+  }
+  if (!override) inp.value = "";
+  renderExcludedAppChips();
+  await saveConfig();
+}
+
+async function refreshAppTraffic() {
+  const body = document.getElementById("appTrafficBody");
+  if (!body) return;
+  try {
+    const rows = await rpc("get_app_traffic");
+    body.textContent = "";
+    if (!Array.isArray(rows) || !rows.length) {
+      const tr = el("tr");
+      tr.appendChild(el("td", { colspan: "5", style: "font-family:var(--sans); color:var(--muted);" }, "Henüz uygulama trafik kaydı yok."));
+      body.appendChild(tr);
+      return;
+    }
+    rows.slice(0, 60).forEach(ev => {
+      const tr = el("tr");
+      tr.appendChild(el("td", {}, ev.time || ""));
+      tr.appendChild(el("td", {}, ev.app || "-"));
+      tr.appendChild(el("td", {}, `${ev.domain}:${ev.port}`));
+      const cls = ev.action === "bypass" ? "green" : (ev.action === "failed" ? "red" : (ev.action === "excluded" ? "blue" : "amber"));
+      const tdSt = el("td");
+      tdSt.appendChild(el("span", { class: "pill " + cls }, `${ev.action} ${ev.detail || ""}`.trim()));
+      tr.appendChild(tdSt);
+      const tdAct = el("td");
+      if (ev.app && ev.app !== "bilinmiyor") {
+        const b = el("button", { class: "btn sm", type: "button" }, "Hariç Tut");
+        b.addEventListener("click", () => addExcludedApp(ev.app));
+        tdAct.appendChild(b);
+      }
+      tr.appendChild(tdAct);
+      body.appendChild(tr);
+    });
+  } catch {}
+}
+
+const updateEl = suffix => document.getElementById("update" + suffix);
+let updateBusy = false;
+let readyBuild = null;
+let savedRepo = "";
+async function updateAction(command, fromAutoToggle = false) {
+  if (updateBusy) return;
+  updateBusy = true;
+  const prevAuto = !!updateEl("Auto").checked;
+  const controls = ["Repo","Auto","Save","Check","Install"].map(updateEl);
+  controls.forEach(n => n.disabled = true);
+  const info = updateEl("Status");
+  try {
+    if (command === "update_install" && !(await askConfirm("Sieve v1 güncellemesi", "İmzalı " + readyBuild + ". derleme kurulacak. Sieve kurulum sırasında kapanır.", "Kur"))) return;
+    if (command === "update_check" && savedRepo !== updateEl("Repo").value.trim()) throw new Error("Önce depo değişikliğini kaydet.");
+    if (command === "update_check") info.textContent = "Sürüm ve imza kontrol ediliyor…";
+    const result = await rpc(command, {repo:updateEl("Repo").value.trim(),enabled:!!updateEl("Auto").checked,build:readyBuild});
+    if (result.started) { info.textContent = "Kurulum başlatıldı."; return; }
+    readyBuild = result.ready || null;
+    savedRepo = result.repo || "";
+    updateEl("Repo").value = savedRepo;
+    updateEl("Auto").checked = !!result.enabled;
+    updateEl("Build").textContent = "v1 · Derleme " + result.build;
+    updateEl("Install").hidden = !readyBuild;
+    if (readyBuild) updateEl("Install").textContent = "Derleme " + readyBuild + " kur";
+    info.textContent = !savedRepo ? "Yayın deposu ayarlanmadı. Ağ isteği yapılmaz." :
+      (result.message || "Kaynak kaydedildi.") + (result.checked ? " · " + new Date(result.checked*1000).toLocaleString("tr-TR") : "");
+  } catch (e) {
+    if (fromAutoToggle) updateEl("Auto").checked = !prevAuto;
+    info.textContent = e.message;
+  }
+  finally { controls.forEach(n => n.disabled = false); updateBusy = false; }
+}
+updateEl("Save").addEventListener("click", () => updateAction("update_save"));
+updateEl("Check").addEventListener("click", () => updateAction("update_check"));
+updateEl("Install").addEventListener("click", () => updateAction("update_install"));
+updateEl("Auto").addEventListener("change", () => {
+  if (savedRepo && savedRepo === updateEl("Repo").value.trim()) updateAction("update_save", true);
+});
+let historyEntries = [];
+let historyRequest = 0;
+let historyError = "";
+const historyEl = suffix => document.getElementById("history" + suffix);
+function formatHistoryRate(value) {
+  return Number.isFinite(value) ? value.toLocaleString("tr-TR", { maximumFractionDigits:2 }) + " Mbps" : "—";
+}
+function renderHistory() {
+  if (historyError) return;
+  const filter = historyEl("Filter").value || "all";
+  const entries = historyEntries.filter(e => filter === "all" || e.kind === filter);
+  const body = historyEl("Rows");
+  body.textContent = "";
+  const latest = entries.find(e => e.kind === "speed");
+  historyEl("Summary").textContent = entries.length === 0 ? "Henüz bu türde ölçüm yok." :
+    (latest ? "Son indirme · Doğrudan " + formatHistoryRate(latest.direct_mbps) + " · Sieve " + formatHistoryRate(latest.sieve_mbps)
+      : entries.length + " ölçüm · En yeni kayıt üstte");
+  const max = Math.max(1, ...entries.flatMap(e => [e.direct_mbps || 0, e.sieve_mbps || 0]));
+  const valueCell = (rate, direct) => {
+    const td = el("td", {class:"history-value"}, formatHistoryRate(rate));
+    if (Number.isFinite(rate)) td.appendChild(el("i", {class:direct ? "direct" : "", style:"width:"+(100*rate/max)+"%"}));
+    return td;
+  };
+  for (const e of entries) {
+    const row = el("tr");
+    row.appendChild(el("td", {}, new Date(e.timestamp_ms).toLocaleString("tr-TR", {dateStyle:"short",timeStyle:"short"})));
+    row.appendChild(el("td", {}, e.kind === "speed" ? "Kısa indirme" : e.kind === "dns" ? "DNS yanıtı" : "Kurulum ortalaması"));
+    if (e.kind === "speed") {
+      row.appendChild(valueCell(e.direct_mbps, true));
+      row.appendChild(valueCell(e.sieve_mbps, false));
+    } else {
+      row.appendChild(el("td", {}, "—"));
+      row.appendChild(el("td", {}, (e.latency_ms ?? e.cumulative_avg_latency_ms) + " ms"));
+    }
+    body.appendChild(row);
+  }
+}
+async function refreshHistory() {
+  if (historyEl("Panel").hidden) return;
+  const request = ++historyRequest;
+  try {
+    const data = await rpc("get_history");
+    if (request !== historyRequest) return;
+    historyError = "";
+    historyEntries = [...data.entries].reverse();
+    renderHistory();
+  } catch (e) {
+    if (request !== historyRequest) return;
+    historyError = e.message;
+    historyEntries = [];
+    historyEl("Rows").textContent = "";
+    historyEl("Summary").textContent = e.message;
+  }
+}
+historyEl("Toggle").addEventListener("click", async () => {
+  const panel = historyEl("Panel");
+  panel.hidden = !panel.hidden;
+  historyEl("Toggle").setAttribute("aria-expanded", String(!panel.hidden));
+  await refreshHistory();
+});
+historyEl("Filter").addEventListener("change", renderHistory);
+historyEl("Refresh").addEventListener("click", refreshHistory);
+gsbNode("Auto").addEventListener("change", async event => {
+  const input = event.target;
+  const enabled = input.checked;
+  if (gsbBusy || speedBusy || prepBusy) { renderGsb(); return; }
+  input.disabled = true;
+  try {
+    await rpc("ensure_service_running");
+    const fresh = await rpc("get_config");
+    if (typeof fresh.gsb_auto_enabled !== "boolean") throw new Error("Güncel Sieve servisi gerekli.");
+    await rpc("update_config", {...fresh, gsb_auto_enabled:enabled});
+    cfg = await rpc("get_config");
+    await applyStatusToUi(await rpc("get_status"));
+    applyConfigToUi();
+  } catch (error) {
+    toast(error.message, true);
+  } finally { input.disabled = false; renderGsb(); }
+});
+
+function renderGsb() {
+  const installed = !!cfg?.gsb_restore;
+  const active = installed && lastStatus?.running && lastStatus.skip_system_dns &&
+    lastStatus.isp_preset === "gsb_wifi" && cfg.configure_system_pac && cfg.operation_mode === "smart_auto";
+  gsbNode("Bar").classList.toggle("active", !!active);
+  gsbNode("Title").textContent = active ? "GSBWiFi · Profil aktif" : installed ? "GSBWiFi · Profil kayıtlı" : "GSBWiFi · KYK yurt ağı";
+  gsbNode("Info").textContent = active
+    ? "Windows DNS korunur. Ağ değiştirince eski ayarların için “Geri al”ı seç."
+    : "Yurt ağına bağlandıktan sonra DNS seçimini ve tarayıcı proxy ayarını tek tıkla yap.";
+  gsbNode("Auto").checked = !!cfg?.gsb_auto_enabled;
+  gsbNode("AutoStatus").textContent = cfg?.gsb_auto_enabled ? (lastStatus?.gsb_auto_status || "Ağ kontrol ediliyor…") : "";
+  gsbNode("Undo").hidden = !installed;
+  gsbNode("Speed").hidden = !active;
+  gsbNode("Apply").textContent = gsbBusy ? "Hazırlanıyor…" : gsbRetry ? "Tekrar dene" :
+    active ? "Yeniden ayarla" : installed ? "GSBWiFi’yi aç" : "GSBWiFi’yi kur";
+  gsbNode("Speed").textContent = speedBusy ? "Ölçümü iptal et" : "Hızı ölç · 4 MB";
+  gsbNode("Speed").disabled = prepBusy || gsbBusy;
+  for (const id of ["Apply", "Undo", "Auto"]) gsbNode(id).disabled = prepBusy || gsbBusy || speedBusy;
+}
+
+function gsbConflicts() {
+  return [...document.querySelectorAll("#view-home > :not(#gsbBar), .sidebar, #bannerFixBtn, #prepActionBtn")];
+}
+async function configureGsb(enabled) {
+  if (gsbBusy || prepBusy || speedBusy) return;
+  gsbBusy = true;
+  gsbRetry = false;
+  const feedback = gsbNode("Feedback");
+  const locked = gsbConflicts();
+  locked.forEach(node => node.inert = true);
+  renderGsb();
+  try {
+    feedback.textContent = "Sieve servisi kontrol ediliyor…";
+    await rpc("ensure_service_running");
+    setPrepDrawer({ show: false });
+    feedback.textContent = enabled ? "Giriş kontrol ediliyor ve üç DNS sağlayıcısı ölçülüyor…" : "Önceki ayarlar yükleniyor…";
+    const result = await rpc("set_gsb_wifi", { enabled });
+    if (result.portal) {
+      gsbRetry = true;
+      feedback.textContent = "Ağ girişi gerekiyor. GSB girişini tamamlayıp tekrar dene.";
+      return;
+    }
+    if (typeof result?.running !== "boolean") throw new Error("Servis yanıtı doğrulanamadı.");
+    if (enabled && !result.running) throw new Error("Proxy başlatılamadı.");
+    feedback.textContent = enabled ? (Number.isFinite(result.dns_ms) ? `DNS · ${result.provider} · ${result.dns_ms} ms` : "Profil etkinleştirildi.") : "Önceki bağlantı ayarların geri yüklendi.";
+    if (result.history_error) feedback.textContent += " Geçmişe yazılamadı.";
+    await refreshHistory();
+  } catch (error) {
+    feedback.textContent = error.message;
+    gsbRetry = enabled;
+  } finally {
+    try {
+      cfg = await rpc("get_config");
+      applyConfigToUi();
+      await applyStatusToUi(await rpc("get_status"));
+    } catch { feedback.textContent += " Servis durumu doğrulanamadı."; }
+    locked.forEach(node => node.inert = false);
+    gsbBusy = false;
+    renderGsb();
+  }
+}
+
+async function measureGsbSpeed() {
+  if (speedBusy) { await rpc("cancel_gsb_speed"); return; }
+  if (gsbBusy || prepBusy) return;
+  speedBusy = true;
+  const locked = gsbConflicts();
+  locked.forEach(node => node.inert = true);
+  renderGsb();
+  const feedback = gsbNode("Feedback");
+  feedback.textContent = "Cloudflare üzerinden iki bağlantıda da ikişer indirme yapılıyor…";
+  try {
+    const result = await rpc("gsb_speed");
+    const rate = n => Number.isFinite(n) ? n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + " Mbps" : "ölçülemedi";
+    feedback.textContent = `Kısa indirme · Doğrudan ${rate(result.direct_mbps)} · Sieve ${rate(result.sieve_mbps)}`;
+    if (result.history_error) feedback.textContent += " Geçmişe yazılamadı.";
+    await refreshHistory();
+  } catch (e) {
+    feedback.textContent = e.message;
+  } finally {
+    locked.forEach(node => node.inert = false);
+    speedBusy = false;
+    renderGsb();
+  }
+}
+
+async function runGsbWifiProbe() {
+  const btn = document.getElementById("gsbProbeBtn");
+  const box = document.getElementById("gsbReportBox");
+  const copyBtn = document.getElementById("copyGsbReportBtn");
+  btn.disabled = true;
+  btn.textContent = "Test ediliyor…";
+  box.style.display = "block";
+  box.textContent = "GSBWIFI / KYK yurt ağı ölçülüyor (captive portal, UDP:53, DoH, DoT :853, DPI)…";
+  try {
+    const res = await rpc("run_gsbwifi_probe");
+    lastGsbReportText = res?.summary_text || JSON.stringify(res, null, 2);
+    box.textContent = lastGsbReportText;
+    copyBtn.style.display = "inline-flex";
+  } catch (e) {
+    box.textContent = "Hata: " + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "GSBWIFI Ağ Testi";
+  }
+}
+
+async function exportLogsTxt() {
+  const text = allLogs.map(e => e.line).join("\n");
+  if (!text) return toast("Kaydedilecek log yok.");
+  try {
+    const res = await rpc("save_text_file", { default_name: "sieve-loglar.txt", content: text });
+    if (res?.saved) toast("Loglar kaydedildi: " + res.path);
+  } catch (e) {
+    toast("Kaydedilemedi: " + e.message, true);
+  }
+}
+
+function applyConfigToUi() {
+  if (!cfg) return;
+  document.getElementById("ispSelect").value = cfg.isp_preset || "auto";
+  document.getElementById("bypassSelect").value = cfg.bypass_mode || "balanced";
+  document.getElementById("dohSelect").value = cfg.doh_provider || "auto";
+  document.getElementById("customDnsWrap").style.display = cfg.doh_provider === "custom" ? "flex" : "none";
+  document.getElementById("customDnsInput").value = cfg.custom_dns_url || "";
+  document.getElementById("dotFallbackCheck").checked = cfg.enable_dot_fallback !== false;
+  document.getElementById("encryptAllDnsCheck").checked = !!cfg.encrypt_all_dns;
+  document.getElementById("poisonDetectCheck").checked = !!cfg.auto_detect_dns_poisoning;
+  document.getElementById("autoStartCheck").checked = cfg.auto_start_protection !== false;
+  document.getElementById("stripQuicCheck").checked = cfg.strip_quic_https_records !== false;
+  document.getElementById("minTrayCheck").checked = cfg.minimize_to_tray_on_close !== false;
+  document.getElementById("ipv6Check").checked = !!cfg.enable_ipv6_dns;
+  document.getElementById("sysPacCheck").checked = !!cfg.configure_system_pac;
+  document.getElementById("skipSystemDnsCheck").checked = !!cfg.skip_system_dns;
+  document.getElementById("shieldGamesCheck").checked = !!(cfg.exclusion_shield?.protect_anticheat_games);
+  document.getElementById("shieldBanksCheck").checked = !!(cfg.exclusion_shield?.protect_banks_gov);
+
+  const smart = (cfg.operation_mode || "smart_auto") === "smart_auto";
+  document.getElementById("modeSmart").classList.toggle("active", smart);
+  document.getElementById("modeWhite").classList.toggle("active", !smart);
+
+  const hs = cfg.hotspot_sharing || {};
+  document.getElementById("hotspotToggle").checked = !!hs.enabled;
+  document.getElementById("lanShareCheck").checked = !!hs.allow_lan_sharing;
+  document.getElementById("icloudCanaryCheck").checked = hs.block_icloud_private_relay !== false;
+  document.getElementById("proxyPortInput").value = hs.proxy_port || 8080;
+  const both = (hs.mode || "dns_and_proxy") === "dns_and_proxy";
+  document.getElementById("hsModeBoth").classList.toggle("active", both);
+  document.getElementById("hsModeProxy").classList.toggle("active", !both);
+
+  const rel = cfg.fallback_relay || { enabled: false, url: "", routing_mode: "blocked_only" };
+  document.getElementById("relayEnabled").checked = !!rel.enabled;
+  document.getElementById("relayUrl").value = rel.url || "";
+  document.getElementById("relayRoutingSelect").value = rel.routing_mode || "blocked_only";
+
+  applyUiPrefs();
+  renderGsb();
+  renderProfiles();
+  renderCustomGroups();
+  renderCustomShieldChips();
+  renderSplitSuffixChips();
+  renderExcludedAppChips();
+  updateHotspotReadiness();
+}
+
+async function refreshStrategies() {
+  try {
+    learnedStrategies = (await rpc("get_strategies")) || {};
+    renderCustomGroups();
+  } catch {}
+}
+
+async function refreshStatus() {
+  if (statusBusy) return;
+  statusBusy = true;
+  try {
+    const st = await rpc("get_status");
+    await applyStatusToUi(st);
+  } catch {}
+  finally {
+    statusBusy = false;
+  }
+}
+
+async function applyStatusToUi(st) {
+  try {
+    if (!st) return;
+    lastStatus = st;
+    const gsbDiverged = !gsbBusy && typeof st.gsb_installed === "boolean" &&
+      (st.gsb_installed !== !!cfg?.gsb_restore || st.gsb_auto_enabled !== !!cfg?.gsb_auto_enabled);
+    const trayDiverged = !!cfg && (
+      (typeof st.operation_mode === "string" && st.operation_mode !== cfg.operation_mode) ||
+      (typeof st.social_media_crisis_mode === "boolean" && st.social_media_crisis_mode !== !!cfg.social_media_crisis_mode) ||
+      (typeof st.hotspot_sharing_enabled === "boolean" && st.hotspot_sharing_enabled !== !!cfg.hotspot_sharing?.enabled)
+    );
+    if (gsbDiverged || trayDiverged) {
+      cfg = await rpc("get_config");
+      applyConfigToUi();
+      if (gsbDiverged) refreshHistory();
+    }
+    renderGsb();
+    const connected = st.service_connected !== false;
+
+    if (st.version) {
+      document.getElementById("brandSub").textContent = `v1 · Rust · Sürücüsüz`;
+    }
+
+    // Service reconnect sync: never overwrite live service config with stale preview config!
+    if (wasServiceConnected === false && connected) {
+      try {
+        const [freshCfg, freshStrats] = await Promise.all([
+          rpc("get_config"),
+          rpc("get_strategies").catch(() => ({}))
+        ]);
+        cfg = freshCfg;
+        learnedStrategies = freshStrats || {};
+        lastLogSeq = 0;
+        allLogs = [];
+        lastRenderedLogText = "";
+        applyConfigToUi();
+        if (loadedTabs.has("dns")) {
+          refreshShield();
+          refreshLogs();
+        }
+        toast("SieveService bağlantısı yenilendi, ayarlar eşitlendi.");
+      } catch {}
+    }
+    wasServiceConnected = connected;
+
+    document.getElementById("serviceBanner").classList.toggle("show", !connected);
+    const svcBadge = document.getElementById("svcBadge");
+    svcBadge.textContent = connected ? "Servis Bağlı" : "Önizleme Modu";
+    svcBadge.className = "pill " + (connected ? "green" : "amber");
+
+    const running = !!st.running;
+    document.getElementById("brandLogo").classList.toggle("on", running);
+    document.getElementById("heroCard").classList.toggle("on", running);
+    const pbtn = document.getElementById("powerBtn");
+    pbtn.classList.toggle("on", running);
+    if (!pbtn.disabled) {
+      pbtn.textContent = running ? "Durdur" : "Bağlan";
+    }
+
+    const pill = document.getElementById("statusPill");
+    pill.textContent = running ? "Aktif · Korumada" : "Durduruldu";
+    pill.className = "pill " + (running ? "green" : "");
+
+    document.getElementById("heroHeading").textContent = running ? "Sieve Koruması Aktif" : "Sieve Koruması Kapalı";
+    let heroDescText = "Akıllı Otomatik mod web siteleri için bağlantı yöntemini seçer. Kalkan kapsamındaki oyunlar ve bankalar doğrudan bağlanır.";
+    if (running && st.skip_system_dns) {
+      heroDescText = `Sistem DNS ayarları korunuyor. Yerel proxy ve şifreli DNS çalışıyor. Aktif kural: ${st.active_rules}, otomatik öğrenilen: ${st.session_auto_domains}.`;
+    } else if (running) {
+      heroDescText = `Yerel DNS (:53), SNI Proxy (:443) ve Fail-Open PAC Proxy çalışıyor. Aktif kural: ${st.active_rules}, otomatik öğrenilen: ${st.session_auto_domains}.`;
+    }
+    if (running && !st.skip_system_dns && st.doh_fail_open) {
+      heroDescText += " [UYARI: DoH geçici olarak erişilemedi, captive portal/ağ için 25 sn DHCP DNS devrede.]";
+    }
+    document.getElementById("heroDesc").textContent = heroDescText;
+
+    document.getElementById("mActive").textContent = st.metrics?.active_connections ?? 0;
+    document.getElementById("mLatency").textContent = st.metrics?.avg_latency_ms > 0 ? `${st.metrics.avg_latency_ms} ms` : "-";
+    document.getElementById("mBypassed").textContent = st.metrics?.total_bypassed ?? 0;
+    document.getElementById("mMem").textContent = st.service_memory_mb > 0 ? `${st.service_memory_mb.toFixed(1)} MB` : "-";
+
+    updateHotspotReadiness();
+
+    if (!prepBusy && !gsbBusy) {
+      if (!connected && !prepDismissed) {
+        setPrepDrawer({
+          show: true,
+          state: "warn",
+          title: "Arka plan servisi hazır değil",
+          detail: "Bağlanmak için Sieve servisi başlatılacak, en hızlı DoH ve DPI stratejisi otomatik ayarlanacak.",
+          pct: 12,
+          steps: { svc: "active" },
+          actionLabel: "Hazırla ve Bağlan",
+          onAction: () => prepareAndConnect(false)
+        });
+      } else if (connected) {
+        const drawer = document.getElementById("prepDrawer");
+        if (drawer.classList.contains("warn")) {
+          setPrepDrawer({ show: false });
+        }
+      }
+    }
+  } catch {}
+}
+
+async function prepareAndConnect(isRepair = false) {
+  if (prepBusy || gsbBusy || speedBusy) return;
+  prepBusy = true;
+  renderGsb();
+  prepDismissed = false;
+  if (prepAutoHideTimer) { clearTimeout(prepAutoHideTimer); prepAutoHideTimer = null; }
+
+  const pbtn = document.getElementById("powerBtn");
+  const actionBtn = document.getElementById("prepActionBtn");
+  pbtn.disabled = true;
+  actionBtn.disabled = true;
+  pbtn.textContent = isRepair ? "Onarılıyor…" : "Başlatılıyor…";
+
+  let activeSteps = { svc: "active" };
+  let needFullPrep = isRepair || (lastStatus?.service_connected === false);
+
+  try {
+    // 1. Service check / auto-install
+    if (needFullPrep) {
+      setPrepDrawer({
+        show: true,
+        state: "",
+        title: isRepair ? "1/4 · Servis onarılıyor ve yeniden kontrol ediliyor…" : "1/4 · Sieve arka plan servisi hazırlanıyor ve başlatılıyor…",
+        detail: "Windows yönetici (UAC) onayı istenirse onaylayın; işlem tamamen sürücüsüz Win32 API ile yapılır.",
+        pct: 15,
+        steps: { svc: "active" }
+      });
+      await rpc("ensure_service_running");
+      cfg = await rpc("get_config");
+      applyConfigToUi();
+    }
+    activeSteps = { svc: "done", doh: "active" };
+
+    // 2 & 3. Health / DoH / strategy tuning (full prep on first-time/repair, snappy conflict check on normal reconnect)
+    if (needFullPrep) {
+      if (isRepair) {
+        setPrepDrawer({
+          show: true,
+          state: "",
+          title: "2/4 · Eski DNS/PAC ayarları temizleniyor…",
+          detail: "Çakışma ihtimaline karşı DNS önbelleği ve yedek durumu sıfırlanıyor.",
+          pct: 38,
+          steps: activeSteps
+        });
+        await rpc("emergency_restore").catch(() => {});
+        await rpc("flush_dns").catch(() => {});
+      }
+      setPrepDrawer({
+        show: true,
+        state: "",
+        title: "2/4 · En hızlı şifreli DNS (DoH) ve hat sağlığı ölçülüyor…",
+        detail: "Bağlantı hattınıza en uygun DoH ve DPI stratejisi otomatik seçiliyor.",
+        pct: 52,
+        steps: activeSteps
+      });
+      const h = await rpc("run_health_scan").catch(() => null);
+      activeSteps = { svc: "done", doh: "done", strat: "active" };
+      if (h) {
+        lastHealth = h;
+        const pings = Array.isArray(h.doh_pings) ? h.doh_pings : [];
+        const fastestOk = pings.filter(p => p.ok).sort((a, b) => a.latency_ms - b.latency_ms)[0];
+        let changed = false;
+        if (fastestOk?.provider && cfg && cfg.doh_provider === "auto") {
+          cfg.doh_provider = fastestOk.provider;
+          changed = true;
+        }
+        if (h.recommended_isp && cfg && cfg.isp_preset === "auto") {
+          cfg.isp_preset = h.recommended_isp;
+          changed = true;
+        }
+        if (changed) {
+          applyConfigToUi();
+          await rpc("update_config", cfg).catch(() => {});
+        }
+        setPrepDrawer({
+          show: true,
+          state: "",
+          title: "3/4 · En uygun strateji seçildi",
+          detail: `DoH: ${h.fastest_doh || "Otomatik"} · Strateji: ${h.recommended_strategy || "tlsrec"}`,
+          pct: 72,
+          steps: activeSteps
+        });
+      }
+    } else {
+      setPrepDrawer({
+        show: true,
+        state: "",
+        title: "Bağlantı öncesi hızlı kontrol…",
+        detail: "Çakışan DPI aracı kontrol ediliyor.",
+        pct: 45,
+        steps: activeSteps
+      });
+      const conflicts = await rpc("scan_conflicts").catch(() => []);
+      if (Array.isArray(conflicts) && conflicts.length) {
+        toast("Uyarı: Çakışabilecek araç algılandı (" + conflicts.join(", ") + ")", true);
+      }
+    }
+
+    // 4. Start engine
+    activeSteps = { svc: "done", doh: "done", strat: "done", conn: "active" };
+    setPrepDrawer({
+      show: true,
+      state: "",
+      title: "4/4 · Sieve yerel geçidi (DNS + SNI + PAC) başlatılıyor…",
+      detail: "Koruma devreye alınıyor.",
+      pct: 85,
+      steps: activeSteps
+    });
+    await rpc("start_engine");
+
+    activeSteps = { svc: "done", doh: "done", strat: "done", conn: "done" };
+    setPrepDrawer({
+      show: true,
+      state: "ok",
+      title: "Bağlandı! Sieve koruması aktif.",
+      detail: "DNS, SNI ve fail-open PAC geçidi çalışıyor. Artık engelli sitelere doğrudan girebilirsiniz.",
+      pct: 100,
+      steps: activeSteps
+    });
+    toast("Sieve aktif!");
+    prepAutoHideTimer = setTimeout(() => {
+      if (!prepBusy) setPrepDrawer({ show: false });
+      prepAutoHideTimer = null;
+    }, 2500);
+  } catch (e) {
+    let hint = "";
+    try {
+      const conflicts = await rpc("scan_conflicts");
+      if (Array.isArray(conflicts) && conflicts.length) {
+        hint = " (Olası çakışma: " + conflicts.join(", ") + ")";
+      }
+    } catch {}
+    setPrepDrawer({
+      show: true,
+      state: "err",
+      title: "Bağlantı kurulamadı",
+      detail: (e?.message || "Bilinmeyen hata") + hint,
+      pct: 100,
+      steps: activeSteps,
+      actionLabel: "Otomatik Onar & Bağlan",
+      onAction: () => prepareAndConnect(true)
+    });
+    toast(e?.message || "Bağlantı hatası", true);
+  } finally {
+    prepBusy = false;
+    renderGsb();
+    pbtn.disabled = false;
+    actionBtn.disabled = false;
+    await refreshStatus();
+  }
+}
+
+async function toggleEngine() {
+  const pbtn = document.getElementById("powerBtn");
+  if (pbtn.disabled || prepBusy || gsbBusy || speedBusy) return;
+  const wasRunning = !!lastStatus?.running;
+  if (!wasRunning) {
+    await prepareAndConnect(false);
+    return;
+  }
+  pbtn.disabled = true;
+  pbtn.textContent = "Durduruluyor…";
+  try {
+    await rpc("stop_engine");
+    setPrepDrawer({ show: false });
+    toast("Sieve durduruldu, DNS/PAC geri yüklendi.");
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    pbtn.disabled = false;
+    await refreshStatus();
+  }
+}
+
+async function saveConfig() {
+  try {
+    await rpc("update_config", cfg);
+    toast("Ayarlar kaydedildi.");
+    return true;
+  } catch (e) {
+    const msg = String(e.message || "");
+    if (msg.includes("ADMIN_REQUIRED:")) {
+      const ok = await askConfirm(
+        "Yönetici Onayı Gerekli",
+        "Bu güvenlik hassasiyetli ayar değişikliği için Windows Yönetici (UAC) onayı gerekiyor. Devam edilsin mi?",
+        "Yönetici Olarak Uygula"
+      );
+      if (ok) {
+        try {
+          await rpc("elevate_apply_config", cfg);
+          cfg = await rpc("get_config");
+          applyConfigToUi();
+          toast("Ayarlar yönetici onayıyla uygulandı.");
+          return true;
+        } catch (elevErr) {
+          toast("Uygulanamadı: " + elevErr.message, true);
+        }
+      }
+    } else {
+      toast("Kaydedilemedi: " + msg, true);
+    }
+    try {
+      cfg = await rpc("get_config");
+      applyConfigToUi();
+    } catch {}
+    return false;
+  }
+}
+
+async function saveField(key, val) {
+  if (!cfg) return;
+  cfg[key] = val;
+  await saveConfig();
+}
+
+async function setOperationMode(mode) {
+  if (!cfg) return;
+  cfg.operation_mode = mode;
+  applyConfigToUi();
+  await saveConfig();
+}
+
+async function saveShield() {
+  if (!cfg) return;
+  cfg.exclusion_shield = cfg.exclusion_shield || { protect_anticheat_games: true, protect_banks_gov: true, custom_exclusions: [] };
+  cfg.exclusion_shield.protect_anticheat_games = document.getElementById("shieldGamesCheck").checked;
+  cfg.exclusion_shield.protect_banks_gov = document.getElementById("shieldBanksCheck").checked;
+  await saveConfig();
+  await refreshShield();
+}
+
+async function addCustomShieldDomain() {
+  if (!cfg) return;
+  const inp = document.getElementById("customShieldInput");
+  const raw = inp.value.trim();
+  if (!raw) return toast("Bir domain yazın.");
+  try {
+    const check = await rpc("normalize_domain", { domain: raw });
+    if (!check.normalized) return toast("Geçersiz domain formatı.", true);
+    cfg.exclusion_shield = cfg.exclusion_shield || { protect_anticheat_games: true, protect_banks_gov: true, custom_exclusions: [] };
+    cfg.exclusion_shield.custom_exclusions = cfg.exclusion_shield.custom_exclusions || [];
+    if (!cfg.exclusion_shield.custom_exclusions.includes(check.normalized)) {
+      cfg.exclusion_shield.custom_exclusions.push(check.normalized);
+    }
+    inp.value = "";
+    renderCustomShieldChips();
+    await saveConfig();
+    await refreshShield();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function removeCustomShieldDomain(domain) {
+  if (!cfg?.exclusion_shield?.custom_exclusions) return;
+  cfg.exclusion_shield.custom_exclusions = cfg.exclusion_shield.custom_exclusions.filter(d => d !== domain);
+  renderCustomShieldChips();
+  await saveConfig();
+  await refreshShield();
+}
+
+function renderCustomShieldChips() {
+  const box = document.getElementById("customShieldChips");
+  box.textContent = "";
+  const list = cfg?.exclusion_shield?.custom_exclusions || [];
+  if (!list.length) {
+    box.appendChild(el("span", { class: "card-sub" }, "Henüz özel hariç tutma eklenmedi."));
+    return;
+  }
+  list.forEach(domain => {
+    const chip = el("span", { class: "chip" });
+    chip.appendChild(document.createTextNode(domain));
+    const rm = el("button", { type: "button", title: "Kaldır" }, "×");
+    rm.addEventListener("click", () => removeCustomShieldDomain(domain));
+    chip.appendChild(rm);
+    box.appendChild(chip);
+  });
+}
+
+async function saveRelay() {
+  if (!cfg) return;
+  cfg.fallback_relay = {
+    enabled: document.getElementById("relayEnabled").checked,
+    url: document.getElementById("relayUrl").value.trim(),
+    routing_mode: document.getElementById("relayRoutingSelect").value || "blocked_only"
+  };
+  await saveConfig();
+}
+
+function renderProfiles() {
+  const grid = document.getElementById("profilesGrid");
+  grid.textContent = "";
+  const q = (document.getElementById("siteSearchInput")?.value || "").trim().toLowerCase();
+  const profiles = cfg?.profiles || [];
+  let shown = 0;
+
+  profiles.forEach((p, idx) => {
+    if (q) {
+      const hay = [p.name, p.category, p.description, ...(p.domains || [])].join(" ").toLowerCase();
+      if (!hay.includes(q)) return;
+    }
+    shown++;
+    const sample = p.id === "mediafire" ? "www.mediafire.com" : (p.domains?.[0] || "");
+    const card = el("div", { class: "profile-card" });
+
+    const head = el("div", { class: "profile-head" });
+    const nameWrap = el("div", { class: "profile-name" });
+    nameWrap.appendChild(makeSwitch(!!p.enabled, async (checked) => {
+      cfg.profiles[idx].enabled = checked;
+      if (p.id === "tr_social_crisis") {
+        cfg.social_media_crisis_mode = checked;
+      }
+      await saveConfig();
+    }));
+    nameWrap.appendChild(el("span", {}, p.name));
+    nameWrap.appendChild(el("span", { class: "cat-badge" }, p.category || "Genel"));
+
+    const actions = el("div", { class: "row-nowrap" });
+    const relayBtn = el("button", {
+      class: "relay-chip" + (p.always_relay ? " on" : ""),
+      type: "button",
+      title: "IP engelli / geo-block sitelerde doğrudan Son Çare Relay kullan"
+    }, "Relay");
+    relayBtn.addEventListener("click", async () => {
+      cfg.profiles[idx].always_relay = !cfg.profiles[idx].always_relay;
+      renderProfiles();
+      await saveConfig();
+    });
+    const testBtn = el("button", { class: "btn sm", type: "button" }, "Test");
+    testBtn.addEventListener("click", () => quickTest(sample, sample));
+    actions.appendChild(relayBtn);
+    actions.appendChild(testBtn);
+    head.appendChild(nameWrap);
+    head.appendChild(actions);
+
+    const doms = p.domains || [];
+    const domPreview = doms.slice(0, 4).join(", ") + (doms.length > 4 ? ` +${doms.length - 4}` : "");
+
+    card.appendChild(head);
+    card.appendChild(el("div", { class: "card-sub" }, p.description || ""));
+    card.appendChild(el("div", { class: "card-sub mono", style: "font-size:10.5px; color:#64748b;" }, domPreview));
+    if (inlineTestBadges[sample]) {
+      const b = inlineTestBadges[sample];
+      card.appendChild(el("span", { class: "inline-badge pill " + (b.ok ? "green" : "red") }, b.text));
+    }
+    grid.appendChild(card);
+  });
+
+  if (!shown) {
+    grid.appendChild(el("div", { class: "card-sub" }, "Aramanızla eşleşen hazır paket bulunamadı."));
+  }
+}
+
+function renderCustomGroups() {
+  const box = document.getElementById("customGroupsList");
+  box.textContent = "";
+  const list = cfg?.custom_groups || [];
+  const q = (document.getElementById("siteSearchInput")?.value || "").trim().toLowerCase();
+
+  if (!list.length) {
+    box.appendChild(el("div", { class: "card-sub" }, "Henüz özel site eklenmedi. Akıllı Otomatik Mod zaten çoğu engelli siteyi otomatik açar; burada eklediğin her domain wildcard (*.site.com) olarak kalıcı kapsanır."));
+    return;
+  }
+
+  let shown = 0;
+  list.forEach((g, idx) => {
+    if (q) {
+      const hay = [g.name, g.note || "", ...(g.domains || [])].join(" ").toLowerCase();
+      if (!hay.includes(q)) return;
+    }
+    shown++;
+    const first = g.domains?.[0] || "";
+    const strat = resolveStrategyBadge(first);
+
+    const row = el("div", {
+      class: "profile-card",
+      style: "flex-direction:row; align-items:center; justify-content:space-between; gap:10px;"
+    });
+
+    const left = el("div", { class: "row-nowrap", style: "min-width:0; flex:1;" });
+    left.appendChild(makeSwitch(!!g.enabled, async (checked) => {
+      cfg.custom_groups[idx].enabled = checked;
+      await saveConfig();
+    }));
+    const textWrap = el("div", { style: "min-width:0;" });
+    textWrap.appendChild(el("div", { class: "mono", style: "font-weight:600; font-size:12.5px; overflow:hidden; text-overflow:ellipsis;" }, g.name));
+    textWrap.appendChild(el("div", { class: "card-sub mono", style: "font-size:10.5px;" }, (g.domains || []).map(d => "*." + d).join(", ")));
+    left.appendChild(textWrap);
+
+    const right = el("div", { class: "row-nowrap" });
+    if (inlineTestBadges[first]) {
+      const b = inlineTestBadges[first];
+      right.appendChild(el("span", { class: "inline-badge pill " + (b.ok ? "green" : "red") }, b.text));
+    }
+    right.appendChild(el("span", { class: "pill mono " + (strat === "auto" ? "" : "green") }, strat));
+
+    const relayBtn = el("button", {
+      class: "relay-chip" + (g.always_relay ? " on" : ""),
+      type: "button",
+      title: "IP engelli / geo-block sitelerde doğrudan Son Çare Relay kullan"
+    }, "Relay");
+    relayBtn.addEventListener("click", async () => {
+      cfg.custom_groups[idx].always_relay = !cfg.custom_groups[idx].always_relay;
+      renderCustomGroups();
+      await saveConfig();
+    });
+    const resetBtn = el("button", { class: "btn sm", type: "button" }, "Sıfırla");
+    resetBtn.addEventListener("click", () => resetSingleStrategy(first));
+    const testBtn = el("button", { class: "btn sm", type: "button" }, "Test");
+    testBtn.addEventListener("click", () => quickTest(first, first));
+    const rmBtn = el("button", { class: "btn sm danger", type: "button" }, "Kaldır");
+    rmBtn.addEventListener("click", async () => {
+      cfg.custom_groups.splice(idx, 1);
+      renderCustomGroups();
+      await saveConfig();
+    });
+
+    right.appendChild(relayBtn);
+    right.appendChild(resetBtn);
+    right.appendChild(testBtn);
+    right.appendChild(rmBtn);
+    row.appendChild(left);
+    row.appendChild(right);
+    box.appendChild(row);
+  });
+
+  if (!shown) {
+    box.appendChild(el("div", { class: "card-sub" }, "Aramanızla eşleşen özel site bulunamadı."));
+  }
+}
+
+async function addCustomDomain(override = null, replaceDomain = null) {
+  if (!cfg) return;
+  const input = document.getElementById("newDomainInput");
+  const raw = (override || input.value).trim();
+  if (!raw) return toast("Bir alan adı yaz.");
+
+  let check;
+  try {
+    check = await rpc("normalize_domain", { domain: raw });
+  } catch (e) {
+    return showDiag(false, "Hata", e.message, "fail");
+  }
+  if (!check.normalized) {
+    showDiag(false, "Geçersiz alan adı", "Örnek: gofile.io veya https://ornek.com", "fail");
+    return;
+  }
+
+  const norm = check.normalized;
+  const suggestEl = document.getElementById("rootSuggestBox");
+  suggestEl.textContent = "";
+
+  if (!override && check.root_suggestion) {
+    lastAddedSubdomain = norm;
+    suggestEl.style.display = "block";
+    suggestEl.appendChild(document.createTextNode("Alt alan adı girdin ("));
+    suggestEl.appendChild(el("b", { class: "mono" }, norm));
+    suggestEl.appendChild(document.createTextNode("). Tüm alt alan adları için kök domainle değiştirilsin mi? "));
+    const replaceBtn = el("button", { class: "btn sm primary", type: "button", style: "margin-left:6px;" }, `*.${check.root_suggestion} ile Değiştir`);
+    replaceBtn.addEventListener("click", () => addCustomDomain(check.root_suggestion, lastAddedSubdomain));
+    suggestEl.appendChild(replaceBtn);
+  } else {
+    lastAddedSubdomain = null;
+    suggestEl.style.display = "none";
+  }
+
+  cfg.custom_groups = cfg.custom_groups || [];
+  if (replaceDomain) {
+    cfg.custom_groups = cfg.custom_groups.filter(g => !(g.domains || []).length || g.domains[0] !== replaceDomain || g.domains.length > 1);
+  }
+  if (!cfg.custom_groups.some(g => (g.domains || []).includes(norm))) {
+    cfg.custom_groups.push({ id: String(Date.now()), name: norm, enabled: true, domains: [norm], note: "" });
+  }
+  input.value = "";
+  renderCustomGroups();
+  await saveConfig();
+  await quickTest(norm);
+}
+
+async function testInputDomain() {
+  const val = document.getElementById("newDomainInput").value.trim();
+  if (!val) return toast("Test etmek için alan adı yaz.");
+  await quickTest(val);
+}
+
+async function quickTest(domain, badgeKey = null) {
+  if (!domain) return;
+  const mySeq = ++testSeq;
+  const btn = document.getElementById("testDomainBtn");
+  btn.disabled = true;
+  showDiag(true, "Test ediliyor: " + domain, "Alan adı ve bağlantı kontrol ediliyor…", "pending");
+  document.getElementById("diagResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  try {
+    const r = await rpc("test_domain", { domain });
+    if (mySeq !== testSeq) return;
+    learnedStrategies = (await rpc("get_strategies").catch(() => learnedStrategies)) || learnedStrategies;
+    if (badgeKey) {
+      inlineTestBadges[badgeKey] = {
+        ok: !!r.success,
+        text: r.success ? `✓ ${r.strategy || "ok"} · ${r.latency_ms}ms` : `× ${r.status || "hata"}`
+      };
+      renderProfiles();
+    }
+    renderCustomGroups();
+    const head = `${r.domain || r.input} — ${r.status}${r.strategy ? ` [${r.strategy} · ${r.latency_ms} ms]` : ""}`;
+    const det = `${r.resolved_ip ? "IP: " + r.resolved_ip + " — " : ""}${r.detail || ""}`;
+    showDiag(r.success, head, det, r.success ? "ok" : "fail");
+  } catch (e) {
+    if (mySeq !== testSeq) return;
+    showDiag(false, "Test hatası", e.message, "fail");
+  } finally {
+    if (mySeq === testSeq) btn.disabled = false;
+  }
+}
+
+function showDiag(_ok, title, detail, cls) {
+  const box = document.getElementById("diagResult");
+  box.className = "diag-result show " + cls;
+  const t = document.getElementById("diagTitle");
+  t.textContent = title;
+  t.style.color = cls === "ok" ? "var(--green)" : (cls === "fail" ? "var(--red)" : "var(--pill-blue-text)");
+  document.getElementById("diagDetail").textContent = detail;
+}
+
+async function resetSingleStrategy(domain) {
+  try {
+    await rpc("reset_strategy", { domain });
+    learnedStrategies = (await rpc("get_strategies").catch(() => ({}))) || {};
+    renderCustomGroups();
+    toast(domain + " stratejisi sıfırlandı.");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function resetAllStrategies() {
+  const accepted = await askConfirm(
+    "Stratejileri Sıfırla",
+    "Öğrenilen tüm TLS stratejilerini sıfırlamak istediğinize emin misiniz? Sieve bir sonraki bağlantıda en hızlı yöntemi yeniden öğrenir.",
+    "Sıfırla",
+    true
+  );
+  if (!accepted) return;
+  try {
+    await rpc("reset_all_strategies");
+    learnedStrategies = {};
+    renderCustomGroups();
+    toast("Tüm öğrenilmiş stratejiler sıfırlandı.");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function scanMissingCdns() {
+  const btn = document.getElementById("cdnScanBtn");
+  const box = document.getElementById("cdnResults");
+  btn.disabled = true;
+  box.textContent = "";
+  box.appendChild(el("div", { class: "card-sub" }, "Son 30 saniyedeki DNS sorguları ve 443 hataları taranıyor…"));
+  try {
+    const list = await rpc("scan_missing_cdns", { window_secs: 30 });
+    box.textContent = "";
+    if (!Array.isArray(list) || !list.length) {
+      box.appendChild(el("div", { class: "card-sub" }, "Liste dışı şüpheli/eksik alt domain bulunamadı (önce yarım açılan siteyi yenileyip tekrar deneyin)."));
+    } else {
+      list.forEach(item => {
+        const div = el("div", {
+          class: "profile-card",
+          style: "flex-direction:row; align-items:center; justify-content:space-between; gap:10px;"
+        });
+        const left = el("div");
+        left.appendChild(el("div", { class: "mono", style: "font-weight:600;" }, item.domain));
+        left.appendChild(el("div", { class: "card-sub" }, item.detail || ""));
+
+        const right = el("div", { class: "row-nowrap" });
+        const stInfo = localizeCdnStatus(item.status);
+        right.appendChild(el("span", { class: "pill " + stInfo.cls }, stInfo.label));
+        if (item.recommended) {
+          const addBtn = el("button", { class: "btn primary sm", type: "button" }, "Ekle");
+          addBtn.addEventListener("click", async () => {
+            addBtn.disabled = true;
+            addBtn.textContent = "Eklendi";
+            await addCustomDomain(item.domain);
+          });
+          right.appendChild(addBtn);
+        }
+        div.appendChild(left);
+        div.appendChild(right);
+        box.appendChild(div);
+      });
+    }
+  } catch (e) {
+    box.textContent = "";
+    box.appendChild(el("div", { class: "card-sub" }, e.message));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function makeHealthCard(title, badgeText, badgeCls, detailText, extraText = null) {
+  const card = el("div", { class: "profile-card" });
+  const head = el("div", { class: "row-between" });
+  head.appendChild(el("b", {}, title));
+  head.appendChild(el("span", { class: "pill " + badgeCls }, badgeText));
+  card.appendChild(head);
+  const sub = el("div", { class: "card-sub" }, detailText);
+  if (extraText) {
+    sub.appendChild(document.createElement("br"));
+    sub.appendChild(document.createTextNode(extraText));
+  }
+  card.appendChild(sub);
+  return card;
+}
+
+async function runHealthScan() {
+  const btn = document.getElementById("healthBtn");
+  const applyBtn = document.getElementById("applyHealthBtn");
+  const body = document.getElementById("healthBody");
+  const sumEl = document.getElementById("healthPingSummary");
+  btn.disabled = true;
+  applyBtn.style.display = "none";
+  btn.textContent = "Taranıyor…";
+  try {
+    const h = await rpc("run_health_scan");
+    lastHealth = h;
+    body.textContent = "";
+
+    const browsers = (h.browser_doh || []).map(b => `${b.browser}: ${b.enabled ? "Açık" : "Kapalı"}`).join(" · ") || "Bulunamadı";
+
+    let v6Text = "Yok";
+    let v6Cls = "green";
+    if (h.ipv6_dns_detected) {
+      if (lastStatus?.running && cfg?.enable_ipv6_dns) {
+        v6Text = "Korumada";
+        v6Cls = "green";
+      } else {
+        v6Text = "Risk Var (Açık)";
+        v6Cls = "amber";
+      }
+    }
+
+    body.appendChild(makeHealthCard(
+      "ISS DNS Kontrolü",
+      h.isp_dns_poisoned ? "Müdahale Var" : "Temiz",
+      h.isp_dns_poisoned ? "amber" : "green",
+      h.isp_dns_detail || ""
+    ));
+    body.appendChild(makeHealthCard(
+      "IPv6 DNS Kaçağı",
+      v6Text,
+      v6Cls,
+      h.ipv6_dns_detail || ""
+    ));
+    body.appendChild(makeHealthCard(
+      "En Hızlı DoH",
+      h.fastest_doh || "-",
+      h.fastest_doh ? "green" : "amber",
+      `Tarama süresi: ${h.elapsed_ms} ms`
+    ));
+    body.appendChild(makeHealthCard(
+      "Önerilen Strateji",
+      h.recommended_strategy || "-",
+      "blue",
+      h.strategy_detail || "",
+      "Tarayıcı DoH: " + browsers
+    ));
+
+    const pings = Array.isArray(h.doh_pings) ? h.doh_pings : [];
+    if (pings.length) {
+      sumEl.style.display = "block";
+      sumEl.textContent = "DoH Ping: " + pings.map(p => `${p.name}: ${p.ok ? p.latency_ms + "ms" : "HATA"}`).join("  |  ");
+    } else {
+      sumEl.style.display = "none";
+    }
+
+    const fastestOk = pings.filter(p => p.ok).sort((a, b) => a.latency_ms - b.latency_ms)[0];
+    if (fastestOk || (h.recommended_isp && h.recommended_isp !== "auto")) {
+      applyBtn.style.display = "inline-flex";
+    }
+  } catch (e) {
+    body.textContent = "";
+    body.appendChild(el("div", { class: "card-sub" }, e.message));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Tekrar Tara";
+  }
+}
+
+async function applyHealthRecommendation() {
+  if (!cfg || !lastHealth) return;
+  const pings = Array.isArray(lastHealth.doh_pings) ? lastHealth.doh_pings : [];
+  const fastestOk = pings.filter(p => p.ok).sort((a, b) => a.latency_ms - b.latency_ms)[0];
+  const applied = [];
+  if (fastestOk?.provider) {
+    cfg.doh_provider = fastestOk.provider;
+    applied.push("DoH: " + fastestOk.name);
+  }
+  if (lastHealth.recommended_isp && lastHealth.recommended_isp !== "auto") {
+    cfg.isp_preset = lastHealth.recommended_isp;
+    applied.push("ISS: " + (ISP_LABELS[lastHealth.recommended_isp] || lastHealth.recommended_isp));
+  }
+  if (!applied.length) {
+    toast("Uygulanacak yeni öneri bulunamadı.");
+    return;
+  }
+  applyConfigToUi();
+  const ok = await saveConfig();
+  if (ok) toast("Önerilen ayarlar uygulandı (" + applied.join(", ") + ").");
+}
+
+async function runDohPing() {
+  const btn = document.getElementById("pingDohBtn");
+  const box = document.getElementById("dohPingResults");
+  btn.disabled = true;
+  box.textContent = "";
+  box.appendChild(el("div", { class: "card-sub" }, "Tüm DoH sunucuları ölçülüyor…"));
+  try {
+    const pings = await rpc("ping_doh");
+    box.textContent = "";
+    const maxMs = Math.max(50, ...pings.map(p => p.latency_ms || 0));
+    pings.forEach(p => {
+      const pct = p.ok ? Math.max(6, Math.round((p.latency_ms / maxMs) * 100)) : 100;
+      const color = p.ok ? (p.latency_ms < 120 ? "var(--green)" : "var(--amber)") : "var(--red)";
+      const row = el("div", { class: "row-nowrap" });
+      row.appendChild(el("span", { style: "width:190px; font-weight:500; flex-shrink:0;" }, p.name));
+      const wrap = el("div", { class: "ping-bar-wrap" });
+      wrap.appendChild(el("div", { class: "ping-bar", style: `width:${pct}%; background:${color};` }));
+      row.appendChild(wrap);
+      row.appendChild(el("span", {
+        class: "mono",
+        style: `width:72px; text-align:right; flex-shrink:0; color:${p.ok ? "var(--text)" : "var(--red)"};`
+      }, p.ok ? `${p.latency_ms} ms` : "HATA"));
+      box.appendChild(row);
+    });
+  } catch (e) {
+    box.textContent = "";
+    box.appendChild(el("div", { class: "card-sub" }, e.message));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function updateHotspotReadiness(hsInfo = null) {
+  const sieveOk = !!lastStatus?.running;
+  const winHsOk = !!(hsInfo ? hsInfo.active : lastStatus?.hotspot_active);
+  const shareOk = !!cfg?.hotspot_sharing?.enabled;
+  document.getElementById("stepSieve").classList.toggle("ok", sieveOk);
+  document.getElementById("stepWinHs").classList.toggle("ok", winHsOk);
+  document.getElementById("stepShare").classList.toggle("ok", shareOk);
+}
+
+async function refreshHotspot() {
+  if (hsBusy) return;
+  hsBusy = true;
+  try {
+    const hs = await rpc("get_hotspot_status");
+    const port = cfg?.hotspot_sharing?.proxy_port || 8080;
+    const allowLan = !!document.getElementById("lanShareCheck").checked;
+
+    const hsState = document.getElementById("hsState");
+    hsState.textContent = hs.active ? "Aktif" : "Kapalı";
+    hsState.style.color = hs.active ? "var(--green)" : "var(--muted)";
+
+    const ipForUrl = hs.ip || (allowLan && hs.lan_ip) || "192.168.137.1";
+    document.getElementById("hsIp").textContent = hs.ip || (allowLan && hs.lan_ip ? `${hs.lan_ip} (LAN)` : "-");
+    document.getElementById("hsClients").textContent = hs.client_count ?? 0;
+
+    const setupUrl = `http://${ipForUrl}:${port}/setup`;
+    const pacUrl = `http://${ipForUrl}:${port}/sieve.pac`;
+    document.getElementById("setupUrlBox").value = setupUrl;
+    document.getElementById("pacUrlBox").value = pacUrl;
+    document.getElementById("manualProxyBox").value = `${ipForUrl}:${port}`;
+
+    updateHotspotReadiness(hs);
+
+    const missing = [];
+    if (!lastStatus?.running) missing.push("1. Sieve'i başlat");
+    if (!hs.active) missing.push("2. Windows Hotspot'u aç");
+    if (!cfg?.hotspot_sharing?.enabled) missing.push("3. Paylaşım anahtarını aç");
+    const qrHint = document.getElementById("qrReadyHint");
+    if (qrHint) {
+      qrHint.textContent = missing.length ? "Eksik: " + missing.join(" · ") : "✓ Paylaşım hazır";
+      qrHint.style.color = missing.length ? "var(--warn-text)" : "var(--green)";
+    }
+
+    const clients = Array.isArray(hs.clients) ? hs.clients : [];
+    const tbody = document.getElementById("hsDeviceBody");
+    const badge = document.getElementById("hsTableCount");
+    if (badge) badge.textContent = `${clients.length} cihaz`;
+    if (tbody) {
+      tbody.textContent = "";
+      if (!clients.length) {
+        const tr = el("tr");
+        tr.appendChild(el("td", { colspan: "3", style: "font-family:var(--sans); color:var(--muted);" }, "Aktif bağlı cihaz yok."));
+        tbody.appendChild(tr);
+      } else {
+        clients.forEach(c => {
+          const tr = el("tr");
+          tr.appendChild(el("td", {}, c.ip || "-"));
+          tr.appendChild(el("td", {}, c.mac || "-"));
+          tr.appendChild(el("td", {}, String(c.requests ?? 0)));
+          tbody.appendChild(tr);
+        });
+      }
+    }
+
+    const q = await rpc("render_qr", { text: setupUrl });
+    const qrBox = document.getElementById("qrBox");
+    if (q?.svg) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(q.svg, "image/svg+xml");
+      const svgEl = doc.documentElement;
+      if (svgEl && svgEl.nodeName.toLowerCase() === "svg") {
+        qrBox.textContent = "";
+        qrBox.appendChild(document.importNode(svgEl, true));
+      }
+    }
+  } catch {}
+  finally {
+    hsBusy = false;
+  }
+}
+
+async function toggleHotspot(changedEl = null) {
+  if (!cfg) return;
+  cfg.hotspot_sharing = cfg.hotspot_sharing || { enabled: false, mode: "dns_and_proxy", allow_lan_sharing: false, proxy_port: 8080 };
+  const prevEnabled = !!cfg.hotspot_sharing.enabled;
+  const prevLan = !!cfg.hotspot_sharing.allow_lan_sharing;
+  const enabled = document.getElementById("hotspotToggle").checked;
+  const allow_lan = document.getElementById("lanShareCheck").checked;
+  const mode = cfg.hotspot_sharing.mode || "dns_and_proxy";
+  const changedLanOnlyWhileOff = changedEl && changedEl.id === "lanShareCheck" && !enabled && !prevEnabled;
+
+  try {
+    if (changedLanOnlyWhileOff) {
+      cfg.hotspot_sharing.allow_lan_sharing = allow_lan;
+      await saveConfig();
+      toast("Ev ağı (LAN) paylaşım tercihi kaydedildi (Hotspot açıldığında uygulanır).");
+    } else {
+      await rpc("toggle_hotspot", { enabled, mode, allow_lan });
+      cfg.hotspot_sharing.enabled = enabled;
+      cfg.hotspot_sharing.allow_lan_sharing = allow_lan;
+      toast(enabled ? "Hotspot paylaşımı etkinleştirildi." : "Hotspot paylaşımı kapatıldı.");
+    }
+  } catch (e) {
+    const msg = String(e.message || "");
+    if (msg.includes("ADMIN_REQUIRED:")) {
+      const ok = await askConfirm(
+        "Yönetici Onayı Gerekli",
+        "Ev ağı (LAN) paylaşımını açmak için Windows Yönetici (UAC) onayı gerekiyor. Devam edilsin mi?",
+        "Yönetici Olarak Uygula"
+      );
+      if (ok) {
+        try {
+          const nextCfg = structuredClone(cfg);
+          nextCfg.hotspot_sharing.enabled = enabled;
+          nextCfg.hotspot_sharing.mode = mode;
+          nextCfg.hotspot_sharing.allow_lan_sharing = allow_lan;
+          await rpc("elevate_apply_config", nextCfg);
+          cfg = await rpc("get_config");
+          applyConfigToUi();
+          toast(enabled ? "Hotspot paylaşımı yönetici onayıyla etkinleştirildi." : "Hotspot paylaşımı kapatıldı.");
+          updateHotspotReadiness();
+          await refreshHotspot();
+          return;
+        } catch (elevErr) {
+          toast("Uygulanamadı: " + elevErr.message, true);
+        }
+      }
+    } else {
+      toast(msg, true);
+    }
+    // Rollback UI state cleanly on IPC error
+    document.getElementById("hotspotToggle").checked = prevEnabled;
+    document.getElementById("lanShareCheck").checked = prevLan;
+    if (changedEl) changedEl.blur();
+  }
+  updateHotspotReadiness();
+  await refreshHotspot();
+}
+
+async function setHotspotMode(mode) {
+  if (!cfg) return;
+  cfg.hotspot_sharing = cfg.hotspot_sharing || { enabled: false, mode: "dns_and_proxy", allow_lan_sharing: false, proxy_port: 8080 };
+  cfg.hotspot_sharing.mode = mode;
+  applyConfigToUi();
+  if (cfg.hotspot_sharing.enabled) {
+    await toggleHotspot();
+  } else {
+    await saveConfig();
+  }
+}
+
+async function saveProxyPort() {
+  if (!cfg) return;
+  const val = parseInt(document.getElementById("proxyPortInput").value, 10);
+  if (!Number.isInteger(val) || val < 1024 || val > 65535 || [53, 80, 443].includes(val)) {
+    return toast("Geçerli bir port girin (1024–65535).", true);
+  }
+  cfg.hotspot_sharing = cfg.hotspot_sharing || {};
+  cfg.hotspot_sharing.proxy_port = val;
+  const ok = await saveConfig();
+  if (ok) await refreshHotspot();
+}
+
+async function refreshShield() {
+  try {
+    const list = await rpc("get_exclusion_shield");
+    document.getElementById("shieldCount").textContent = `${list.length} domain`;
+    const box = document.getElementById("shieldChips");
+    box.textContent = "";
+    list.forEach(d => box.appendChild(el("span", { class: "chip" }, d)));
+  } catch {}
+}
+
+async function refreshLogs() {
+  if (logsBusy) return;
+  logsBusy = true;
+  try {
+    const entries = await rpc("get_logs", { since_seq: lastLogSeq });
+    if (!Array.isArray(entries) || !entries.length) return;
+
+    let added = false;
+    for (const item of entries) {
+      if (typeof item === "string") {
+        allLogs.push({ seq: 0, line: item });
+        added = true;
+      } else if (item && typeof item.line === "string") {
+        if (typeof item.seq === "number" && item.seq > 0) {
+          if (item.seq <= lastLogSeq) continue;
+          lastLogSeq = item.seq;
+        }
+        allLogs.push(item);
+        added = true;
+      }
+    }
+    if (allLogs.length > MAX_LOGS_UI) {
+      allLogs = allLogs.slice(allLogs.length - MAX_LOGS_UI);
+    }
+    if (added) renderLogs();
+  } catch {}
+  finally {
+    logsBusy = false;
+  }
+}
+
+function classifyLogTag(line) {
+  const low = line.toLowerCase();
+  if (low.includes("hata") || low.includes("error") || low.includes("uyarı") || low.includes("fail") || low.includes("reddedildi") || low.includes("aşılamadı")) {
+    return { cls: "err", label: "HATA" };
+  }
+  if (low.includes("tlsrec") || low.includes("mss_split") || low.includes("pac ") || low.includes("otomatik aşıldı") || low.includes("circuit breaker")) {
+    return { cls: "tls", label: "TLS" };
+  }
+  if (low.includes("http ")) {
+    return { cls: "http", label: "HTTP" };
+  }
+  if (low.includes("dns") || low.includes("doh") || low.includes("dot")) {
+    return { cls: "dns", label: "DNS" };
+  }
+  return { cls: "sys", label: "SYS" };
+}
+
+function renderLogs() {
+  if (logsPaused) return;
+  const box = document.getElementById("logBox");
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed && box.contains(sel.anchorNode)) {
+    return;
+  }
+  const atBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) <= 40;
+  const q = (document.getElementById("logSearchInput").value || "").trim().toLowerCase();
+
+  const filtered = allLogs.filter(entry => {
+    const line = entry.line || "";
+    const low = line.toLowerCase();
+    if (logFilter === "bypass" && !(low.includes("[tls]") || low.includes("[http]") || low.includes("[connect]") || low.includes("[socks") || low.includes("aşıldı") || low.includes("tlsrec") || low.includes("mss_split"))) {
+      return false;
+    }
+    if (logFilter === "error" && !(low.includes("hata") || low.includes("error") || low.includes("uyarı") || low.includes("fail") || low.includes("engellendi") || low.includes("timeout") || low.includes("reddedildi"))) {
+      return false;
+    }
+    if (q && !low.includes(q)) return false;
+    return true;
+  });
+
+  const nextText = filtered.map(e => e.line).join("\n");
+  if (nextText !== lastRenderedLogText) {
+    lastRenderedLogText = nextText;
+    const frag = document.createDocumentFragment();
+    filtered.forEach(entry => {
+      const tag = classifyLogTag(entry.line || "");
+      const row = el("div", { class: "log-row" });
+      row.appendChild(el("span", { class: "log-tag " + tag.cls }, tag.label));
+      row.appendChild(el("span", {}, entry.line || ""));
+      frag.appendChild(row);
+    });
+    box.textContent = "";
+    box.appendChild(frag);
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  }
+}
+
+async function clearLogs() {
+  await rpc("clear_logs").catch(() => {});
+  allLogs = [];
+  lastLogSeq = 0;
+  lastRenderedLogText = "";
+  document.getElementById("logBox").textContent = "";
+}
+
+async function refreshSystemInfo() {
+  try {
+    const scan = await rpc("get_adapters");
+    const lines = [];
+    (scan.physical_adapters || []).forEach(a => {
+      const v4 = a.was_dhcp_v4 ? `DHCP (${(a.runtime_servers || []).join(", ")})` : `Statik (${(a.original_v4_servers || []).join(", ")})`;
+      const v6 = (a.runtime_ipv6_servers || []).length ? a.runtime_ipv6_servers.join(", ") : "yok";
+      lines.push(`[SEÇİLİ]   ${a.alias} | IPv4: ${v4} | IPv6: ${v6}`);
+    });
+    (scan.skipped_adapters || []).forEach(s => lines.push(`[ATLANDI]  ${s}`));
+    document.getElementById("adapterBox").textContent = lines.join("\n") || "Adaptör bulunamadı.";
+
+    const conflicts = await rpc("scan_conflicts");
+    const cEl = document.getElementById("conflictText");
+    const banner = document.getElementById("conflictBanner");
+    if (conflicts && conflicts.length) {
+      const msg = "Çakışabilecek DPI aracı algılandı: " + conflicts.join(", ");
+      cEl.textContent = msg;
+      cEl.style.color = "var(--amber)";
+      banner.textContent = msg;
+      banner.classList.add("show");
+    } else {
+      cEl.textContent = "Çakışan başka DPI aracı veya WinDivert sürücüsü algılanmadı.";
+      cEl.style.color = "var(--green)";
+      banner.classList.remove("show");
+    }
+  } catch {}
+}
+
+async function exportConfig() {
+  try {
+    const res = await rpc("export_config");
+    const json = res?.json || JSON.stringify(cfg, null, 2);
+    await copyText(json, "Ayarlar JSON olarak panoya kopyalandı.");
+  } catch (e) {
+    toast("Dışa aktarma hatası: " + e.message, true);
+  }
+}
+
+async function importConfig() {
+  const raw = document.getElementById("importJsonInput").value.trim();
+  if (!raw) return toast("Önce JSON ayar metnini yapıştırın.", true);
+  try {
+    await rpc("import_config", { json: raw });
+    cfg = await rpc("get_config");
+    applyConfigToUi();
+    await refreshStatus();
+    if (loadedTabs.has("sites")) await refreshStrategies();
+    if (loadedTabs.has("hotspot")) await refreshHotspot();
+    if (loadedTabs.has("dns")) await refreshShield();
+    if (loadedTabs.has("system")) await refreshSystemInfo();
+    document.getElementById("importPanel").classList.remove("show");
+    document.getElementById("importJsonInput").value = "";
+    toast("Ayarlar başarıyla içe aktarıldı ve uygulandı.");
+  } catch (e) {
+    toast("İçe aktarma hatası: " + e.message, true);
+  }
+}
+
+async function copyDiagnosticBundle() {
+  try {
+    const res = await rpc("get_diagnostic_bundle");
+    await copyText(res?.text || "", "Teşhis raporu panoya kopyalandı.");
+  } catch (e) {
+    toast("Rapor oluşturulamadı: " + e.message, true);
+  }
+}
+
+async function flushDns() {
+  try {
+    await rpc("flush_dns");
+    toast("DNS ve DoH önbelleği temizlendi.");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function emergencyRestore() {
+  const accepted = await askConfirm(
+    "DNS & PAC Acil Sıfırlama",
+    "Sieve durdurulacak ve Windows DNS, PAC ve Firewall ayarları yedekten geri yüklenecek. Devam edilsin mi?",
+    "Sıfırla",
+    true
+  );
+  if (!accepted) return;
+  try {
+    const res = await rpc("emergency_restore");
+    if (res?.elevated) {
+      toast("Yönetici onayıyla acil DNS/PAC sıfırlama başlatıldı.");
+    } else if (res?.restored === false) {
+      toast("Uyarı: DNS yedeği bulunamadı veya bir adaptör geri yüklenemedi.", true);
+    } else {
+      toast("DNS, PAC ve Firewall ayarları geri yüklendi.");
+    }
+    await refreshStatus();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+init();
+})();
+</script>
+</body>
+</html>

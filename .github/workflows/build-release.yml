@@ -1,0 +1,270 @@
+name: Build and Release Sieve v1
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      bins_artifact_id: ${{ steps.upload_bins.outputs.artifact-id }}
+    steps:
+      - name: Kaynak kodlari al
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Surum bilgisini oku
+        id: meta
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $build = [uint16](Get-Content BUILD_NUMBER -Raw).Trim()
+          $version = "v1-b$build"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $version) { throw "Etiket BUILD_NUMBER ile uyumsuz" }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Rust MSVC toolchain hazirla
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Birim testlerini calistir
+        run: cargo test --locked --workspace
+
+      - name: UI tests
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $cases = (Get-ChildItem crates/sieve-ui/ui/*.test.cjs).FullName
+          node --test @cases
+
+      - name: Release derle (sieve-service + sieve-ui, yol anonimlestirmeli)
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $repo = (Get-Location).Path
+          $sep = [char]0x1f
+          $env:CARGO_ENCODED_RUSTFLAGS = (@(
+            "-C", "target-feature=+crt-static",
+            "--remap-path-prefix=$env:USERPROFILE=/src",
+            "--remap-path-prefix=$repo=/sieve"
+          ) -join $sep)
+          cargo build --locked --release --workspace
+
+      - name: Statik CRT dogrulamasi (VCRUNTIME140 olmamali)
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          function Test-PeNoVcRuntime {
+            param([string]$ExePath)
+            $bytes = [System.IO.File]::ReadAllBytes($ExePath)
+            $pe = [System.BitConverter]::ToInt32($bytes, 0x3C)
+            $numSec = [System.BitConverter]::ToUInt16($bytes, $pe + 6)
+            $optSz = [System.BitConverter]::ToUInt16($bytes, $pe + 20)
+            $magic = [System.BitConverter]::ToUInt16($bytes, $pe + 24)
+            $ddOff = $pe + 24 + $(if ($magic -eq 0x20B) { 112 } else { 96 })
+            $impRva = [System.BitConverter]::ToUInt32($bytes, $ddOff + 8)
+            $secOff = $pe + 24 + $optSz
+            $secs = @()
+            for ($i = 0; $i -lt $numSec; $i++) {
+              $s = $secOff + ($i * 40)
+              $vsz = [System.BitConverter]::ToUInt32($bytes, $s + 8)
+              $va = [System.BitConverter]::ToUInt32($bytes, $s + 12)
+              $rsz = [System.BitConverter]::ToUInt32($bytes, $s + 16)
+              $ra = [System.BitConverter]::ToUInt32($bytes, $s + 20)
+              $secs += [pscustomobject]@{ VA = $va; Size = [Math]::Max($vsz, $rsz); RA = $ra }
+            }
+            $rvaToOff = {
+              param([uint32]$Rva)
+              foreach ($sec in $secs) {
+                if ($Rva -ge $sec.VA -and $Rva -lt ($sec.VA + $sec.Size)) {
+                  return [int]($sec.RA + ($Rva - $sec.VA))
+                }
+              }
+              return -1
+            }
+            $off = & $rvaToOff $impRva
+            $found = @()
+            while ($off -ge 0 -and ($off + 20) -le $bytes.Length) {
+              $nameRva = [System.BitConverter]::ToUInt32($bytes, $off + 12)
+              if ($nameRva -eq 0) { break }
+              $no = & $rvaToOff $nameRva
+              if ($no -lt 0) { break }
+              $end = $no
+              while ($end -lt $bytes.Length -and $bytes[$end] -ne 0) { $end++ }
+              $dll = [System.Text.Encoding]::ASCII.GetString($bytes, $no, $end - $no)
+              if ($dll -match '^vcruntime140') { $found += $dll }
+              $off += 20
+            }
+            if ($found.Count -gt 0) {
+              throw "PE import kontrolu basarisiz: $ExePath hala $($found -join ', ') bagimliligi iceriyor!"
+            }
+          }
+          Test-PeNoVcRuntime "target\release\sieve-service.exe"
+          Test-PeNoVcRuntime "target\release\sieve-ui.exe"
+
+      - name: Salt okunur dogrulama ve ephemeral self-test
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          .\target\release\sieve-service.exe --list-adapters
+          .\target\release\sieve-ui.exe --version
+          .\target\release\sieve-service.exe --self-test
+
+      - name: Imzalanmamis ikilileri hazirla
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Path "dist\v1" -Force | Out-Null
+          Copy-Item "target\release\sieve-service.exe" "dist\v1\sieve-service.exe" -Force
+          Copy-Item "target\release\sieve-ui.exe" "dist\v1\sieve-ui.exe" -Force
+
+      - name: Asama 1 - Imzalanmamis EXE artifactini yukle
+        id: upload_bins
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sieve-unsigned-bins
+          path: |
+            dist/v1/sieve-service.exe
+            dist/v1/sieve-ui.exe
+
+  package:
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      SIGNPATH_CONFIGURED: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+    steps:
+      - name: Kaynak kodlari al
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Imzalanmamis EXE artifactini indir
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sieve-unsigned-bins
+          path: dist/v1
+
+      - name: Asama 1 - SignPath ile ic EXE'leri imzala (yapilandirildiysa)
+        if: env.SIGNPATH_CONFIGURED == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ needs.build.outputs.bins_artifact_id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed-bins
+
+      - name: Imzali ic EXE'leri paketleme klasorune yerlestir
+        if: env.SIGNPATH_CONFIGURED == 'true'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          Copy-Item "dist\signed-bins\sieve-service.exe" "dist\v1\sieve-service.exe" -Force
+          Copy-Item "dist\signed-bins\sieve-ui.exe" "dist\v1\sieve-ui.exe" -Force
+
+      - name: Inno Setup ile SieveSetup.exe olustur
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $isccCandidates = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ }
+          $iscc = $isccCandidates | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --yes --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DMyAppVersion=v1" "/DBuildNumber=$([uint16](Get-Content BUILD_NUMBER -Raw).Trim())" "installer\Sieve.iss"
+
+      - name: Asama 2 - Imzalanmamis Setup artifactini yukle
+        id: upload_setup
+        if: env.SIGNPATH_CONFIGURED == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sieve-unsigned-setup
+          path: dist/SieveSetup-${{ needs.build.outputs.version }}-x64.exe
+
+      - name: Asama 2 - SignPath ile SieveSetup.exe dosyasini imzala (yapilandirildiysa)
+        if: env.SIGNPATH_CONFIGURED == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload_setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed-setup
+
+      - name: Imzali Setup dosyasini yerlestir
+        if: env.SIGNPATH_CONFIGURED == 'true'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $setup = "SieveSetup-$env:VERSION-x64.exe"
+          Copy-Item "dist\signed-setup\$setup" "dist\$setup" -Force
+
+      - name: SHA256 ozetleri olustur
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $files = @(
+            "dist\SieveSetup-$env:VERSION-x64.exe",
+            "dist\v1\sieve-service.exe",
+            "dist\v1\sieve-ui.exe"
+          )
+          $lines = foreach ($f in $files) {
+            if (Test-Path $f) {
+              $h = (Get-FileHash -Path $f -Algorithm SHA256).Hash.ToLower()
+              "$h  $(Split-Path -Leaf $f)"
+            }
+          }
+          $lines | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ASCII
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: Nihai Release artifactini yukle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sieve-${{ needs.build.outputs.version }}-windows-x64
+          path: |
+            dist/SieveSetup-${{ needs.build.outputs.version }}-x64.exe
+            dist/v1/sieve-service.exe
+            dist/v1/sieve-ui.exe
+            dist/SHA256SUMS.txt
+
+  release:
+    needs: [build, package]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Nihai Release artifactini indir
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sieve-${{ needs.build.outputs.version }}-windows-x64
+          path: dist-release
+
+      - name: GitHub Release yayinla (yalnizca v* tag)
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          draft: true
+          files: |
+            dist-release/SieveSetup-${{ needs.build.outputs.version }}-x64.exe
+            dist-release/v1/sieve-service.exe
+            dist-release/v1/sieve-ui.exe
+            dist-release/SHA256SUMS.txt
