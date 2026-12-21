@@ -95,10 +95,10 @@ Sieve, antivirüs yanlış alarmlarını (false positive) en aza indirmek için 
 Get-FileHash .\SieveSetup-v1.exe -Algorithm SHA256
 ```
 
-| Tarama Platformu | Kapsam | Rapor / Durum |
+| Tarama Platformu | Kapsam | Durum |
 | :--- | :--- | :--- |
-| **VirusTotal** | 62 antivirüs motoru | [**60 / 62 Temiz — Raporu Gör**](https://www.virustotal.com/gui/file/debc11c157ff106c122c5870d6051c4fd61d2b4a32d4e9f1a64db11f80fa6211) *(Bitdefender, Microsoft Defender, Kaspersky, ESET, CrowdStrike, Malwarebytes, SentinelOne temiz; 2 küçük ML motoru imzasız Inno Setup uyarısı)* |
-| **MetaDefender Cloud (OPSWAT)** | 21 kurumsal tarama motoru | [**20 / 21 Motor Temiz — Raporu Gör**](https://metadefender.opswat.com/results/file/bzI2MTIyMUs5TXFNMnBERUNnVkJRVUxrdVI4/regular/overview) *(Bitdefender, ESET, Avira, SentinelOne, Sophos, Trellix, OPSWAT AI temiz)* |
+| **VirusTotal** | 62 antivirüs motoru | **60 / 62 Temiz** *(Bitdefender, Microsoft Defender, Kaspersky, ESET, CrowdStrike, Malwarebytes, SentinelOne temiz; 2 küçük ML motoru imzasız Inno Setup uyarısı)* |
+| **MetaDefender Cloud (OPSWAT)** | 21 kurumsal tarama motoru | **20 / 21 Motor Temiz** *(Bitdefender, ESET, Avira, SentinelOne, Sophos, Trellix, OPSWAT AI temiz)* |
 | **SignPath Foundation Kod İmzalama** | Dijital sertifika | *Açık kaynak başvuru aşamasında — onay sonrası tüm ikililer ve kurulum dosyası imzalı yayınlanacak* |
 | **Microsoft Defender (WDSI)** | Resmi Microsoft incelemesi | *SignPath imzalı sürüm ile gönderim yapılacaktır* |
 
