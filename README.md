@@ -1,37 +1,151 @@
-# Sieve v1
+<p align="center">
+  <img src="docs/images/sieve-hero.jpg" alt="Sieve — Sürücüsüz Yerel DPI & DNS Geçidi" width="100%" />
+</p>
 
-**Sürücüsüz, anti-cheat dostu, Rust + Windows Servisi + modern WebView2 arayüzlü yerel DPI & DNS geçidi.**
+<h1 align="center">Sieve</h1>
 
-Sieve bir VPN değildir; trafiğinizi başka bir sunucuya göndermez, çekirdek sürücüsü (`WinDivert`) kurmaz, oyun pingini etkilemez ve çalışma zamanında `netsh.exe` / `schtasks.exe` / `powershell.exe` çalıştırmaz.
+<p align="center">
+  <strong>Sürücüsüz, anti-cheat dostu, ultra hafif Rust + Windows Servisi yerel DPI &amp; DNS geçidi.</strong>
+</p>
 
-## GSBWiFi ile kullanım
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11" />
+  <img src="https://img.shields.io/badge/Yaz%C4%B1l%C4%B1m-Rust%20%2B%20Win32-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
+  <img src="https://img.shields.io/badge/Kernel%20S%C3%BCr%C3%BCc%C3%BCs%C3%BC-Yok%20(WinDivert%20Yok)-22c55e?style=for-the-badge" alt="Sürücüsüz" />
+  <img src="https://img.shields.io/badge/Lisans-MIT-3b82f6?style=for-the-badge" alt="MIT Lisans" />
+  <a href="https://buymeacoffee.com/bykyo">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Destek%20Ol-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
+  </a>
+</p>
 
-1. Yurt ağına bağlanın. Ana sayfada **GSBWiFi’yi kur** seçeneğini kullanın. Giriş istenirse **GSB girişi** ile resmi portalı açın, oturum açtıktan sonra **Tekrar dene** seçeneğine basın. Sieve portal parolasını almaz.
-2. Sieve üç sağlayıcıya üçer DNS sorgusu gönderir. Önce yanıt sayısına, sonra ortanca süreye göre seçim yapar. Akıllı Otomatik, Dengeli, DoT yedeği ve Windows otomatik proxy ayarı etkinleşir. Önceden Sieve tarafından değiştirilmiş DNS geri yüklenir. Diğer uygulamaların DNS ayarı korunur. Yeni bir VPN veya relay kurulmaz.
-3. **Hızı ölç** isteğe bağlıdır. Cloudflare üzerinden iki doğrudan ve iki yerel proxy indirmesi yapar. Yaklaşık 4 MB veri kullanır. Sonuç bağlantı kurulumu dahil kısa HTTPS indirme hızıdır. Trafik, kablosuz sinyal ve ağdaki sınırlar sonucu etkiler. Tüm sitelere erişim veya hız artışı garanti edilmez.
-4. Profil elle seçilir ve ağ değişince kayıtlı kalır. **Geri al** önceki bağlantı ayarlarını yükler. **Yeniden ayarla** mevcut bağlantıda DNS ölçümünü tekrarlar. PAC ayarını kullanmayan uygulamalar bu moddan yararlanmayabilir.
+---
 
-Yerel test için `sieve-service.exe --gsb-check` geçici olarak 127.0.0.1 üzerinde 18080 portunu kullanır. Beş sitenin HTTPS yanıtını ve kısa indirme hızını karşılaştırır. Çalışan başka bir DNS veya VPN varsa doğrudan sonuç da bundan etkilenebilir. HTTP=0 geçerli HTTP yanıtı alınamadığını belirtir.
+**Sieve bir VPN değildir.** Trafiğinizi başka bir sunucuya yönlendirmez, çekirdek sürücüsü (`WinDivert`) kurmaz, oyun pingini bozmaz ve çalışma zamanında `netsh.exe` / `powershell.exe` / `cmd.exe` / `sc.exe` gibi kabuk (shell) süreçleri **kesinlikle çalıştırmaz**. Tüm işlemler doğrudan yerleşik Windows API'leri ile yerel makinenizde gerçekleşir.
 
-## Sieve v1'deki Yenilikler
+<p align="center">
+  <img src="docs/images/sieve-features.jpg" alt="Sieve Mimarisi — Yerel DPI Süzgeci, Hotspot Paylaşımı ve Anti-Cheat Kalkanı" width="100%" />
+</p>
 
-- **Gerçek Kurulumlu Masaüstü Uygulaması (`SieveSetup.exe`):** Inno Setup 6 kurulum sihirbazı. `sieve-service.exe` (Windows Servisi, `PRESHUTDOWN` fail-safe) yalnızca kurulumda tek sefer UAC ister; `sieve-ui.exe` normal kullanıcı yetkisiyle çalışır.
-- **Ultra Düşük Bellek Kullanımı:** Arka planda yalnızca Rust (`tokio`) servis + hafif native Win32 tepsi simgesi (~2–3 MB) çalışır. Ana pencere kapatıldığında WebView2 arayüzü bellekten **tamamen çıkar (0 MB UI RAM)**.
-- **Neredeyse Açmadığı Site Kalmaması (3 Katmanlı Hibrit Motor):**
-  - **Akıllı Otomatik Mod (Fail-Open PAC + HTTP CONNECT/SOCKS5):** Tarayıcı trafiğinde DPI reset/timeout algılandığı anda otomatik strateji yarışı devreye girer; listeye eklemeden neredeyse tüm SNI engelli web siteleri açılır.
-  - **Güçlendirilmiş Yerel DNS (`:53` IPv4 + `[::1]:53` IPv6):** Wildcard (`*.site.com`), Firefox DoH canary (`use-application-dns.net` → `NXDOMAIN`), sistem geneli şifreli DoH ve opsiyonel DNS zehirlenmesi algılama.
-  - **9 Güvenli Sürücüsüz TLS Stratejisi + Çok Kayıtlı ML-KEM ClientHello + Happy Eyeballs Paralel Yarış:** `tlsrec`, `tlsrec_mid`, `tlsrec_hdr`, `tlsrec_pos0`, `tlsrec_ver`, `recfrag`, `multi`, `tlsrec_2byte`, `frag`. (`OOB` varsayılan olarak kapalıdır.)
-- **Windows Mobil Erişim Noktası (Hotspot) Paylaşımı:** PC'nin Hotspot'una bağlanan telefon, tablet ve konsolları tek tıkla sansürsüz internete çıkarır (**DNS + Evrensel Proxy / PAC + QR Kod**, sıkı `/24` alt ağ ACL ve SSRF korumasıyla).
-- **Ekstra Akıllı Özellikler:**
-  - **3 Saniyelik Hat & Sistem Sağlık Taraması** (ISS DNS müdahalesi, IPv6 kaçağı, tarayıcı DoH durumu, en hızlı DoH, en iyi strateji).
-  - **Eksik CDN / Alt Domain Yakalayıcı** (son 30 sn DNS akışı ve 443 hatalarından kırık sitelerin eksik CDN'lerini bulup tek tıkla ekler).
-  - **ISS Profilleri & Aşma Modları** (Turkcell Superonline, Türk Telekom, TurkNet, Vodafone, Kablonet, Millenicom + Turbo / Dengeli / Güçlü).
-  - **Dahili DoH Ping Testi & Reklam Engellemeli AdGuard DoH seçeneği.**
-  - **Anti-Cheat & Banka Koruması (Sabit Hariç Tutma Kalkanı):** Vanguard, EAC, Faceit, Steam, e-Devlet ve Türk bankaları asla proxy'ye sokulmaz.
-  - **Opsiyonel Son Çare Relay:** Yalnızca DPI ile aşılamayan IP-bloklu/geo-block siteler için isteğe bağlı SOCKS5/HTTP uç noktası.
-- **Bitdefender Temiz & SignPath Foundation Hazır:** Sıfır child shell süreci, tam PE `VERSIONINFO` + manifest + `.ico`, packer yok. Detaylar: [docs/SIGNPATH.md](docs/SIGNPATH.md).
+## Sieve Neler Vaat Ediyor?
 
-## Derleme ve Doğrulama
+- **Sıfır Kernel Sürücüsü & Anti-Cheat Dostu:** `WinDivert` veya ağ sürücüsü yüklemez. **Riot Vanguard, Easy Anti-Cheat, Faceit, Steam**, e-Devlet ve Türk bankaları sabit **Hariç Tutma Kalkanı** ile her zaman doğrudan bağlanır.
+- **Gerçek Kurulumlu & Ultra Hafif Masaüstü Deneyimi:** `SieveSetup-v1.exe` ile tek seferde kurulur. Arka planda yalnızca hafif Rust (`tokio`) servisi ve native Win32 tepsi simgesi (~2–6 MB RAM) çalışır; kontrol paneli kapatıldığında WebView2 arayüzü bellekten **tamamen çıkar (0 MB UI RAM)**.
+- **3 Katmanlı Hibrit Motor:**
+  - **Akıllı Otomatik Mod (Fail-Open PAC + HTTP CONNECT/SOCKS5):** DPI reset/timeout algılandığı anda otomatik strateji yarışı devreye girer; listeye tek tek eklemeden SNI engelli web sitelerini açar.
+  - **Güçlendirilmiş Yerel DNS (`:53` IPv4 + `[::1]:53` IPv6):** Wildcard (`*.site.com`), Firefox DoH canary koruması, sistem geneli şifreli **DoH / DoT** ve DNS zehirlenmesi algılama.
+  - **9 Güvenli Sürücüsüz TLS Stratejisi + Çok Kayıtlı ML-KEM ClientHello:** `tlsrec`, `tlsrec_mid`, `tlsrec_hdr`, `tlsrec_pos0`, `tlsrec_ver`, `recfrag`, `multi`, `tlsrec_2byte`, `frag`. (`OOB` varsayılan olarak kapalıdır.)
+- **Tek Tıkla Windows Hotspot Paylaşımı:** Bilgisayarınızın Mobil Etkin Noktasına bağlanan telefon, tablet ve konsolları QR kod, iOS `.mobileconfig` profili veya PAC ile sansürsüz internete çıkarır. Sıkı `/24` alt ağ ACL ve SSRF korumasıyla çalışır.
+- **GSBWiFi (KYK Yurt Ağı) Desteği:** Yurt ağında portal parolanızı almadan en hızlı DNS sağlayıcısını ölçer, tarayıcı proxy ayarını tek tıkla kurar ve ağ değiştirince tek tıkla geri alır.
+- **3 Saniyelik Hat Sağlık Taraması & Eksik CDN Yakalayıcı:** Hattınızdaki DNS müdahalesini, en hızlı DoH sunucusunu ve yarım açılan sitelerin eksik CDN alt domainlerini bulup tek tıkla çözer.
+- **Sıfır Telemetri, Sıfır Sertifika Müdahalesi:** TLS trafiğinin şifresi **asla çözülmez (MITM / Root CA yüklenmez)**. Bilgisayarınızdan dışarıya hiçbir kullanım istatistiği veya log gönderilmez.
+
+---
+
+## Uygulama Nasıl Kullanılır?
+
+### 1. Ana Sayfa — Tek Tıkla Bağlan & Sağlık Taraması
+Uygulamayı açtıktan sonra **Bağlan** butonuna basmanız yeterlidir. Arka plan servisi hazırlanır, hattınıza uygun DoH ve DPI stratejisi seçilir. Dilerseniz **Şimdi Tara** ile 3 saniyede hattınızı test edebilir veya **GSBWiFi'yi kur** çubuğuyla KYK yurt ağı profilini etkinleştirebilirsiniz.
+
+<p align="center">
+  <img src="docs/images/screen-home.png" alt="Sieve Ana Sayfa ve Sağlık Taraması" width="96%" />
+</p>
+
+### 2. Siteler, Hazır Paketler & Eksik CDN Yakalayıcı
+Discord, Roblox, Instagram, MediaFire, GoFile gibi hazır paketleri tek anahtarla açıp kapatabilir, kendi domainlerinizi wildcard desteğiyle ekleyebilirsiniz. Bir site yarım veya görselsiz açılıyorsa **Son 30 sn DNS Akışını Tara** butonu eksik CDN adreslerini otomatik yakalayıp tek tıkla eklemenizi sağlar.
+
+<p align="center">
+  <img src="docs/images/screen-sites.png" alt="Sieve Siteler ve Eksik CDN Yakalayıcı" width="96%" />
+</p>
+
+### 3. Windows Hotspot Paylaşımı (Telefon & Tablet İçin)
+**Hotspot Paylaşım** sekmesindeki anahtarı açtığınızda Sieve:
+1. Kapalıysa önce **Sieve korumasını otomatik başlatır**,
+2. Yerel paylaşım geçidini ve güvenlik kurallarını hazırlar,
+3. **Windows Mobil Etkin Nokta (Hotspot)** ayar penceresini otomatik açar.
+
+Ardından telefonunuzla ekrandaki **QR kodu** okutarak iOS profilini veya Android PAC/Proxy ayarını saniyeler içinde uygulayabilirsiniz.
+
+<p align="center">
+  <img src="docs/images/screen-hotspot.png" alt="Sieve Windows Hotspot Paylaşımı ve QR Kurulum" width="96%" />
+</p>
+
+### 4. DNS, Anti-Cheat Kalkanı & Tam Şeffaf Canlı Akış
+Şifreli DNS (DoH/DoT) sağlayıcınızı seçip ping testi yapabilir, Anti-Cheat / Banka hariç tutma kalkanını ve `.exe` bazlı hariç tutma listesini yönetebilir, canlı akıştan hangi siteye hangi stratejinin uygulandığını şeffaf biçimde izleyebilirsiniz.
+
+<p align="center">
+  <img src="docs/images/screen-dns.png" alt="Sieve DNS, Anti-Cheat Kalkanı ve Canlı Akış" width="96%" />
+</p>
+
+---
+
+## GSBWiFi (KYK Yurt Ağı) ile Kullanım
+
+1. Yurt ağına bağlanın ve ana sayfada **GSBWiFi’yi kur** seçeneğine basın. Giriş istenirse **GSB girişi** ile resmi portalı açıp oturum açtıktan sonra **Tekrar dene** deyin (Sieve portal parolanızı asla almaz).
+2. Sieve üç sağlayıcıya üçer DNS sorgusu gönderip yanıt sayısı ve ortanca gecikmeye göre en iyisini seçer. Akıllı Otomatik, Dengeli, DoT yedeği ve Windows otomatik proxy ayarı etkinleşir; diğer uygulamaların DNS ayarı korunur.
+3. İsteğe bağlı **Hızı ölç** (~4 MB) ile doğrudan ve Sieve üzerinden kısa HTTPS indirme hızını karşılaştırabilirsiniz.
+4. Başka bir ağa geçtiğinizde **Geri al** butonu önceki ayarlarınızı eksiksiz geri yükler.
+
+---
+
+## Güvenlik Şeffaflığı & Bağımsız Virüs Taramaları
+
+Sieve, antivirüs yanlış alarmlarını (false positive) en aza indirmek için sıfır child shell süreci, packer/obfuscator kullanmama ve tam PE kimlik bilgileri ilkeleriyle derlenir. Kurulum dosyasının bütünlüğünü her sürümde yayınlanan `SHA256SUMS.txt` ile doğrulayabilirsiniz:
+
+```powershell
+Get-FileHash .\SieveSetup-v1.exe -Algorithm SHA256
+```
+
+| Tarama Platformu | Kapsam | Rapor / Durum |
+| :--- | :--- | :--- |
+| **VirusTotal** | 70+ antivirüs motoru | *İlk herkese açık v1 sürümü yayınlandığında güncel tarama linki eklenecektir* |
+| **MetaDefender Cloud (OPSWAT)** | 30+ kurumsal tarama motoru | *İlk herkese açık v1 sürümü yayınlandığında güncel tarama linki eklenecektir* |
+| **Hybrid Analysis** | Dinamik davranış (sandbox) analizi | *İlk herkese açık v1 sürümü yayınlandığında güncel tarama linki eklenecektir* |
+| **Microsoft Defender (WDSI)** | Resmi Microsoft güvenlik incelemesi | *SignPath kod imzalama sonrası gönderim yapılacaktır* |
+
+Kod imzalama (SignPath Foundation) ve antivirüs şeffaflık mimarimizin teknik ayrıntıları için [docs/SIGNPATH.md](docs/SIGNPATH.md) ve [NASIL-CALISIR.md](NASIL-CALISIR.md) belgelerine göz atabilirsiniz.
+
+---
+
+## Açık Kaynak Uygulamalara Körü Körü Güvenmeyin: Yapay Zeka ile Kendi Denetiminizi Yapın!
+
+Bir yazılımın **"açık kaynak"** olması, tek başına güvenli olduğu anlamına gelmez. Çünkü kullanıcıların büyük çoğunluğu kodu indirip okumaz; kötü niyetli bir geliştirici bunu bildiği için kodun arasına gizli bir veri toplayıcı veya arka kapı saklayabilir.
+
+**Biz kimsenin bize körü körüne güvenmesini istemiyoruz.** Yazılım bilginiz olmasa bile, günümüzdeki yapay zeka araçlarıyla (ChatGPT, Claude, Gemini vb.) bu projenin — veya internette bulduğunuz herhangi bir açık kaynak aracın — gerçekten temiz olup olmadığını **5 dakikada kendiniz denetleyebilirsiniz:**
+
+### Adım 1: Kaynak Kodu İndirin
+Bu GitHub sayfasının sağ üstündeki yeşil **`<> Code`** butonuna tıklayıp **`Download ZIP`** seçeneğiyle tüm kaynak kodu bilgisayarınıza indirin ve klasöre çıkarın.
+
+### Adım 2: Kodu Bir Yapay Zekaya Yükleyin
+Kullandığınız yapay zeka aracına (ChatGPT, Claude, Gemini, Cursor, Antigravity vb.) indirdiğiniz ZIP dosyasını veya özellikle şu klasörlerdeki kaynak dosyalarını yükleyin:
+- `crates/sieve-core/src/` (tüm ağ, DNS, proxy ve Windows ayar kodları)
+- `crates/sieve-service/src/` (arka plan Windows servisi)
+- `crates/sieve-ui/src/` ve `crates/sieve-ui/ui/index.html` (arayüz ve köprü komutları)
+- `.github/workflows/build-release.yml` (yayınlanan `.exe` dosyalarının nasıl derlendiği)
+
+### Adım 3: Aşağıdaki Denetim İstemini (Prompt) Yapıştırın
+
+```text
+Bu açık kaynak Windows projesinin kaynak kodunu bir güvenlik denetçisi gibi incele.
+Bana teknik olmayan, net ve dürüst bir dille şu 7 sorunun cevabını kanıtlarıyla (dosya adı ve satır belirterek) ver:
+
+1. Veri sızdırma / Telemetri: Bilgisayarımdan herhangi bir kişisel veri, tarama geçmişi, şifre, dosya veya istatistik dışarıdaki bir sunucuya gönderiliyor mu?
+2. Gizli sunucu / Arka kapı: Kodda şüpheli IP adresleri, bilinmeyen domainler, uzak kontrol (RAT/C2) veya gizli ağ bağlantıları var mı?
+3. TLS / Şifre kırma (MITM): Windows'a kök sertifika (Root CA) yüklüyor mu veya HTTPS trafiğimin içeriğini çözüyor mu?
+4. Gizli kabuk komutları: Arka planda gizlice powershell.exe, cmd.exe, netsh.exe veya harici zararlı komutlar çalıştırıyor mu?
+5. Dosya ve sistem erişimi: Hangi klasörlere, kayıt defteri (Registry) anahtarlarına ve ağ ayarlarına dokunuyor? Kaldırıldığında bunları temizliyor mu?
+6. Gizlenmiş (obfuscated) kod: Okunması bilerek zorlaştırılmış, şifrelenmiş veya şüpheli ikili (binary) veri var mı?
+7. Genel sonuç: Bu kodu kendi kişisel bilgisayarıma kurmam güvenli mi? Riskli gördüğün tek bir satır bile varsa göster.
+```
+
+> **İpucu — İndirdiğiniz `.exe` gerçekten bu koddan mı üretildi?**
+> GitHub Releases sayfasından indirdiğiniz `SieveSetup-v1.exe` dosyasının bu kaynak kodla birebir aynı olduğundan emin olmak için:
+> - **Actions** sekmesinden ilgili sürümün derleme kaydını kontrol edebilir,
+> - `SHA256SUMS.txt` dosyasındaki hash değerini `Get-FileHash` komutuyla karşılaştırabilir,
+> - Veya aşağıda anlatıldığı gibi `cargo build --release --workspace` komutuyla **kendi bilgisayarınızda sıfırdan derleyebilirsiniz.**
+
+---
+
+## Kaynaktan Derleme ve Doğrulama
 
 ```powershell
 cargo test --workspace
@@ -45,10 +159,20 @@ cargo build --release --workspace
 .\installer\build-installer.ps1
 ```
 
-## Acil Durum / Kaldırma
+## Acil Durum & Temiz Kaldırma
 
-- Windows Denetim Masası / Ayarlar'dan kaldırmak servisi durdurur, DNS, PAC ve güvenlik duvarı kurallarını otomatik temizler.
-- Acil kurtarma için Başlat Menüsü → **Sieve - Acil DNS Sıfırla** (`sieve-service.exe --restore-dns`).
+- Windows **Ayarlar → Uygulamalar** üzerinden Sieve'i kaldırdığınızda servis durdurulur; DNS, PAC ve güvenlik duvarı kuralları otomatik temizlenir.
+- Acil kurtarma için Başlat Menüsü → **Sieve - Acil DNS Sıfırla** (`sieve-service.exe --restore-dns`) kısayolunu çalıştırabilirsiniz.
+
+## Projeyi Destekle
+
+Sieve tamamen ücretsiz ve açık kaynaklıdır. İşine yaradıysa bir kahve ısmarlayarak gelişimine destek olabilirsin:
+
+<p>
+  <a href="https://buymeacoffee.com/bykyo">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-buymeacoffee.com%2Fbykyo-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
+  </a>
+</p>
 
 ## Lisans
 
