@@ -9,9 +9,11 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.exe">
+    <img src="https://img.shields.io/badge/Windows%20%C4%B0%C3%A7in%20%C4%B0ndir-SieveSetup--v1.exe-22c55e?style=for-the-badge&logo=windows&logoColor=white" alt="Windows İçin İndir" />
+  </a>
   <img src="https://img.shields.io/badge/Yaz%C4%B1l%C4%B1m-Rust%20%2B%20Win32-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
-  <img src="https://img.shields.io/badge/Kernel%20S%C3%BCr%C3%BCc%C3%BCs%C3%BC-Yok%20(WinDivert%20Yok)-22c55e?style=for-the-badge" alt="Sürücüsüz" />
+  <img src="https://img.shields.io/badge/Kernel%20S%C3%BCr%C3%BCc%C3%BCs%C3%BC-Yok%20(WinDivert%20Yok)-0078D6?style=for-the-badge" alt="Sürücüsüz" />
   <img src="https://img.shields.io/badge/Lisans-MIT-3b82f6?style=for-the-badge" alt="MIT Lisans" />
   <a href="https://buymeacoffee.com/bykyo">
     <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Destek%20Ol-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
@@ -173,6 +175,14 @@ Sieve tamamen ücretsiz ve açık kaynaklıdır. İşine yaradıysa bir kahve ı
     <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-buymeacoffee.com%2Fbykyo-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
   </a>
 </p>
+
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Build & Signing Pipeline:** Official release binaries (`sieve-service.exe`, `sieve-ui.exe`, and `SieveSetup-v1.exe`) are built exclusively via GitHub Actions ([.github/workflows/build-release.yml](.github/workflows/build-release.yml)) directly from this public repository.
+- **Roles:** Committers, Reviewers, and Approvers: [@conquERROR76](https://github.com/conquERROR76) (project maintainer).
+- **Privacy Policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. No telemetry, analytics, or crash reports are collected. TLS traffic is never decrypted (no MITM / Root CA).
 
 ## Lisans
 
