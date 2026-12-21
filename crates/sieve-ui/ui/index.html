@@ -205,6 +205,112 @@
   .nav-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
 
   .sidebar-footer { margin-top: auto; padding: 12px 10px 4px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); line-height: 1.5; }
+
+  /* Neon / LED Buy Me a Coffee sign in bottom-left corner */
+  .bmac-led {
+    margin-top: 11px;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 9px;
+    border-radius: 11px;
+    background: linear-gradient(145deg, #161121 0%, #110d17 100%);
+    border: 1.5px solid rgba(251, 191, 36, 0.72);
+    color: #fef08a;
+    cursor: pointer;
+    text-align: left;
+    position: relative;
+    overflow: hidden;
+    box-shadow:
+      0 0 8px rgba(251, 191, 36, 0.28),
+      0 0 18px rgba(245, 158, 11, 0.14),
+      inset 0 0 10px rgba(251, 191, 36, 0.12);
+    animation: bmacLedBreath 3.2s ease-in-out infinite;
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  .bmac-led::before {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border-radius: 8px;
+    border: 1px dashed rgba(253, 224, 71, 0.26);
+    pointer-events: none;
+  }
+  .bmac-led:hover {
+    transform: translateY(-1px);
+    border-color: #fde047;
+    box-shadow:
+      0 0 12px rgba(253, 224, 71, 0.55),
+      0 0 24px rgba(245, 158, 11, 0.28),
+      inset 0 0 14px rgba(253, 224, 71, 0.2);
+  }
+  .bmac-led:active { transform: translateY(0); }
+  .bmac-led-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: rgba(251, 191, 36, 0.14);
+    border: 1px solid rgba(253, 224, 71, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #fde047;
+    filter: drop-shadow(0 0 5px rgba(253, 224, 71, 0.65));
+  }
+  .bmac-led-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+  .bmac-led-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    color: #fef08a;
+    text-shadow: 0 0 8px rgba(253, 224, 71, 0.65), 0 0 16px rgba(245, 158, 11, 0.35);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .bmac-led-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #fde047;
+    box-shadow: 0 0 6px #fde047, 0 0 11px #f59e0b;
+    animation: bmacDotBlink 1.8s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+  .bmac-led-sub {
+    font-size: 9px;
+    letter-spacing: -0.15px;
+    font-family: var(--mono);
+    color: rgba(254, 240, 138, 0.82);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+  @keyframes bmacLedBreath {
+    0%, 100% {
+      box-shadow:
+        0 0 8px rgba(251, 191, 36, 0.28),
+        0 0 18px rgba(245, 158, 11, 0.14),
+        inset 0 0 10px rgba(251, 191, 36, 0.11);
+    }
+    50% {
+      box-shadow:
+        0 0 13px rgba(253, 224, 71, 0.48),
+        0 0 26px rgba(245, 158, 11, 0.24),
+        inset 0 0 14px rgba(253, 224, 71, 0.18);
+    }
+  }
+  @keyframes bmacDotBlink {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.85); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bmac-led, .bmac-led-dot { animation: none; }
+  }
+  :root[data-density="compact"] .bmac-led { padding: 7px 9px; margin-top: 8px; }
   .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--input); border: 1px solid var(--border); }
   .pill.green { color: var(--green); background: var(--green-dim); border-color: rgba(34,197,94,.3); }
   .pill.amber { color: var(--amber); background: var(--amber-dim); border-color: rgba(245,158,11,.3); }
@@ -495,6 +601,21 @@
       <div style="margin-top:6px;">
         <span class="pill blue" id="svcBadge">Servis kontrol ediliyor…</span>
       </div>
+      <button class="bmac-led" id="bmacBtn" type="button" title="Projeyi destekle: https://buymeacoffee.com/bykyo">
+        <span class="bmac-led-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 8h1a4 4 0 0 1 0 8h-1"/>
+            <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
+            <line x1="6" y1="2" x2="6" y2="4"/>
+            <line x1="10" y1="2" x2="10" y2="4"/>
+            <line x1="14" y1="2" x2="14" y2="4"/>
+          </svg>
+        </span>
+        <span class="bmac-led-text">
+          <span class="bmac-led-title"><span class="bmac-led-dot"></span>Kahve Ismarla</span>
+          <span class="bmac-led-sub">buymeacoffee.com/bykyo</span>
+        </span>
+      </button>
     </div>
   </aside>
 
@@ -710,7 +831,7 @@
           <div class="row-between">
             <div>
               <div style="font-size:15px; font-weight:700;">Windows Mobil Erişim Noktası (Hotspot) Paylaşımı</div>
-              <div class="card-sub" style="margin-top:4px;">Bu bilgisayardaki sansürsüz interneti Hotspot'a (ve istersen aynı Wi-Fi'a) bağlanan telefon, tablet ve konsollarla paylaş.</div>
+              <div class="card-sub" style="margin-top:4px;">Bu bilgisayardaki sansürsüz interneti Hotspot'a bağlanan telefon, tablet ve konsollarla paylaş. Anahtarı açtığında Sieve önce otomatik bağlanır, paylaşımı hazırlar ve Windows Hotspot ayarlarını açar.</div>
             </div>
             <label class="switch">
               <input type="checkbox" id="hotspotToggle">
@@ -1370,6 +1491,7 @@ document.getElementById("onboardingApplyBtn").addEventListener("click", runRecom
 document.getElementById("onboardingDismissBtn").addEventListener("click", dismissOnboarding);
 document.getElementById("batchTestBtn").addEventListener("click", runBatchPopularTests);
 document.getElementById("openWinHsBtn").addEventListener("click", () => rpc("open_ms_settings").catch(() => {}));
+document.getElementById("bmacBtn").addEventListener("click", () => rpc("open_support_url").catch(() => {}));
 document.getElementById("icloudCanaryCheck").addEventListener("change", async (e) => {
   if (!cfg) return;
   cfg.hotspot_sharing = cfg.hotspot_sharing || {};
@@ -3084,10 +3206,26 @@ async function toggleHotspot(changedEl = null) {
       await saveConfig();
       toast("Ev ağı (LAN) paylaşım tercihi kaydedildi (Hotspot açıldığında uygulanır).");
     } else {
+      const turningOn = enabled && !prevEnabled;
+      if (turningOn && !lastStatus?.running) {
+        toast("Önce Sieve bağlantısı kuruluyor…");
+        await prepareAndConnect(false);
+        await refreshStatus();
+        if (!lastStatus?.running) {
+          document.getElementById("hotspotToggle").checked = prevEnabled;
+          document.getElementById("lanShareCheck").checked = prevLan;
+          return;
+        }
+      }
       await rpc("toggle_hotspot", { enabled, mode, allow_lan });
       cfg.hotspot_sharing.enabled = enabled;
       cfg.hotspot_sharing.allow_lan_sharing = allow_lan;
-      toast(enabled ? "Hotspot paylaşımı etkinleştirildi." : "Hotspot paylaşımı kapatıldı.");
+      if (turningOn) {
+        rpc("open_ms_settings").catch(() => {});
+        toast("Hotspot paylaşımı açıldı — Windows Mobil Etkin Nokta ayarları açılıyor.");
+      } else {
+        toast(enabled ? "Hotspot paylaşımı güncellendi." : "Hotspot paylaşımı kapatıldı.");
+      }
     }
   } catch (e) {
     const msg = String(e.message || "");
@@ -3106,7 +3244,12 @@ async function toggleHotspot(changedEl = null) {
           await rpc("elevate_apply_config", nextCfg);
           cfg = await rpc("get_config");
           applyConfigToUi();
-          toast(enabled ? "Hotspot paylaşımı yönetici onayıyla etkinleştirildi." : "Hotspot paylaşımı kapatıldı.");
+          if (enabled && !prevEnabled) {
+            rpc("open_ms_settings").catch(() => {});
+            toast("Hotspot paylaşımı yönetici onayıyla açıldı — Windows Mobil Etkin Nokta ayarları açılıyor.");
+          } else {
+            toast(enabled ? "Hotspot paylaşımı yönetici onayıyla etkinleştirildi." : "Hotspot paylaşımı kapatıldı.");
+          }
           updateHotspotReadiness();
           await refreshHotspot();
           return;

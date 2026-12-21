@@ -1216,6 +1216,11 @@ async fn handle_ui_command(req: UiBridgeRequest) -> UiBridgeResponse {
             open_allowed_uri("ms-settings:network-mobilehotspot");
             return reply_ok(serde_json::json!({ "opened": true }));
         }
+        "open_support_url" => {
+            // Strict hardcoded URI — never pass arbitrary URLs to ShellExecuteW!
+            open_allowed_uri("https://buymeacoffee.com/bykyo");
+            return reply_ok(serde_json::json!({ "opened": true }));
+        }
         "update_status" | "update_save" | "update_check" | "update_install" => {
             return match updates::handle(&req.cmd, &req.payload).await {
                 Ok(value) => reply_ok(value),
