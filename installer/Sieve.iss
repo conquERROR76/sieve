@@ -14,14 +14,14 @@
 AppId={{8E9F4A17-5C31-4E5E-A2B3-9D1C7F440021}
 AppName={#MyAppName}
 AppVersion=1.0.0.{#BuildNumber}
-AppVerName={#MyAppName} {#MyAppVersion} (Derleme {#BuildNumber})
+AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 OutputDir=..\dist
-OutputBaseFilename=SieveSetup-v1-b{#BuildNumber}-x64
+OutputBaseFilename=SieveSetup-v1
 SetupIconFile=..\assets\sieve.ico
 UninstallDisplayIcon={app}\{#UiExe}
 Compression=lzma2/max

@@ -146,10 +146,7 @@ fn resolve_service_exe() -> Result<PathBuf, String> {
     } else if fallback.exists() {
         Ok(fallback)
     } else {
-        Err(format!(
-            "sieve-service.exe bulunamadı. Lütfen SieveSetup-v1-b{}-x64.exe ile kurun.",
-            sieve_core::BUILD.trim()
-        ))
+        Err("sieve-service.exe bulunamadı. Lütfen SieveSetup-v1.exe ile kurun.".to_string())
     }
 }
 

@@ -15,12 +15,13 @@ pub struct Release {
 
 impl Release {
     pub fn filename(&self) -> String {
-        format!("SieveSetup-v1-b{}-x64.exe", self.build)
+        "SieveSetup-v1.exe".to_string()
     }
 
     pub fn message(&self) -> String {
         format!(
-            "Sieve-update-1\n{}\n{}\n{}\n",
+            "Sieve-update-1\n{}\n{}\n{}\n{}\n",
+            self.build,
             self.filename(),
             self.bytes,
             self.sha256

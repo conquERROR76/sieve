@@ -605,6 +605,10 @@ async fn check(automatic: bool) -> Result<Value, String> {
     let (checked, last_error_at, message, ready) = match outcome {
         Ok(None) => {
             prune_old_setups(&folder, build());
+            let stale_v1 = folder.join("SieveSetup-v1.exe");
+            if stale_v1.exists() && !is_reparse_point(&stale_v1) {
+                let _ = fs::remove_file(&stale_v1);
+            }
             (finish_ts, 0, "Sieve güncel.".into(), None)
         }
         Ok(Some(item)) => {

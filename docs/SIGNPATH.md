@@ -23,7 +23,7 @@ Sieve v1 açık kaynak (MIT) bir projedir ve ücretsiz **SignPath Foundation** k
    - İmzalanmamış `sieve-service.exe` ve `sieve-ui.exe` dosyalarını `sieve-unsigned-bins` artifact'ı olarak yükler ve `bins_artifact_id` çıktısını aktarır.
 2. **`package` işi (`needs: build`, `permissions: contents: read`):**
    - **Aşama 1:** `SIGNPATH_API_TOKEN` tanımlıysa `sieve-unsigned-bins` artifact'ını commit SHA'ya sabitlenmiş `signpath/github-action-submit-signing-request` (`v3`) ile `github-artifact-id` üzerinden imzalatır ve **imzalı** EXE'leri `dist/v1/` altına koyar.
-   - İmzalı `sieve-service.exe` ve `sieve-ui.exe` ile Inno Setup 6 (`ISCC.exe /DMyAppVersion=v1 /DBuildNumber=<BUILD_NUMBER> installer\Sieve.iss`) kullanarak `SieveSetup-<surum>-x64.exe` paketini üretir.
+   - İmzalı `sieve-service.exe` ve `sieve-ui.exe` ile Inno Setup 6 (`ISCC.exe /DMyAppVersion=v1 /DBuildNumber=<BUILD_NUMBER> installer\Sieve.iss`) kullanarak `SieveSetup-v1.exe` paketini üretir.
    - **Aşama 2:** Setup dosyasını `sieve-unsigned-setup` olarak yükleyip SignPath ile ayrıca imzalatır.
    - `SHA256SUMS.txt` özetini üretir ve nihai artifact'ı yükler.
 3. **`release` işi (`needs: [build, package]`, `permissions: contents: write`, yalnızca `v*` tag push):**
@@ -32,7 +32,7 @@ Sieve v1 açık kaynak (MIT) bir projedir ve ücretsiz **SignPath Foundation** k
 ## 3. SignPath Foundation Başvuru Adımları (%100 Ücretsiz)
 
 1. Projeyi GitHub'da **herkese açık (public)** bir depoya yükle ve `LICENSE` (MIT) + `README.md` + `NASIL-CALISIR.md` dosyalarının güncel olduğundan emin ol.
-2. GitHub Actions ile ilk `v1-b4` sürümünü (Release) oluştur (etiket `BUILD_NUMBER` ile eşleşmelidir: `v1-b<BUILD_NUMBER>`).
+2. GitHub Actions ile ilk `v1` sürümünü (Release) oluştur (`BUILD_NUMBER` değeri `Cargo.toml` / Windows `VERSIONINFO` içinde dahili sürüm numarası olarak kullanılır).
 3. [https://signpath.org/](https://signpath.org/) adresinden açık kaynak kod imzalama başvurusunu doldur:
    - Depo URL'si, lisans (MIT), proje açıklaması (sürücüsüz yerel DNS/SNI geçidi, anti-cheat dostu, telemetri yok).
    - Derlemenin tamamen şeffaf şekilde GitHub Actions (`build-release.yml`) üzerinden üretildiğini belirt.
@@ -46,9 +46,9 @@ Sieve v1 açık kaynak (MIT) bir projedir ve ücretsiz **SignPath Foundation** k
 
 ## 4. Her Sürümde Proaktif Antivirüs Bildirim Kontrol Listesi
 
-Sürümden sonra aşağıdaki resmi portallardan imzalı `SieveSetup-v1-b<BUILD_NUMBER>-x64.exe` dosyasını kontrol edip gerekirse yanlış alarm (false positive) kaydı aç:
+Sürümden sonra aşağıdaki resmi portallardan imzalı `SieveSetup-v1.exe` dosyasını kontrol edip gerekirse yanlış alarm (false positive) kaydı aç:
 
-0. **Otomatik güncelleme bildirimi:** SignPath imzalı `SieveSetup-v1-b<BUILD_NUMBER>-x64.exe` dosyasını `dist/` içine aldıktan sonra yerelde `cargo run --locked -p sieve-ui --example sign_update -- sign` çalıştırarak Ed25519 imzalı `dist/sieve-update.json` dosyasını üret ve taslak GitHub Release'e ekleyip yayımla.
+0. **Otomatik güncelleme bildirimi:** SignPath imzalı `SieveSetup-v1.exe` dosyasını `dist/` içine aldıktan sonra yerelde `cargo run --locked -p sieve-ui --example sign_update -- sign` çalıştırarak Ed25519 imzalı `dist/sieve-update.json` dosyasını üret ve taslak GitHub Release'e ekleyip yayımla.
 
 1. **Bitdefender False Positive Formu:** `https://www.bitdefender.com/consumer/support/answer/29358/`
    - Kısa açıklama: *"Open-source MIT-licensed local DNS/SNI proxy utility for Windows. Zero kernel drivers, zero shell spawning, signed via SignPath Foundation."*

@@ -27,8 +27,10 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $build = [uint16](Get-Content BUILD_NUMBER -Raw).Trim()
-          $version = "v1-b$build"
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $version) { throw "Etiket BUILD_NUMBER ile uyumsuz" }
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "v1" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -notmatch '^v1(\.\d+|-b\d+)?$') {
+            throw "Etiket formati gecersiz: $env:GITHUB_REF_NAME (beklenen: v1 veya v1.x)"
+          }
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Rust MSVC toolchain hazirla
@@ -196,7 +198,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sieve-unsigned-setup
-          path: dist/SieveSetup-${{ needs.build.outputs.version }}-x64.exe
+          path: dist/SieveSetup-v1.exe
 
       - name: Asama 2 - SignPath ile SieveSetup.exe dosyasini imzala (yapilandirildiysa)
         if: env.SIGNPATH_CONFIGURED == 'true'
@@ -215,7 +217,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $setup = "SieveSetup-$env:VERSION-x64.exe"
+          $setup = "SieveSetup-v1.exe"
           Copy-Item "dist\signed-setup\$setup" "dist\$setup" -Force
 
       - name: SHA256 ozetleri olustur
@@ -223,7 +225,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $files = @(
-            "dist\SieveSetup-$env:VERSION-x64.exe",
+            "dist\SieveSetup-v1.exe",
             "dist\v1\sieve-service.exe",
             "dist\v1\sieve-ui.exe"
           )
@@ -241,7 +243,7 @@ jobs:
         with:
           name: sieve-${{ needs.build.outputs.version }}-windows-x64
           path: |
-            dist/SieveSetup-${{ needs.build.outputs.version }}-x64.exe
+            dist/SieveSetup-v1.exe
             dist/v1/sieve-service.exe
             dist/v1/sieve-ui.exe
             dist/SHA256SUMS.txt
@@ -264,7 +266,7 @@ jobs:
         with:
           draft: true
           files: |
-            dist-release/SieveSetup-${{ needs.build.outputs.version }}-x64.exe
+            dist-release/SieveSetup-v1.exe
             dist-release/v1/sieve-service.exe
             dist-release/v1/sieve-ui.exe
             dist-release/SHA256SUMS.txt
