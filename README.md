@@ -2,19 +2,19 @@
   <img src="docs/images/sieve-hero.jpg" alt="Sieve — Sürücüsüz Yerel DPI & DNS Geçidi" width="100%" />
 </p>
 
-<h1 align="center">Sieve</h1>
+<h1 align="center">Sieve v1.1</h1>
 
 <p align="center">
-  <strong>Sürücüsüz, anti-cheat dostu, ultra hafif Rust + Windows Servisi yerel DPI &amp; DNS geçidi.</strong>
+  <strong>Sürücüsüz, anti-cheat dostu, ultra hafif Rust + Windows Servisi yerel DPI &amp; DNS geçidi, Reklam Engelleyici ve Sanal LAN Oyun Odası.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.exe">
-    <img src="https://img.shields.io/badge/Windows%20%C4%B0%C3%A7in%20%C4%B0ndir-SieveSetup--v1.exe-22c55e?style=for-the-badge&logo=windows&logoColor=white" alt="Windows İçin İndir" />
+    <img src="https://img.shields.io/badge/Windows%20%C4%B0%C3%A7in%20%C4%B0ndir-Sieve%20v1.1-facc15?style=for-the-badge&logo=windows&logoColor=black" alt="Windows İçin İndir" />
   </a>
+  <img src="https://img.shields.io/badge/Tema-ByKyo%20Edition-111111?style=for-the-badge&labelColor=facc15" alt="ByKyo Edition" />
   <img src="https://img.shields.io/badge/Yaz%C4%B1l%C4%B1m-Rust%20%2B%20Win32-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
-  <img src="https://img.shields.io/badge/Kernel%20S%C3%BCr%C3%BCc%C3%BCs%C3%BC-Yok%20(WinDivert%20Yok)-0078D6?style=for-the-badge" alt="Sürücüsüz" />
-  <img src="https://img.shields.io/badge/Lisans-MIT-3b82f6?style=for-the-badge" alt="MIT Lisans" />
+  <img src="https://img.shields.io/badge/Kernel%20S%C3%BCr%C3%BCc%C3%BCs%C3%BC-Yok%20(WinDivert%20Yok)-22c55e?style=for-the-badge" alt="Sürücüsüz" />
   <a href="https://buymeacoffee.com/bykyo">
     <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Destek%20Ol-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
   </a>
@@ -39,6 +39,11 @@
 - **Tek Tıkla Windows Hotspot Paylaşımı:** Bilgisayarınızın Mobil Etkin Noktasına bağlanan telefon, tablet ve konsolları QR kod, iOS `.mobileconfig` profili veya PAC ile sansürsüz internete çıkarır. Sıkı `/24` alt ağ ACL ve SSRF korumasıyla çalışır.
 - **GSBWiFi (KYK Yurt Ağı) Desteği:** Yurt ağında portal parolanızı almadan en hızlı DNS sağlayıcısını ölçer, tarayıcı proxy ayarını tek tıkla kurar ve ağ değiştirince tek tıkla geri alır.
 - **3 Saniyelik Hat Sağlık Taraması & Eksik CDN Yakalayıcı:** Hattınızdaki DNS müdahalesini, en hızlı DoH sunucusunu ve yarım açılan sitelerin eksik CDN alt domainlerini bulup tek tıkla çözer.
+- **Tek Tık Reklam Engelleyici (Bu PC + Hotspot Cihazları):** 100+ reklam ve izleyici ağını DNS + Proxy seviyesinde engeller; Hotspot'a bağlanan telefon, tablet ve TV'lerde de reklamları keser.
+- **Sanal LAN & Oyun Odası (Hamachi / Radmin VPN Alternatifi):** Sıfır sanal ağ sürücüsü (TAP/TUN yok — anti-cheat güvenli), `ChaCha20-Poly1305` uçtan uca şifreli, otomatik UPnP port açma ve `sieve-lan://...` davet koduyla Minecraft, Terraria, Valheim, CS2, Factorio gibi oyunlarda arkadaşlarınla anında LAN odası kur.
+- **Discord Güncelleme Köprüsü & 5 Aşamalı Discord Tanısı:** Kök sertifika (MITM) kurmadan `Checking for updates` takılmasını TLS 1.3 + DPI bypass köprüsüyle çözer; DNS, Web/API, Gateway, CDN ve Güncelleyiciyi aşama aşama test eder.
+- **Tünel / Eduroam Modu (BYO):** Harici `.exe` olmadan saf Rust ile `vless://` (TLS TCP/WS), `https://`, `socks5://` ve `http://` tünel desteği + tek tıkla kopyalanabilir qBittorrent SOCKS5 rehberi.
+- **Yeni ByKyo Arayüzü & Kalkan Elek Logosu:** Çerçevesiz özel üst çubuk, 2×2 hızlı kontrol ızgarası, 4 renk teması (ByKyo varsayılan, AMOLED, Karanlık, Tam Aydınlık), minimal ByKyo tepsi kartı ve otomatik imzalı GitHub güncelleme kontrolü.
 - **Sıfır Telemetri, Sıfır Sertifika Müdahalesi:** TLS trafiğinin şifresi **asla çözülmez (MITM / Root CA yüklenmez)**. Bilgisayarınızdan dışarıya hiçbir kullanım istatistiği veya log gönderilmez.
 
 ---
@@ -71,7 +76,14 @@ Ardından telefonunuzla ekrandaki **QR kodu** okutarak iOS profilini veya Androi
   <img src="docs/images/screen-hotspot.png" alt="Sieve Windows Hotspot Paylaşımı ve QR Kurulum" width="96%" />
 </p>
 
-### 4. DNS, Anti-Cheat Kalkanı & Tam Şeffaf Canlı Akış
+### 4. Sanal LAN & Oyun Odası (Hamachi / Radmin Alternatifi)
+Sanal ağ sürücüsü kurmadan (Vanguard/EAC güvenli) tek tıkla şifreli oyun odası kurabilir, UPnP ile portu otomatik açıp oluşan `sieve-lan://...` davet kodunu arkadaşlarınla paylaşabilirsin.
+
+<p align="center">
+  <img src="docs/images/screen-lan.png" alt="Sieve Sanal LAN Oyun Odası" width="96%" />
+</p>
+
+### 5. DNS, Anti-Cheat Kalkanı & Tam Şeffaf Canlı Akış
 Şifreli DNS (DoH/DoT) sağlayıcınızı seçip ping testi yapabilir, Anti-Cheat / Banka hariç tutma kalkanını ve `.exe` bazlı hariç tutma listesini yönetebilir, canlı akıştan hangi siteye hangi stratejinin uygulandığını şeffaf biçimde izleyebilirsiniz.
 
 <p align="center">

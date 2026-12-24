@@ -1,25 +1,23 @@
 //! Native Win32 system tray quick-control flyout (~0 extra RAM, zero WebView2).
+//! Minimal ByKyo design mirroring the main app's Quick Controls sidebar.
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FlyoutSnapshot {
     pub service_connected: bool,
     pub running: bool,
     pub busy: bool,
-    pub active_connections: usize,
-    pub avg_latency_ms: u64,
-    pub smart_mode: bool,
-    pub crisis_mode: bool,
+    pub gsb_active: bool,
+    pub adblock_on: bool,
     pub hotspot_on: bool,
-    pub flushed_feedback: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlyoutAction {
     ToggleProtection,
-    ToggleMode,
-    ToggleCrisis,
-    ToggleHotspot,
-    FlushDns,
+    ToggleGsb,
+    ToggleAdBlock,
+    OpenLan,
+    OpenHotspot,
     OpenDashboard,
 }
 
@@ -61,33 +59,32 @@ mod win_impl {
     use windows::Win32::Graphics::Dwm::DwmSetWindowAttribute;
     use windows::Win32::Graphics::Gdi::{
         BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen,
-        CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect,
-        GetDeviceCaps, GetMonitorInfoW, InvalidateRect, MonitorFromPoint, RoundRect, SelectObject,
-        SetBkMode, SetDIBitsToDevice, SetTextColor, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-        CLEARTYPE_QUALITY, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_RIGHT,
-        DT_SINGLELINE, DT_VCENTER, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, HDC, LOGPIXELSX, MONITORINFO,
-        MONITOR_DEFAULTTONEAREST, NULL_PEN, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
+        CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, GetDeviceCaps,
+        GetMonitorInfoW, InvalidateRect, MonitorFromPoint, RoundRect, SelectObject, SetBkMode,
+        SetDIBitsToDevice, SetTextColor, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CLEARTYPE_QUALITY,
+        DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_VCENTER, FW_BOLD,
+        FW_NORMAL, FW_SEMIBOLD, HDC, LOGPIXELSX, MONITORINFO, MONITOR_DEFAULTTONEAREST, NULL_PEN,
+        PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_ESCAPE,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, GetClientRect, GetCursorPos, LoadCursorW,
-        PostMessageW, RegisterClassW, SetCursor, SetForegroundWindow, SetWindowPos, ShowWindow,
-        HWND_TOPMOST, IDC_ARROW, IDC_HAND, SWP_NOACTIVATE, SW_HIDE, SW_SHOW, WA_INACTIVE,
-        WM_ACTIVATE, WM_APP, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_SETCURSOR,
-        WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+        CreateWindowExW, DefWindowProcW, GetClientRect, GetCursorPos, LoadCursorW, PostMessageW,
+        RegisterClassW, SetCursor, SetForegroundWindow, SetWindowPos, ShowWindow, HWND_TOPMOST,
+        IDC_ARROW, IDC_HAND, SWP_NOACTIVATE, SW_HIDE, SW_SHOW, WA_INACTIVE, WM_ACTIVATE, WM_APP,
+        WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_SETCURSOR, WM_TIMER, WNDCLASSW,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
     };
 
     const WM_MOUSELEAVE_MSG: u32 = 0x02A3;
     pub const WM_FLYOUT_ACTION: u32 = WM_APP + 20;
     pub const WM_FLYOUT_REFRESH: u32 = WM_APP + 21;
-    const TIMER_CLEAR_FLUSH: usize = 1;
     const TIMER_POLL: usize = 2;
 
-    const LOGICAL_W: i32 = 312;
-    const LOGICAL_H: i32 = 330;
+    const LOGICAL_W: i32 = 286;
+    const LOGICAL_H: i32 = 312;
 
     fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
         COLORREF((r as u32) | ((g as u32) << 8) | ((b as u32) << 16))
@@ -95,62 +92,44 @@ mod win_impl {
 
     struct Palette {
         bg: COLORREF,
-        bg_bytes: [u8; 3], // R, G, B
+        bg_bytes: [u8; 3],
         card: COLORREF,
         card_hover: COLORREF,
         border: COLORREF,
+        border_hi: COLORREF,
         text: COLORREF,
         muted: COLORREF,
-        accent: COLORREF,
-        accent_hover: COLORREF,
+        yellow: COLORREF,
+        yellow_hover: COLORREF,
+        dark_on_yellow: COLORREF,
         green: COLORREF,
         green_dim: COLORREF,
-        red: COLORREF,
-        red_dim: COLORREF,
         amber: COLORREF,
         amber_dim: COLORREF,
-        switch_off: COLORREF,
+        seg_bg: COLORREF,
+        seg_off: COLORREF,
     }
 
-    fn palette(dark: bool) -> Palette {
-        if dark {
-            Palette {
-                bg: rgb(11, 14, 20),
-                bg_bytes: [11, 14, 20],
-                card: rgb(20, 25, 35),
-                card_hover: rgb(29, 37, 52),
-                border: rgb(35, 43, 58),
-                text: rgb(241, 245, 249),
-                muted: rgb(139, 152, 174),
-                accent: rgb(59, 130, 246),
-                accent_hover: rgb(37, 99, 235),
-                green: rgb(34, 197, 94),
-                green_dim: rgb(18, 42, 31),
-                red: rgb(248, 113, 113),
-                red_dim: rgb(49, 23, 27),
-                amber: rgb(251, 191, 36),
-                amber_dim: rgb(48, 37, 17),
-                switch_off: rgb(45, 55, 72),
-            }
-        } else {
-            Palette {
-                bg: rgb(248, 250, 252),
-                bg_bytes: [248, 250, 252],
-                card: rgb(255, 255, 255),
-                card_hover: rgb(241, 245, 249),
-                border: rgb(203, 213, 225),
-                text: rgb(15, 23, 42),
-                muted: rgb(71, 85, 105),
-                accent: rgb(37, 99, 235),
-                accent_hover: rgb(29, 78, 216),
-                green: rgb(22, 163, 74),
-                green_dim: rgb(220, 252, 231),
-                red: rgb(220, 38, 38),
-                red_dim: rgb(254, 226, 226),
-                amber: rgb(180, 83, 9),
-                amber_dim: rgb(254, 243, 199),
-                switch_off: rgb(203, 213, 225),
-            }
+    fn palette() -> Palette {
+        // Default ByKyo palette (matte black + pure white + vibrant yellow)
+        Palette {
+            bg: rgb(9, 9, 11),
+            bg_bytes: [9, 9, 11],
+            card: rgb(18, 18, 22),
+            card_hover: rgb(26, 26, 33),
+            border: rgb(39, 39, 47),
+            border_hi: rgb(250, 204, 21),
+            text: rgb(255, 255, 255),
+            muted: rgb(161, 161, 170),
+            yellow: rgb(250, 204, 21),
+            yellow_hover: rgb(253, 224, 71),
+            dark_on_yellow: rgb(9, 9, 11),
+            green: rgb(34, 197, 94),
+            green_dim: rgb(14, 38, 24),
+            amber: rgb(250, 204, 21),
+            amber_dim: rgb(42, 34, 12),
+            seg_bg: rgb(11, 11, 14),
+            seg_off: rgb(36, 36, 44),
         }
     }
 
@@ -162,7 +141,7 @@ mod win_impl {
         tracking_leave: bool,
         last_hide: Option<Instant>,
         dpi: i32,
-        logo_cache: Option<(usize, bool, bool, Vec<u8>)>, // (px, active, dark, bgra)
+        logo_cache: Option<(usize, bool, Vec<u8>)>,
     }
 
     static STATE: Mutex<FlyoutState> = Mutex::new(FlyoutState {
@@ -172,12 +151,9 @@ mod win_impl {
             service_connected: false,
             running: false,
             busy: false,
-            active_connections: 0,
-            avg_latency_ms: 0,
-            smart_mode: true,
-            crisis_mode: false,
+            gsb_active: false,
+            adblock_on: false,
             hotspot_on: false,
-            flushed_feedback: false,
         },
         hover: None,
         tracking_leave: false,
@@ -196,60 +172,66 @@ mod win_impl {
 
     struct Layout {
         primary_btn: RECT,
-        row_mode: RECT,
-        row_crisis: RECT,
-        row_hotspot: RECT,
-        footer_flush: RECT,
+        tile_gsb: RECT,
+        tile_ads: RECT,
+        tile_lan: RECT,
+        tile_hotspot: RECT,
         footer_open: RECT,
     }
 
     fn layout(dpi: i32) -> Layout {
         let w = sc(LOGICAL_W, dpi);
-        let pad = sc(16, dpi);
-        let inner_r = w - pad;
-        let btn_top = sc(126, dpi);
+        let pad = sc(14, dpi);
+        let gap = sc(8, dpi);
+        let inner_w = w - pad * 2;
+        let tile_w = (inner_w - gap) / 2;
+
+        let btn_top = sc(54, dpi);
         let btn_h = sc(38, dpi);
-        let row1_top = btn_top + btn_h + sc(14, dpi);
-        let row_h = sc(34, dpi);
-        let row_gap = sc(4, dpi);
-        let footer_top = row1_top + row_h * 3 + row_gap * 2 + sc(14, dpi);
-        let footer_h = sc(32, dpi);
-        let mid = w / 2;
+
+        let r1_top = btn_top + btn_h + sc(10, dpi);
+        let tile_h = sc(72, dpi);
+        let r2_top = r1_top + tile_h + gap;
+        let tile2_h = sc(62, dpi);
+
+        let footer_top = r2_top + tile2_h + sc(10, dpi);
+        let footer_h = sc(34, dpi);
+
         Layout {
             primary_btn: RECT {
                 left: pad,
                 top: btn_top,
-                right: inner_r,
+                right: w - pad,
                 bottom: btn_top + btn_h,
             },
-            row_mode: RECT {
+            tile_gsb: RECT {
                 left: pad,
-                top: row1_top,
-                right: inner_r,
-                bottom: row1_top + row_h,
+                top: r1_top,
+                right: pad + tile_w,
+                bottom: r1_top + tile_h,
             },
-            row_crisis: RECT {
-                left: pad,
-                top: row1_top + row_h + row_gap,
-                right: inner_r,
-                bottom: row1_top + row_h * 2 + row_gap,
+            tile_ads: RECT {
+                left: pad + tile_w + gap,
+                top: r1_top,
+                right: w - pad,
+                bottom: r1_top + tile_h,
             },
-            row_hotspot: RECT {
+            tile_lan: RECT {
                 left: pad,
-                top: row1_top + (row_h + row_gap) * 2,
-                right: inner_r,
-                bottom: row1_top + row_h * 3 + row_gap * 2,
+                top: r2_top,
+                right: pad + tile_w,
+                bottom: r2_top + tile2_h,
             },
-            footer_flush: RECT {
-                left: pad,
-                top: footer_top,
-                right: mid - sc(4, dpi),
-                bottom: footer_top + footer_h,
+            tile_hotspot: RECT {
+                left: pad + tile_w + gap,
+                top: r2_top,
+                right: w - pad,
+                bottom: r2_top + tile2_h,
             },
             footer_open: RECT {
-                left: mid + sc(4, dpi),
+                left: pad,
                 top: footer_top,
-                right: inner_r,
+                right: w - pad,
                 bottom: footer_top + footer_h,
             },
         }
@@ -259,14 +241,14 @@ mod win_impl {
         let l = layout(dpi);
         if hit_rect(px, py, l.primary_btn) {
             Some(FlyoutAction::ToggleProtection)
-        } else if hit_rect(px, py, l.row_mode) {
-            Some(FlyoutAction::ToggleMode)
-        } else if hit_rect(px, py, l.row_crisis) {
-            Some(FlyoutAction::ToggleCrisis)
-        } else if hit_rect(px, py, l.row_hotspot) {
-            Some(FlyoutAction::ToggleHotspot)
-        } else if hit_rect(px, py, l.footer_flush) {
-            Some(FlyoutAction::FlushDns)
+        } else if hit_rect(px, py, l.tile_gsb) {
+            Some(FlyoutAction::ToggleGsb)
+        } else if hit_rect(px, py, l.tile_ads) {
+            Some(FlyoutAction::ToggleAdBlock)
+        } else if hit_rect(px, py, l.tile_lan) {
+            Some(FlyoutAction::OpenLan)
+        } else if hit_rect(px, py, l.tile_hotspot) {
+            Some(FlyoutAction::OpenHotspot)
         } else if hit_rect(px, py, l.footer_open) {
             Some(FlyoutAction::OpenDashboard)
         } else {
@@ -356,67 +338,160 @@ mod win_impl {
         let _ = DeleteObject(font);
     }
 
-    unsafe fn draw_toggle_pill(
+    unsafe fn draw_toggle_tile(
         hdc: HDC,
-        right: i32,
-        cy: i32,
-        dpi: i32,
+        rc: RECT,
+        label: &str,
         on: bool,
+        hovered: bool,
+        dpi: i32,
         pal: &Palette,
     ) {
-        let tw = sc(32, dpi);
-        let th = sc(18, dpi);
-        let rc = RECT {
-            left: right - tw,
-            top: cy - th / 2,
-            right,
-            bottom: cy + th / 2,
-        };
-        let track = if on { pal.green } else { pal.switch_off };
-        fill_round_rect(hdc, rc, th, track, None);
-        let knob_d = th - sc(4, dpi);
-        let kx = if on {
-            rc.right - sc(2, dpi) - knob_d
+        let fill = if hovered { pal.card_hover } else { pal.card };
+        let border = if on {
+            pal.green
+        } else if hovered {
+            pal.border_hi
         } else {
-            rc.left + sc(2, dpi)
+            pal.border
         };
-        let ky = rc.top + sc(2, dpi);
-        let old_p = SelectObject(
+        fill_round_rect(hdc, rc, sc(11, dpi), fill, Some(border));
+
+        draw_text_line(
             hdc,
-            windows::Win32::Graphics::Gdi::GetStockObject(NULL_PEN),
+            label,
+            RECT {
+                left: rc.left + sc(6, dpi),
+                top: rc.top + sc(10, dpi),
+                right: rc.right - sc(6, dpi),
+                bottom: rc.top + sc(32, dpi),
+            },
+            pal.text,
+            DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
+            sc(12, dpi),
+            FW_BOLD.0 as i32,
         );
-        let kb = CreateSolidBrush(rgb(255, 255, 255));
-        let old_b = SelectObject(hdc, kb);
-        let _ = Ellipse(hdc, kx, ky, kx + knob_d, ky + knob_d);
-        SelectObject(hdc, old_b);
-        SelectObject(hdc, old_p);
-        let _ = DeleteObject(kb);
+
+        let seg_pad = sc(12, dpi);
+        let seg_rc = RECT {
+            left: rc.left + seg_pad,
+            top: rc.bottom - sc(30, dpi),
+            right: rc.right - seg_pad,
+            bottom: rc.bottom - sc(10, dpi),
+        };
+        fill_round_rect(hdc, seg_rc, sc(7, dpi), pal.seg_bg, Some(pal.border));
+
+        let mid = (seg_rc.left + seg_rc.right) / 2;
+        let inset = sc(2, dpi);
+        let on_rc = RECT {
+            left: seg_rc.left + inset,
+            top: seg_rc.top + inset,
+            right: mid - sc(1, dpi),
+            bottom: seg_rc.bottom - inset,
+        };
+        let off_rc = RECT {
+            left: mid + sc(1, dpi),
+            top: seg_rc.top + inset,
+            right: seg_rc.right - inset,
+            bottom: seg_rc.bottom - inset,
+        };
+        if on {
+            fill_round_rect(hdc, on_rc, sc(5, dpi), pal.yellow, None);
+        } else {
+            fill_round_rect(hdc, off_rc, sc(5, dpi), pal.seg_off, None);
+        }
+        draw_text_line(
+            hdc,
+            "On",
+            on_rc,
+            if on { pal.dark_on_yellow } else { pal.muted },
+            DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
+            sc(10, dpi),
+            FW_BOLD.0 as i32,
+        );
+        draw_text_line(
+            hdc,
+            "Off",
+            off_rc,
+            if !on { pal.text } else { pal.muted },
+            DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
+            sc(10, dpi),
+            FW_SEMIBOLD.0 as i32,
+        );
+    }
+
+    unsafe fn draw_nav_tile(
+        hdc: HDC,
+        rc: RECT,
+        title: &str,
+        sub: &str,
+        active: bool,
+        hovered: bool,
+        dpi: i32,
+        pal: &Palette,
+    ) {
+        let fill = if hovered { pal.card_hover } else { pal.card };
+        let border = if active {
+            pal.green
+        } else if hovered {
+            pal.border_hi
+        } else {
+            pal.border
+        };
+        fill_round_rect(hdc, rc, sc(11, dpi), fill, Some(border));
+
+        draw_text_line(
+            hdc,
+            title,
+            RECT {
+                left: rc.left + sc(6, dpi),
+                top: rc.top + sc(12, dpi),
+                right: rc.right - sc(6, dpi),
+                bottom: rc.top + sc(32, dpi),
+            },
+            pal.text,
+            DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
+            sc(12, dpi),
+            FW_BOLD.0 as i32,
+        );
+        draw_text_line(
+            hdc,
+            sub,
+            RECT {
+                left: rc.left + sc(6, dpi),
+                top: rc.top + sc(34, dpi),
+                right: rc.right - sc(6, dpi),
+                bottom: rc.bottom - sc(8, dpi),
+            },
+            if active { pal.green } else { pal.muted },
+            DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
+            sc(10, dpi),
+            FW_NORMAL.0 as i32,
+        );
     }
 
     unsafe fn paint_flyout(hwnd: HWND) {
         let (snap, hover, dpi, logo_bgra) = {
             let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-            let dark = !crate::win_prefers_light_theme();
-            let logo_px = sc(28, st.dpi).clamp(20, 64) as usize;
+            let logo_px = sc(26, st.dpi).clamp(20, 64) as usize;
             let active = st.snap.running;
             let need_rebuild = match &st.logo_cache {
-                Some((sz, act, d, _)) => *sz != logo_px || *act != active || *d != dark,
+                Some((sz, act, _)) => *sz != logo_px || *act != active,
                 None => true,
             };
             if need_rebuild {
-                let pal = palette(dark);
+                let pal = palette();
                 let bgra = blended_elek_bgra(logo_px, active, pal.bg_bytes);
-                st.logo_cache = Some((logo_px, active, dark, bgra));
+                st.logo_cache = Some((logo_px, active, bgra));
             }
             let bgra = st
                 .logo_cache
                 .as_ref()
-                .map(|(_, _, _, b)| b.clone())
+                .map(|(_, _, b)| b.clone())
                 .unwrap_or_default();
             (st.snap, st.hover, st.dpi, bgra)
         };
-        let dark = !crate::win_prefers_light_theme();
-        let pal = palette(dark);
+        let pal = palette();
         let mut ps = PAINTSTRUCT::default();
         let hdc = BeginPaint(hwnd, &mut ps);
         let mut rc = RECT::default();
@@ -428,7 +503,6 @@ mod win_impl {
         let bmp = CreateCompatibleBitmap(hdc, w, h);
         let old_bmp = SelectObject(mem_dc, bmp);
 
-        // Background + subtle 1px border
         let bg_brush = CreateSolidBrush(pal.bg);
         let _ = FillRect(mem_dc, &rc, bg_brush);
         let _ = DeleteObject(bg_brush);
@@ -439,13 +513,13 @@ mod win_impl {
         );
         let op = SelectObject(mem_dc, border_pen);
         let ob = SelectObject(mem_dc, null_brush);
-        let _ = RoundRect(mem_dc, 0, 0, w, h, sc(12, dpi), sc(12, dpi));
+        let _ = RoundRect(mem_dc, 0, 0, w, h, sc(14, dpi), sc(14, dpi));
         SelectObject(mem_dc, ob);
         SelectObject(mem_dc, op);
         let _ = DeleteObject(border_pen);
 
-        let pad = sc(16, dpi);
-        let logo_px = sc(28, dpi).clamp(20, 64);
+        let pad = sc(14, dpi);
+        let logo_px = sc(26, dpi).clamp(20, 64);
         let logo_y = sc(14, dpi);
         if !logo_bgra.is_empty() {
             let bmi = BITMAPINFO {
@@ -476,286 +550,144 @@ mod win_impl {
             );
         }
 
-        // Title + status pill
+        // Brand: "Sieve" centered vertically to logo + muted "v1.0.1" next to it
+        let title_x = pad + logo_px + sc(8, dpi);
         draw_text_line(
             mem_dc,
             "Sieve",
             RECT {
-                left: pad + logo_px + sc(10, dpi),
+                left: title_x,
                 top: logo_y,
-                right: w - sc(110, dpi),
+                right: title_x + sc(48, dpi),
                 bottom: logo_y + logo_px,
             },
             pal.text,
-            (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
+            DT_LEFT.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
             sc(15, dpi),
             FW_BOLD.0 as i32,
         );
+        draw_text_line(
+            mem_dc,
+            "v1.0.1",
+            RECT {
+                left: title_x + sc(46, dpi),
+                top: logo_y + sc(2, dpi),
+                right: title_x + sc(96, dpi),
+                bottom: logo_y + logo_px,
+            },
+            pal.muted,
+            DT_LEFT.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
+            sc(10, dpi),
+            FW_NORMAL.0 as i32,
+        );
 
+        // Status pill top-right
         let (pill_txt, pill_fg, pill_bg) = if !snap.service_connected {
-            ("Bağlı değil", pal.amber, pal.amber_dim)
+            ("Bağlı Değil", pal.amber, pal.amber_dim)
         } else if snap.running {
-            ("● Aktif", pal.green, pal.green_dim)
+            ("• Aktif", pal.green, pal.green_dim)
         } else {
-            ("Durduruldu", pal.muted, pal.card)
+            ("Kapalı", pal.muted, pal.card)
         };
         let pill_rc = RECT {
-            left: w - pad - sc(92, dpi),
-            top: logo_y + sc(3, dpi),
+            left: w - pad - sc(78, dpi),
+            top: logo_y + sc(2, dpi),
             right: w - pad,
-            bottom: logo_y + logo_px - sc(3, dpi),
+            bottom: logo_y + logo_px - sc(2, dpi),
         };
-        fill_round_rect(mem_dc, pill_rc, sc(20, dpi), pill_bg, Some(pal.border));
+        fill_round_rect(mem_dc, pill_rc, sc(11, dpi), pill_bg, Some(pal.border));
         draw_text_line(
             mem_dc,
             pill_txt,
             pill_rc,
             pill_fg,
-            (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
-            sc(11, dpi),
+            DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
+            sc(10, dpi),
             FW_SEMIBOLD.0 as i32,
         );
 
-        // Two mini metric cards
-        let m_top = sc(56, dpi);
-        let m_h = sc(56, dpi);
-        let gap = sc(10, dpi);
-        let card_w = (w - pad * 2 - gap) / 2;
-        let m1 = RECT {
-            left: pad,
-            top: m_top,
-            right: pad + card_w,
-            bottom: m_top + m_h,
-        };
-        let m2 = RECT {
-            left: pad + card_w + gap,
-            top: m_top,
-            right: w - pad,
-            bottom: m_top + m_h,
-        };
-        for (rc_m, label, val) in [
-            (
-                m1,
-                "AKTİF BAĞLANTI",
-                if snap.running {
-                    snap.active_connections.to_string()
-                } else {
-                    "0".to_string()
-                },
-            ),
-            (
-                m2,
-                "ORT. GECİKME",
-                if snap.avg_latency_ms > 0 {
-                    format!("{} ms", snap.avg_latency_ms)
-                } else {
-                    "—".to_string()
-                },
-            ),
-        ] {
-            fill_round_rect(mem_dc, rc_m, sc(10, dpi), pal.card, Some(pal.border));
-            draw_text_line(
-                mem_dc,
-                label,
-                RECT {
-                    left: rc_m.left + sc(10, dpi),
-                    top: rc_m.top + sc(8, dpi),
-                    right: rc_m.right - sc(8, dpi),
-                    bottom: rc_m.top + sc(24, dpi),
-                },
-                pal.muted,
-                (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
-                sc(10, dpi),
-                FW_SEMIBOLD.0 as i32,
-            );
-            draw_text_line(
-                mem_dc,
-                &val,
-                RECT {
-                    left: rc_m.left + sc(10, dpi),
-                    top: rc_m.top + sc(24, dpi),
-                    right: rc_m.right - sc(8, dpi),
-                    bottom: rc_m.bottom - sc(6, dpi),
-                },
-                pal.text,
-                (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
-                sc(16, dpi),
-                FW_BOLD.0 as i32,
-            );
-        }
+        let l = layout(dpi);
 
-        // Primary toggle button
-        let lay = layout(dpi);
-        let btn_hovered = hover == Some(FlyoutAction::ToggleProtection);
-        let (btn_bg, btn_fg, btn_border, btn_text) = if snap.busy {
-            (pal.card, pal.muted, pal.border, "İşleniyor…")
+        // Primary button: Sieve'i Aç (ByKyo yellow) / Sieve'i Kapat (green)
+        let (p_fill, p_fg, p_txt) = if snap.busy {
+            (pal.card, pal.muted, "İşleniyor…")
         } else if snap.running {
-            (
-                if btn_hovered { rgb(66, 28, 33) } else { pal.red_dim },
-                pal.red,
-                pal.red,
-                "Korumayı Durdur",
-            )
+            (pal.green, pal.dark_on_yellow, "Sieve'i Kapat")
+        } else if hover == Some(FlyoutAction::ToggleProtection) {
+            (pal.yellow_hover, pal.dark_on_yellow, "Sieve'i Aç")
         } else {
-            (
-                if btn_hovered { pal.accent_hover } else { pal.accent },
-                rgb(255, 255, 255),
-                pal.accent,
-                "Korumayı Başlat",
-            )
+            (pal.yellow, pal.dark_on_yellow, "Sieve'i Aç")
         };
-        let btn_fill = if !dark && snap.running && btn_hovered {
-            rgb(254, 202, 202)
-        } else {
-            btn_bg
-        };
-        fill_round_rect(
-            mem_dc,
-            lay.primary_btn,
-            sc(10, dpi),
-            btn_fill,
-            Some(btn_border),
-        );
+        fill_round_rect(mem_dc, l.primary_btn, sc(10, dpi), p_fill, None);
         draw_text_line(
             mem_dc,
-            btn_text,
-            lay.primary_btn,
-            btn_fg,
-            (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
+            p_txt,
+            l.primary_btn,
+            p_fg,
+            DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
             sc(13, dpi),
             FW_BOLD.0 as i32,
         );
 
-        // Quick toggle rows
-        let rows = [
-            (
-                lay.row_mode,
-                FlyoutAction::ToggleMode,
-                "Çalışma Modu",
-                if snap.smart_mode { "Akıllı Oto" } else { "Seçili" },
-                snap.smart_mode,
-            ),
-            (
-                lay.row_crisis,
-                FlyoutAction::ToggleCrisis,
-                "Sosyal Medya Kriz",
-                if snap.crisis_mode { "Açık" } else { "Kapalı" },
-                snap.crisis_mode,
-            ),
-            (
-                lay.row_hotspot,
-                FlyoutAction::ToggleHotspot,
-                "Hotspot Paylaşımı",
-                if snap.hotspot_on { "Açık" } else { "Kapalı" },
-                snap.hotspot_on,
-            ),
-        ];
-        for (rc_r, act, label, sub, is_on) in rows {
-            let bg = if hover == Some(act) { pal.card_hover } else { pal.card };
-            fill_round_rect(mem_dc, rc_r, sc(8, dpi), bg, Some(pal.border));
-            draw_text_line(
-                mem_dc,
-                label,
-                RECT {
-                    left: rc_r.left + sc(11, dpi),
-                    top: rc_r.top,
-                    right: rc_r.right - sc(98, dpi),
-                    bottom: rc_r.bottom,
-                },
-                pal.text,
-                (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
-                sc(12, dpi),
-                FW_NORMAL.0 as i32,
-            );
-            if act == FlyoutAction::ToggleMode {
-                draw_text_line(
-                    mem_dc,
-                    sub,
-                    RECT {
-                        left: rc_r.right - sc(102, dpi),
-                        top: rc_r.top,
-                        right: rc_r.right - sc(10, dpi),
-                        bottom: rc_r.bottom,
-                    },
-                    if is_on { pal.accent } else { pal.muted },
-                    (DT_RIGHT | DT_VCENTER | DT_SINGLELINE).0,
-                    sc(11, dpi),
-                    FW_SEMIBOLD.0 as i32,
-                );
-            } else {
-                draw_toggle_pill(
-                    mem_dc,
-                    rc_r.right - sc(10, dpi),
-                    (rc_r.top + rc_r.bottom) / 2,
-                    dpi,
-                    is_on,
-                    &pal,
-                );
-            }
-        }
+        // 2x2 Quick Controls grid
+        draw_toggle_tile(
+            mem_dc,
+            l.tile_gsb,
+            "GSB Modu",
+            snap.gsb_active,
+            hover == Some(FlyoutAction::ToggleGsb),
+            dpi,
+            &pal,
+        );
+        draw_toggle_tile(
+            mem_dc,
+            l.tile_ads,
+            "ADS Blocker",
+            snap.adblock_on,
+            hover == Some(FlyoutAction::ToggleAdBlock),
+            dpi,
+            &pal,
+        );
+        draw_nav_tile(
+            mem_dc,
+            l.tile_lan,
+            "Sanal LAN",
+            "Oyun ›",
+            false,
+            hover == Some(FlyoutAction::OpenLan),
+            dpi,
+            &pal,
+        );
+        draw_nav_tile(
+            mem_dc,
+            l.tile_hotspot,
+            "Hotspot",
+            if snap.hotspot_on { "Aktif ›" } else { "Paylaşım ›" },
+            snap.hotspot_on,
+            hover == Some(FlyoutAction::OpenHotspot),
+            dpi,
+            &pal,
+        );
 
-        // Divider above footer
-        let div_y = lay.footer_flush.top - sc(8, dpi);
-        let div_rc = RECT {
-            left: pad,
-            top: div_y,
-            right: w - pad,
-            bottom: div_y + 1,
-        };
-        let db = CreateSolidBrush(pal.border);
-        let _ = FillRect(mem_dc, &div_rc, db);
-        let _ = DeleteObject(db);
-
-        // Footer buttons
-        let flush_bg = if hover == Some(FlyoutAction::FlushDns) {
+        // Bottom single button: Tam Paneli Aç ›
+        let f_fill = if hover == Some(FlyoutAction::OpenDashboard) {
             pal.card_hover
         } else {
             pal.card
         };
-        fill_round_rect(
-            mem_dc,
-            lay.footer_flush,
-            sc(8, dpi),
-            flush_bg,
-            Some(pal.border),
-        );
-        draw_text_line(
-            mem_dc,
-            if snap.flushed_feedback {
-                "Temizlendi ✓"
-            } else {
-                "DNS Temizle"
-            },
-            lay.footer_flush,
-            if snap.flushed_feedback {
-                pal.green
-            } else {
-                pal.text
-            },
-            (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
-            sc(11, dpi),
-            FW_SEMIBOLD.0 as i32,
-        );
-
-        let open_bg = if hover == Some(FlyoutAction::OpenDashboard) {
-            pal.card_hover
+        let f_border = if hover == Some(FlyoutAction::OpenDashboard) {
+            pal.border_hi
         } else {
-            pal.card
+            pal.border
         };
-        fill_round_rect(
-            mem_dc,
-            lay.footer_open,
-            sc(8, dpi),
-            open_bg,
-            Some(pal.border),
-        );
+        fill_round_rect(mem_dc, l.footer_open, sc(9, dpi), f_fill, Some(f_border));
         draw_text_line(
             mem_dc,
-            "Tam Paneli Aç →",
-            lay.footer_open,
-            pal.accent,
-            (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
-            sc(11, dpi),
+            "Tam Paneli Aç  ›",
+            l.footer_open,
+            pal.text,
+            DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
+            sc(12, dpi),
             FW_SEMIBOLD.0 as i32,
         );
 
@@ -835,16 +767,21 @@ mod win_impl {
                     (hit_test(x, y, st.dpi), st.owner_hwnd)
                 };
                 if let Some(act) = action {
-                    if matches!(act, FlyoutAction::OpenDashboard) {
+                    if matches!(
+                        act,
+                        FlyoutAction::OpenDashboard
+                            | FlyoutAction::OpenLan
+                            | FlyoutAction::OpenHotspot
+                    ) {
                         hide_flyout();
                     }
                     if owner != 0 {
                         let code = match act {
                             FlyoutAction::ToggleProtection => 1,
-                            FlyoutAction::ToggleMode => 2,
-                            FlyoutAction::ToggleCrisis => 3,
-                            FlyoutAction::ToggleHotspot => 4,
-                            FlyoutAction::FlushDns => 5,
+                            FlyoutAction::ToggleGsb => 2,
+                            FlyoutAction::ToggleAdBlock => 3,
+                            FlyoutAction::OpenLan => 4,
+                            FlyoutAction::OpenHotspot => 5,
                             FlyoutAction::OpenDashboard => 6,
                         };
                         let _ = PostMessageW(
@@ -870,17 +807,7 @@ mod win_impl {
                 LRESULT(0)
             }
             WM_TIMER => {
-                if wparam.0 == TIMER_CLEAR_FLUSH {
-                    let _ = windows::Win32::UI::WindowsAndMessaging::KillTimer(
-                        hwnd,
-                        TIMER_CLEAR_FLUSH,
-                    );
-                    {
-                        let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-                        st.snap.flushed_feedback = false;
-                    }
-                    let _ = InvalidateRect(hwnd, None, false);
-                } else if wparam.0 == TIMER_POLL {
+                if wparam.0 == TIMER_POLL {
                     let owner = STATE.lock().unwrap_or_else(|e| e.into_inner()).owner_hwnd;
                     if owner != 0 {
                         let _ = PostMessageW(
@@ -1048,11 +975,7 @@ mod win_impl {
     pub fn update_snapshot(snap: FlyoutSnapshot) {
         let hwnd_raw = {
             let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-            let prev_flush = st.snap.flushed_feedback;
             st.snap = snap;
-            if prev_flush && !snap.flushed_feedback {
-                st.snap.flushed_feedback = true;
-            }
             st.hwnd
         };
         if hwnd_raw != 0 && is_visible() {
@@ -1062,27 +985,7 @@ mod win_impl {
         }
     }
 
-    pub fn show_flushed_feedback() {
-        let hwnd_raw = {
-            let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-            st.snap.flushed_feedback = true;
-            st.hwnd
-        };
-        if hwnd_raw != 0 {
-            unsafe {
-                let hwnd = HWND(hwnd_raw as *mut _);
-                let _ = windows::Win32::UI::WindowsAndMessaging::SetTimer(
-                    hwnd,
-                    TIMER_CLEAR_FLUSH,
-                    1800,
-                    None,
-                );
-                if is_visible() {
-                    let _ = InvalidateRect(hwnd, None, false);
-                }
-            }
-        }
-    }
+    pub fn show_flushed_feedback() {}
 
     pub fn destroy() {
         let hwnd_raw = {
@@ -1103,8 +1006,8 @@ mod win_impl {
 
 #[cfg(windows)]
 pub use win_impl::{
-    destroy, hide_flyout, show_flushed_feedback, toggle_flyout, update_snapshot,
-    WM_FLYOUT_ACTION, WM_FLYOUT_REFRESH,
+    destroy, hide_flyout, show_flushed_feedback, toggle_flyout, update_snapshot, WM_FLYOUT_ACTION,
+    WM_FLYOUT_REFRESH,
 };
 
 #[cfg(test)]
@@ -1113,19 +1016,16 @@ mod tests {
 
     #[test]
     fn flyout_origin_clamps_inside_work_area() {
-        // Bottom-right taskbar click
-        let (x, y) = clamp_flyout_origin(1900, 1050, 312, 330, 0, 0, 1920, 1032, 10);
-        assert!(x >= 10 && x + 312 <= 1910);
-        assert!(y >= 10 && y + 330 <= 1022);
+        let (x, y) = clamp_flyout_origin(1900, 1050, 286, 312, 0, 0, 1920, 1032, 10);
+        assert!(x >= 10 && x + 286 <= 1910);
+        assert!(y >= 10 && y + 312 <= 1022);
 
-        // Top-left taskbar click
-        let (x, y) = clamp_flyout_origin(5, 10, 312, 330, 0, 48, 1920, 1080, 10);
+        let (x, y) = clamp_flyout_origin(5, 10, 286, 312, 0, 48, 1920, 1080, 10);
         assert_eq!(x, 10);
         assert_eq!(y, 58);
 
-        // Multi-monitor negative coordinates
-        let (x, y) = clamp_flyout_origin(-100, 1060, 312, 330, -1920, 0, 0, 1032, 10);
-        assert!(x >= -1910 && x + 312 <= -10);
-        assert!(y >= 10 && y + 330 <= 1022);
+        let (x, y) = clamp_flyout_origin(-100, 1060, 286, 312, -1920, 0, 0, 1032, 10);
+        assert!(x >= -1910 && x + 286 <= -10);
+        assert!(y >= 10 && y + 312 <= 1022);
     }
 }

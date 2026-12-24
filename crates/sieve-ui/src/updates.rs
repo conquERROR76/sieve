@@ -16,6 +16,7 @@ use std::{
 };
 
 const PUBLIC: &[u8; 32] = include_bytes!("../../../assets/update-key.pub");
+const DEFAULT_REPO: &str = "conquERROR76/sieve";
 const MANIFEST_LIMIT: u64 = 4096;
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
@@ -102,7 +103,10 @@ pub(crate) fn repo_id(raw: &str) -> Result<String, String> {
 fn settings() -> Result<Settings, String> {
     let path = dir()?.join("source.json");
     if !path.exists() {
-        return Ok(Settings::default());
+        return Ok(Settings {
+            repo: DEFAULT_REPO.to_string(),
+            enabled: true,
+        });
     }
     let settings: Settings =
         serde_json::from_slice(&read_small(&path)?).map_err(|_| "Güncelleme ayarı okunamadı.")?;
@@ -694,6 +698,7 @@ pub async fn handle(command: &str, payload: &Value) -> Result<Value, String> {
             status()
         }
         "update_check" => check(false).await,
+        "update_auto_check" => check(true).await,
         "update_install" => {
             let expected = payload["build"].as_u64().ok_or("Derleme eksik.")?;
             tokio::task::spawn_blocking(move || install(expected))

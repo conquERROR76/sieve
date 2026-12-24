@@ -5,9 +5,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
+use crate::adblock::AdBlocker;
 use crate::config::{HotspotMode, IspPreset, OperationMode, SieveConfig};
 use crate::connect_proxy::ConnectProxy;
-use crate::diagnostics::{self, CdnCandidateResult, GsbWifiProbeResult, HealthScanResult};
+use crate::diagnostics::{
+    self, CdnCandidateResult, DiscordDiagResult, GsbWifiProbeResult, HealthScanResult,
+};
+use crate::discord_bridge::DiscordUpdateBridge;
 use crate::dns_server::LocalDnsServer;
 use crate::doh::{DohClient, DohPingResult};
 use crate::ipc::{IpcRequest, IpcResponse};
@@ -17,6 +21,7 @@ use crate::matcher::{DomainMatcher, ExclusionShield};
 use crate::process_tracker::ProcessTracker;
 use crate::sni_proxy::{DiagnoseResult, IpSubnet, ProxyMetrics, SniProxy};
 use crate::strategies::StrategyStore;
+use crate::virtual_lan::VirtualLanManager;
 use crate::win_net::{self, HotspotInterfaceInfo};
 
 const HOTSPOT_CACHE_TTL: Duration = Duration::from_secs(8);
@@ -51,6 +56,16 @@ pub struct EngineStatus {
     pub metrics: ProxyMetrics,
     pub service_memory_mb: f64,
     pub doh_provider: String,
+    #[serde(default)]
+    pub discord_bridge_running: bool,
+    #[serde(default)]
+    pub discord_bridge_port: u16,
+    #[serde(default)]
+    pub ad_block_enabled: bool,
+    #[serde(default)]
+    pub ad_block_count: u64,
+    #[serde(default)]
+    pub ad_block_rules: usize,
     pub version: String,
 }
 
@@ -66,6 +81,9 @@ pub struct SieveEngine {
     pub dns_server: Arc<LocalDnsServer>,
     pub sni_proxy: Arc<SniProxy>,
     pub connect_proxy: Arc<ConnectProxy>,
+    pub discord_bridge: Arc<DiscordUpdateBridge>,
+    pub ad_blocker: Arc<AdBlocker>,
+    pub virtual_lan: Arc<VirtualLanManager>,
     running: AtomicBool,
     shutting_down: AtomicBool,
     want_auto_start: AtomicBool,
@@ -99,12 +117,16 @@ impl SieveEngine {
         doh.set_dot_fallback(cfg.enable_dot_fallback);
         let strategies = Arc::new(StrategyStore::new(true));
 
+        let ad_blocker = Arc::new(AdBlocker::new(cfg.ad_block_enabled));
+        let virtual_lan = Arc::new(VirtualLanManager::new(Arc::clone(&doh)));
+
         let dns_server = Arc::new(LocalDnsServer::new(
             Arc::clone(&matcher),
             Arc::clone(&shield),
             Arc::clone(&doh),
             53,
         ));
+        dns_server.attach_ad_blocker(Arc::clone(&ad_blocker));
         dns_server.set_encrypt_all_dns(cfg.encrypt_all_dns);
         dns_server.set_auto_detect_poisoning(cfg.auto_detect_dns_poisoning);
         dns_server.set_strip_quic_https(
@@ -151,8 +173,14 @@ impl SieveEngine {
             Arc::clone(&sni_proxy),
             pac_port,
         ));
+        connect_proxy.attach_ad_blocker(Arc::clone(&ad_blocker));
         connect_proxy.set_operation_mode(cfg.operation_mode);
         connect_proxy.set_split_suffixes(&cfg.split_dns_suffixes);
+
+        let discord_bridge = Arc::new(DiscordUpdateBridge::new(
+            Arc::clone(&doh),
+            cfg.discord_bridge_port,
+        ));
 
         let initial_hs = win_net::detect_hotspot_adapter();
         Arc::new(Self {
@@ -167,6 +195,9 @@ impl SieveEngine {
             dns_server,
             sni_proxy,
             connect_proxy,
+            discord_bridge,
+            ad_blocker,
+            virtual_lan,
             running: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
             want_auto_start: AtomicBool::new(false),
@@ -299,6 +330,7 @@ impl SieveEngine {
             }
         }
 
+        self.ad_blocker.set_enabled(cfg.ad_block_enabled);
         self.matcher.update_from_config(&cfg);
         self.always_relay.update(cfg.all_always_relay_domains());
         self.shield.update_from_config(&cfg.exclusion_shield);
@@ -324,6 +356,7 @@ impl SieveEngine {
         self.connect_proxy.set_operation_mode(cfg.operation_mode);
         self.connect_proxy.set_split_suffixes(&cfg.split_dns_suffixes);
         self.connect_proxy.set_port(cfg.hotspot_sharing.proxy_port);
+        self.discord_bridge.set_port(cfg.discord_bridge_port);
 
         let hs = self.refresh_hotspot_info_async().await;
         let mut hotspot_subnet: Option<IpSubnet> = None;
@@ -471,6 +504,12 @@ impl SieveEngine {
             }
         }
 
+        if cfg.discord_update_bridge {
+            if let Err(e) = self.discord_bridge.start().await {
+                log_line(format!("Discord Güncelleme Köprüsü başlatılamadı: {}", e));
+            }
+        }
+
         self.running.store(true, Ordering::SeqCst);
         let msg = if cfg.skip_system_dns {
             format!(
@@ -493,6 +532,8 @@ impl SieveEngine {
 
     async fn stop_inner(&self) {
         let was_running = self.running.swap(false, Ordering::SeqCst);
+        self.virtual_lan.stop().await;
+        self.discord_bridge.stop();
         self.connect_proxy.stop();
         self.sni_proxy.stop();
         self.dns_server.stop();
@@ -587,7 +628,9 @@ impl SieveEngine {
                 || old.hotspot_sharing.enabled != new_cfg.hotspot_sharing.enabled
                 || old.hotspot_sharing.mode != new_cfg.hotspot_sharing.mode
                 || old.hotspot_sharing.allow_lan_sharing != new_cfg.hotspot_sharing.allow_lan_sharing
-                || old.hotspot_sharing.proxy_port != new_cfg.hotspot_sharing.proxy_port;
+                || old.hotspot_sharing.proxy_port != new_cfg.hotspot_sharing.proxy_port
+                || old.discord_update_bridge != new_cfg.discord_update_bridge
+                || old.discord_bridge_port != new_cfg.discord_bridge_port;
             (old.clone(), restart)
         };
 
@@ -621,6 +664,7 @@ impl SieveEngine {
     }
 
     async fn apply_config_in_memory(&self, new_cfg: &SieveConfig, was_running: bool) {
+        self.ad_blocker.set_enabled(new_cfg.ad_block_enabled);
         self.matcher.update_from_config(new_cfg);
         self.always_relay.update(new_cfg.all_always_relay_domains());
         self.shield.update_from_config(&new_cfg.exclusion_shield);
@@ -785,6 +829,11 @@ impl SieveEngine {
                 .filter(|choice| cfg.isp_preset == IspPreset::GsbWifi && choice.provider == cfg.doh_provider)
                 .map(|choice| choice.label())
                 .unwrap_or_else(|| cfg.doh_provider.label().to_string()),
+            discord_bridge_running: self.discord_bridge.is_running(),
+            discord_bridge_port: self.discord_bridge.port(),
+            ad_block_enabled: self.ad_blocker.is_enabled(),
+            ad_block_count: self.ad_blocker.blocked_count(),
+            ad_block_rules: self.ad_blocker.rule_count(),
             version: format!("1 (Derleme {})", crate::BUILD.trim()),
         }
     }
@@ -1020,6 +1069,117 @@ impl SieveEngine {
                     }
                     Err(e) => IpcResponse::err(e),
                 }
+            }
+            IpcRequest::RunDiscordDiag => {
+                let Ok(_permit) = Arc::clone(&self.diag_sem).try_acquire_owned() else {
+                    return IpcResponse::err("Başka bir teşhis testi zaten sürüyor.");
+                };
+                let res: DiscordDiagResult = diagnostics::run_discord_diagnostics(&self.doh).await;
+                to_resp(res)
+            }
+            IpcRequest::TestRelay { url } => {
+                let Ok(_permit) = Arc::clone(&self.diag_sem).try_acquire_owned() else {
+                    return IpcResponse::err("Başka bir tünel testi zaten sürüyor.");
+                };
+                let effective_url = {
+                    let trimmed = url.trim();
+                    let cfg = self.config.read().unwrap_or_else(|e| e.into_inner());
+                    if let Some(ref existing) = cfg.fallback_relay {
+                        if (trimmed.contains(":***@") || trimmed.starts_with("vless://***@"))
+                            && crate::config::redact_relay_credentials(&existing.url) == trimmed
+                        {
+                            existing.url.clone()
+                        } else {
+                            trimmed.to_string()
+                        }
+                    } else {
+                        trimmed.to_string()
+                    }
+                };
+                let res = crate::upstream_tunnel::test_relay_connection(
+                    &effective_url,
+                    &self.doh,
+                    self.connect_proxy.port(),
+                )
+                .await;
+                to_resp(res)
+            }
+            IpcRequest::ToggleDiscordBridge { enabled } => {
+                let _guard = self.lifecycle_lock.lock().await;
+                let mut cfg = self.config.read().unwrap_or_else(|e| e.into_inner()).clone();
+                cfg.discord_update_bridge = enabled;
+                let port = cfg.discord_bridge_port;
+                let save_cfg = cfg.clone();
+                if let Err(e) = tokio::task::spawn_blocking(move || save_cfg.save())
+                    .await
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| r.map_err(|e| e.to_string()))
+                {
+                    return IpcResponse::err(e);
+                }
+                *self.config.write().unwrap_or_else(|e| e.into_inner()) = cfg;
+                self.discord_bridge.set_port(port);
+                if enabled {
+                    if let Err(e) = self.discord_bridge.start().await {
+                        return IpcResponse::err(format!(
+                            "Discord Güncelleme Köprüsü başlatılamadı: {}",
+                            e
+                        ));
+                    }
+                } else {
+                    self.discord_bridge.stop();
+                    log_line("Discord Güncelleme Köprüsü durduruldu.");
+                }
+                to_resp(self.status())
+            }
+            IpcRequest::ToggleAdBlock { enabled } => {
+                let _guard = self.lifecycle_lock.lock().await;
+                let mut cfg = self.config.read().unwrap_or_else(|e| e.into_inner()).clone();
+                cfg.ad_block_enabled = enabled;
+                let save_cfg = cfg.clone();
+                if let Err(e) = tokio::task::spawn_blocking(move || save_cfg.save())
+                    .await
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| r.map_err(|e| e.to_string()))
+                {
+                    return IpcResponse::err(e);
+                }
+                *self.config.write().unwrap_or_else(|e| e.into_inner()) = cfg;
+                self.ad_blocker.set_enabled(enabled);
+                self.dns_server.clear_cache();
+                self.connect_proxy.clear_direct_cache();
+                let _ = tokio::task::spawn_blocking(win_net::flush_dns_cache).await;
+                log_line(if enabled {
+                    "Reklam Engelleyici AÇILDI (Bu PC + Hotspot'a bağlanan tüm cihazlarda aktif)."
+                } else {
+                    "Reklam Engelleyici kapatıldı."
+                });
+                to_resp(self.status())
+            }
+            IpcRequest::GetVirtualLanStatus => to_resp(self.virtual_lan.status()),
+            IpcRequest::StartVirtualLanHost {
+                room_name,
+                game_port,
+                proto,
+                tunnel_port,
+            } => match self
+                .virtual_lan
+                .start_host(room_name, game_port, proto, tunnel_port)
+                .await
+            {
+                Ok(st) => to_resp(st),
+                Err(e) => IpcResponse::err(e),
+            },
+            IpcRequest::JoinVirtualLan {
+                invite_code,
+                local_port,
+            } => match self.virtual_lan.join_room(&invite_code, local_port).await {
+                Ok(st) => to_resp(st),
+                Err(e) => IpcResponse::err(e),
+            },
+            IpcRequest::StopVirtualLan => {
+                self.virtual_lan.stop().await;
+                to_resp(self.virtual_lan.status())
             }
         }
     }

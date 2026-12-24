@@ -8,6 +8,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{watch, Semaphore};
 
+use crate::adblock::AdBlocker;
 use crate::config::{FallbackRelayConfig, OperationMode, RelayRoutingMode};
 use crate::doh::{is_public_routable_ip, DohClient};
 use crate::log_bus::log_line;
@@ -37,6 +38,7 @@ pub struct ConnectProxy {
     shield: Arc<ExclusionShield>,
     doh: Arc<DohClient>,
     sni_proxy: Arc<SniProxy>,
+    ad_blocker: RwLock<Option<Arc<AdBlocker>>>,
     port: RwLock<u16>,
     operation_mode: RwLock<OperationMode>,
     share_subnets: RwLock<Vec<IpSubnet>>,
@@ -62,6 +64,7 @@ impl ConnectProxy {
             shield,
             doh,
             sni_proxy,
+            ad_blocker: RwLock::new(None),
             port: RwLock::new(port),
             operation_mode: RwLock::new(OperationMode::SmartAuto),
             share_subnets: RwLock::new(Vec::new()),
@@ -73,6 +76,19 @@ impl ConnectProxy {
             running: AtomicBool::new(false),
             stop_tx: Mutex::new(None),
         }
+    }
+
+    pub fn attach_ad_blocker(&self, ab: Arc<AdBlocker>) {
+        *self.ad_blocker.write().unwrap_or_else(|e| e.into_inner()) = Some(ab);
+    }
+
+    fn is_ad_blocked(&self, host: &str) -> bool {
+        self.ad_blocker
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|ab| ab.check_and_count(host))
+            .unwrap_or(false)
     }
 
     pub fn set_operation_mode(&self, mode: OperationMode) {
@@ -401,6 +417,7 @@ impl ConnectProxy {
             if is_ssrf_target(&host)
                 || !is_safe_hostname_syntax(&host)
                 || (is_lan && !LAN_ALLOWED_PORTS.contains(&dst_port))
+                || self.is_ad_blocked(&host)
             {
                 let _ = client
                     .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
@@ -424,6 +441,7 @@ impl ConnectProxy {
             if is_ssrf_target(&host)
                 || !is_safe_hostname_syntax(&host)
                 || (is_lan && !LAN_ALLOWED_PORTS.contains(&dst_port))
+                || self.is_ad_blocked(&host)
             {
                 let _ = client
                     .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
@@ -689,6 +707,7 @@ impl ConnectProxy {
 
         if port == 0 || is_ssrf_target(&host) || !is_safe_hostname_syntax(&host)
             || (is_lan && !LAN_ALLOWED_PORTS.contains(&port))
+            || self.is_ad_blocked(&host)
         {
             let _ = client
                 .write_all(&[0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
@@ -1461,6 +1480,30 @@ pub async fn relay_via_fallback(
         }
     }
     let url = relay.url.trim();
+    if url.starts_with("vless://") {
+        return crate::upstream_tunnel::relay_via_vless(
+            client,
+            url,
+            target_host,
+            target_port,
+            initial_bytes,
+            doh,
+            self_proxy_port,
+        )
+        .await;
+    }
+    if url.starts_with("https://") {
+        return crate::upstream_tunnel::relay_via_https_proxy(
+            client,
+            url,
+            target_host,
+            target_port,
+            initial_bytes,
+            doh,
+            self_proxy_port,
+        )
+        .await;
+    }
     if let Some(rest) = url.strip_prefix("http://") {
         let (auth, hostport) = split_user_pass(rest.trim_end_matches('/'));
         let Some((rhost, rport)) = parse_host_port(hostport, 8080) else {

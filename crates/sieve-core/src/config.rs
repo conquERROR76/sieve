@@ -179,7 +179,7 @@ pub struct UiPrefsConfig {
 impl Default for UiPrefsConfig {
     fn default() -> Self {
         Self {
-            theme: "dark".into(),
+            theme: "bykyo".into(),
             density: "comfortable".into(),
             onboarding_completed: false,
         }
@@ -310,6 +310,10 @@ impl Default for DomainGroup {
     }
 }
 
+fn default_discord_bridge_port() -> u16 {
+    crate::discord_bridge::DEFAULT_DISCORD_BRIDGE_PORT
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SieveConfig {
@@ -321,6 +325,8 @@ pub struct SieveConfig {
     pub bypass_mode: BypassMode,
     pub operation_mode: OperationMode,
     pub social_media_crisis_mode: bool,
+    #[serde(default)]
+    pub ad_block_enabled: bool,
     pub doh_provider: DohProvider,
     #[serde(default = "default_true")]
     pub enable_dot_fallback: bool,
@@ -340,6 +346,10 @@ pub struct SieveConfig {
     pub skip_system_dns: bool,
     pub hotspot_sharing: HotspotConfig,
     pub fallback_relay: Option<FallbackRelayConfig>,
+    #[serde(default)]
+    pub discord_update_bridge: bool,
+    #[serde(default = "default_discord_bridge_port")]
+    pub discord_bridge_port: u16,
     pub minimize_to_tray_on_close: bool,
     pub ui_prefs: UiPrefsConfig,
     pub profiles: Vec<ServiceProfile>,
@@ -357,6 +367,7 @@ impl Default for SieveConfig {
             bypass_mode: BypassMode::Balanced,
             operation_mode: OperationMode::SmartAuto,
             social_media_crisis_mode: false,
+            ad_block_enabled: false,
             doh_provider: DohProvider::Auto,
             enable_dot_fallback: true,
             custom_dns_url: String::new(),
@@ -372,6 +383,8 @@ impl Default for SieveConfig {
             skip_system_dns: false,
             hotspot_sharing: HotspotConfig::default(),
             fallback_relay: None,
+            discord_update_bridge: false,
+            discord_bridge_port: default_discord_bridge_port(),
             minimize_to_tray_on_close: true,
             ui_prefs: UiPrefsConfig::default(),
             profiles: default_profiles(),
@@ -486,7 +499,7 @@ pub fn default_profiles() -> Vec<ServiceProfile> {
 fn tr_social_crisis_profile() -> ServiceProfile {
     ServiceProfile {
         id: "tr_social_crisis".into(),
-        name: "Sosyal Medya Kriz Paketi (TR)".into(),
+        name: "Sosyal Medya Kriz Paketi".into(),
         category: "Kriz & Sosyal Medya".into(),
         description: "Instagram, YouTube, WhatsApp, Ekşi Sözlük, X, TikTok ve Telegram erişim/bant daraltma koruması".into(),
         enabled: false,
@@ -506,7 +519,11 @@ impl SieveConfig {
                 Ok(mut cfg) => {
                     if cfg.profiles.is_empty() {
                         cfg.profiles = default_profiles();
-                    } else if !cfg.profiles.iter().any(|p| p.id == "tr_social_crisis") {
+                    } else if let Some(p) = cfg.profiles.iter_mut().find(|p| p.id == "tr_social_crisis") {
+                        if p.name == "Sosyal Medya Kriz Paketi (TR)" {
+                            p.name = "Sosyal Medya Kriz Paketi".into();
+                        }
+                    } else {
                         cfg.profiles.push(tr_social_crisis_profile());
                     }
                     if cfg.hotspot_sharing.proxy_port < 1024 {
@@ -597,6 +614,13 @@ impl SieveConfig {
         if port < 1024 || port == 53 || port == 80 || port == 443 {
             return Err("Proxy portu 1024–65535 aralığında olmalıdır (53, 80, 443 hariç).".into());
         }
+        let dport = self.discord_bridge_port;
+        if dport < 1024 || dport == 53 || dport == 80 || dport == 443 || dport == port {
+            return Err(
+                "Discord köprü portu 1024–65535 aralığında ve proxy portundan farklı olmalıdır."
+                    .into(),
+            );
+        }
         if self.profiles.len() > 64 {
             return Err("Profil sayısı 64 sınırını aşamaz.".into());
         }
@@ -678,11 +702,18 @@ impl SieveConfig {
         if let Some(relay) = &self.fallback_relay {
             let u = relay.url.trim();
             if relay.enabled && !u.is_empty() {
-                if u.len() > 512 || u.chars().any(|c| c.is_whitespace() || c.is_control()) {
-                    return Err("Son çare relay URL'si geçersiz karakter içeriyor.".into());
+                if u.len() > 1024 || u.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                    return Err("Tünel / relay URL'si geçersiz karakter içeriyor.".into());
                 }
-                if !u.starts_with("socks5://") && !u.starts_with("http://") {
-                    return Err("Son çare relay URL'si 'socks5://' veya 'http://' ile başlamalıdır.".into());
+                if !u.starts_with("socks5://")
+                    && !u.starts_with("http://")
+                    && !u.starts_with("https://")
+                    && !u.starts_with("vless://")
+                {
+                    return Err(
+                        "Tünel / relay URL'si 'vless://', 'https://', 'socks5://' veya 'http://' ile başlamalıdır."
+                            .into(),
+                    );
                 }
                 validate_relay_target(u, port)?;
             }
@@ -900,6 +931,12 @@ pub fn redact_relay_credentials(url: &str) -> String {
     let Some((scheme, rest)) = trimmed.split_once("://") else {
         return trimmed.to_string();
     };
+    if scheme.eq_ignore_ascii_case("vless") {
+        let Some((_uuid, after)) = rest.split_once('@') else {
+            return trimmed.to_string();
+        };
+        return format!("{scheme}://***@{after}");
+    }
     let Some((creds, host)) = rest.rsplit_once('@') else {
         return trimmed.to_string();
     };
@@ -909,7 +946,9 @@ pub fn redact_relay_credentials(url: &str) -> String {
 
 pub fn preserve_redacted_relay_secret(old: &SieveConfig, new: &mut SieveConfig) {
     if let (Some(old_r), Some(new_r)) = (&old.fallback_relay, &mut new.fallback_relay) {
-        if new_r.url.contains(":***@") && redact_relay_credentials(&old_r.url) == new_r.url.trim() {
+        if (new_r.url.contains(":***@") || new_r.url.starts_with("vless://***@"))
+            && redact_relay_credentials(&old_r.url) == new_r.url.trim()
+        {
             new_r.url = old_r.url.clone();
         }
     }
@@ -951,15 +990,33 @@ fn validate_custom_dns_target(raw: &str) -> Result<(), String> {
 }
 
 fn validate_relay_target(raw: &str, sieve_proxy_port: u16) -> Result<(), String> {
+    if raw.starts_with("vless://") {
+        let parsed = crate::upstream_tunnel::parse_vless_uri(raw)?;
+        let host = parsed.host.to_ascii_lowercase();
+        let is_local = host == "localhost"
+            || host.ends_with(".localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .map(|ip| ip.is_loopback() || ip.is_unspecified())
+                .unwrap_or(false);
+        if is_local && (parsed.port == sieve_proxy_port || matches!(parsed.port, 53 | 80 | 443)) {
+            return Err("Tünel adresi Sieve'in kendi portuna yönlendirilemez (sonsuz döngü).".into());
+        }
+        return Ok(());
+    }
     let url = reqwest::Url::parse(raw)
-        .map_err(|_| "Son çare relay adresi geçerli bir URL değil.".to_string())?;
+        .map_err(|_| "Tünel / relay adresi geçerli bir URL değil.".to_string())?;
     let host = url
         .host_str()
-        .ok_or("Son çare relay adresinde sunucu adı eksik.")?
+        .ok_or("Tünel / relay adresinde sunucu adı eksik.")?
         .trim_matches(|c| c == '[' || c == ']')
         .trim_end_matches('.')
         .to_ascii_lowercase();
-    let default_port = if url.scheme() == "socks5" { 1080 } else { 8080 };
+    let default_port = match url.scheme() {
+        "socks5" => 1080,
+        "https" => 443,
+        _ => 8080,
+    };
     let port = url.port().unwrap_or(default_port);
     let is_local = host == "localhost"
         || host.ends_with(".localhost")
@@ -968,7 +1025,7 @@ fn validate_relay_target(raw: &str, sieve_proxy_port: u16) -> Result<(), String>
             .map(|ip| ip.is_loopback() || ip.is_unspecified())
             .unwrap_or(false);
     if is_local && (port == sieve_proxy_port || matches!(port, 53 | 80 | 443)) {
-        return Err("Son çare relay Sieve'in kendi portuna yönlendirilemez (sonsuz döngü).".into());
+        return Err("Tünel / relay Sieve'in kendi portuna yönlendirilemez (sonsuz döngü).".into());
     }
     Ok(())
 }

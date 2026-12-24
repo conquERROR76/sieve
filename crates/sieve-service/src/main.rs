@@ -65,6 +65,10 @@ fn main() {
                 run_async(run_cli_gsbwifi_probe());
                 return;
             }
+            "--discord-diag" => {
+                run_async(run_cli_discord_diag());
+                return;
+            }
             "--restore-dns" => {
                 win_net::force_restore_pac();
                 let _ = win_net::configure_firewall_rules(None, None, 8080, false, false);
@@ -135,6 +139,7 @@ fn main() {
         println!("  --gsb-detect             GSBWiFi varsayılan rota ve SSID kontrolü (salt okunur)");
         println!("  --gsb-check [--no-speed] Geçici proxy ile HTTPS ve indirme karşılaştırması (~4 MB + başlıklar)");
         println!("  --gsbwifi-probe          GSBWIFI / KYK yurt ağı teşhis raporu (salt okunur)");
+        println!("  --discord-diag           Discord aşama aşama bağlantı & güncelleyici tanısı");
         println!("  --restore-dns            Acil DNS, PAC ve Firewall geri yükleme");
         println!("  --stop-service           Yükseltme için servisi silmeden durdur (Yönetici)");
         println!("  --install-service        Windows servisi olarak kur (Yönetici)");
@@ -315,6 +320,28 @@ async fn run_cli_gsbwifi_probe() {
     let doh = Arc::new(DohClient::default());
     let report = diagnostics::run_gsbwifi_probe(&doh).await;
     print!("{}", report.summary_text);
+}
+
+async fn run_cli_discord_diag() {
+    LogBus::global().set_file_enabled(false);
+    let doh = Arc::new(DohClient::default());
+    let report = diagnostics::run_discord_diagnostics(&doh).await;
+    println!(
+        "=== Sieve Discord Tanısı ({} ms) ===",
+        report.elapsed_ms
+    );
+    for s in &report.steps {
+        println!(
+            "  [{}] {:<24} | {:<14} | strat={:<12} | {:>4} ms | {}",
+            if s.ok { "OK" } else { "ERR" },
+            s.label,
+            s.status,
+            s.strategy.as_deref().unwrap_or("-"),
+            s.latency_ms,
+            s.detail
+        );
+    }
+    println!("Özet: {}", report.summary);
 }
 
 async fn run_console_mode() {

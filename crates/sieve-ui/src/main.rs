@@ -66,8 +66,13 @@ enum UserEvent {
     JsResponse(String),
     WebViewReady,
     UpdateIcon(bool),
+    UpdateIconStage(u8),
     SetTheme(String),
     ShowWindow,
+    WindowDrag,
+    WindowMinimize,
+    WindowToggleMaximize,
+    WindowClose,
     QuitAll,
 }
 
@@ -540,12 +545,12 @@ mod splash {
     };
 
     const SPLASH_SUBCLASS_ID: usize = 0x51E7;
-    const BG_COLOR: COLORREF = COLORREF(0x00140E0B); // #0b0e14 in BGR
-    const BG_RGB: [u8; 3] = [11, 14, 20];
-    const TEXT_COLOR: COLORREF = COLORREF(0x00F9F5F1); // #f1f5f9 in BGR
-    const MUTED_COLOR: COLORREF = COLORREF(0x00AE988B); // #8b98ae in BGR
-    const CAPTION_COLOR: u32 = 0x001B130F; // #0f131b in BGR
-    const WINDOW_BORDER_COLOR: u32 = 0x003A2B23; // #232b3a in BGR
+    const BG_COLOR: COLORREF = COLORREF(0x00090707); // #070709 (ByKyo black) in BGR
+    const BG_RGB: [u8; 3] = [7, 7, 9];
+    const TEXT_COLOR: COLORREF = COLORREF(0x00FFFFFF); // #ffffff in BGR
+    const MUTED_COLOR: COLORREF = COLORREF(0x0015CCFA); // #facc15 (ByKyo yellow) in BGR
+    const CAPTION_COLOR: u32 = 0x000F0C0C; // #0c0c0f in BGR
+    const WINDOW_BORDER_COLOR: u32 = 0x002F2727; // #27272f in BGR
 
     static LOGO_CACHE: Mutex<Option<(usize, Vec<u8>)>> = Mutex::new(None);
 
@@ -851,10 +856,12 @@ fn run_dashboard_mode() {
 
     let mut wb = WindowBuilder::new()
         .with_title("Sieve — Sürücüsüz Yerel DPI & DNS Geçidi")
+        .with_decorations(false)
+        .with_resizable(true)
         .with_inner_size(tao::dpi::LogicalSize::new(1080.0, 730.0))
         .with_min_inner_size(tao::dpi::LogicalSize::new(900.0, 620.0))
         .with_visible(false)
-        .with_background_color((11, 14, 20, 255))
+        .with_background_color((7, 7, 9, 255))
         .with_theme(Some(tao::window::Theme::Dark));
 
     if let Some(icon) = load_window_icon(false) {
@@ -889,7 +896,7 @@ fn run_dashboard_mode() {
         windows::Win32::UI::WindowsAndMessaging::HICON::default(),
     );
     #[cfg(windows)]
-    apply_window_hicons(raw_hwnd, false, &mut window_hicons);
+    apply_window_hicons_stage(raw_hwnd, 0, &mut window_hicons);
 
     let rt_ipc = Arc::clone(&rt);
     let ipc_proxy = proxy.clone();
@@ -906,7 +913,7 @@ fn run_dashboard_mode() {
         .with_visible(false)
         // Inline HTML avoids Network Service, WPAD/PAC lookup, DNS, and custom protocol round-trips completely!
         .with_html(DASHBOARD_HTML)
-        .with_background_color((11, 14, 20, 255))
+        .with_background_color((7, 7, 9, 255))
         .with_devtools(false)
         .with_drag_drop_handler(|_| true)
         .with_navigation_handler(move |uri| allow_webview_navigation(&uri, &nav_allow))
@@ -943,14 +950,38 @@ fn run_dashboard_mode() {
                 };
 
                 let cmd_name = parsed.cmd.clone();
-                if cmd_name == "set_window_theme" {
-                    let t = parsed
-                        .payload
-                        .get("theme")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("dark")
-                        .to_string();
-                    let _ = ip_inner.send_event(UserEvent::SetTheme(t));
+                if matches!(
+                    cmd_name.as_str(),
+                    "set_window_theme"
+                        | "window_drag"
+                        | "window_minimize"
+                        | "window_toggle_maximize"
+                        | "window_close"
+                ) {
+                    match cmd_name.as_str() {
+                        "set_window_theme" => {
+                            let t = parsed
+                                .payload
+                                .get("theme")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("dark")
+                                .to_string();
+                            let _ = ip_inner.send_event(UserEvent::SetTheme(t));
+                        }
+                        "window_drag" => {
+                            let _ = ip_inner.send_event(UserEvent::WindowDrag);
+                        }
+                        "window_minimize" => {
+                            let _ = ip_inner.send_event(UserEvent::WindowMinimize);
+                        }
+                        "window_toggle_maximize" => {
+                            let _ = ip_inner.send_event(UserEvent::WindowToggleMaximize);
+                        }
+                        "window_close" => {
+                            let _ = ip_inner.send_event(UserEvent::WindowClose);
+                        }
+                        _ => {}
+                    }
                     let resp = UiBridgeResponse {
                         id: parsed.id,
                         ok: true,
@@ -988,9 +1019,9 @@ fn run_dashboard_mode() {
             .with_theme(wry::Theme::Dark)
             .with_browser_accelerator_keys(false)
             .with_additional_browser_args(
-                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
-                 --no-proxy-server --disable-background-networking \
-                 --disable-component-update --disable-sync --no-first-run",
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion \
+                 --no-proxy-server --disable-background-networking --disable-extensions --disable-plugins \
+                 --disable-default-apps --disable-component-update --disable-sync --no-first-run",
             );
     }
 
@@ -1014,8 +1045,10 @@ fn run_dashboard_mode() {
 
     // Fallback reveal timer in case a WebView2 build delays PageLoadEvent::Finished
     let fallback_proxy = proxy.clone();
+    let anim_proxy = proxy.clone();
+    let rt_anim = Arc::clone(&rt);
     rt.spawn(async move {
-        tokio::time::sleep(Duration::from_millis(2200)).await;
+        tokio::time::sleep(Duration::from_millis(1200)).await;
         let _ = fallback_proxy.send_event(UserEvent::WebViewReady);
     });
 
@@ -1056,12 +1089,27 @@ fn run_dashboard_mode() {
             Event::UserEvent(UserEvent::UpdateIcon(running)) => {
                 if last_icon_running != Some(running) {
                     last_icon_running = Some(running);
-                    #[cfg(windows)]
-                    apply_window_hicons(raw_hwnd, running, &mut window_hicons);
-                    #[cfg(not(windows))]
-                    if let Some(icon) = load_window_icon(running) {
-                        window.set_window_icon(Some(icon));
+                    if running {
+                        let p = anim_proxy.clone();
+                        rt_anim.spawn(async move {
+                            for stage in 1u8..=4u8 {
+                                let _ = p.send_event(UserEvent::UpdateIconStage(stage));
+                                if stage < 4 {
+                                    tokio::time::sleep(Duration::from_millis(130)).await;
+                                }
+                            }
+                        });
+                    } else {
+                        let _ = anim_proxy.send_event(UserEvent::UpdateIconStage(0));
                     }
+                }
+            }
+            Event::UserEvent(UserEvent::UpdateIconStage(stage)) => {
+                #[cfg(windows)]
+                apply_window_hicons_stage(raw_hwnd, stage, &mut window_hicons);
+                #[cfg(not(windows))]
+                if let Some(icon) = load_window_icon_stage(stage) {
+                    window.set_window_icon(Some(icon));
                 }
             }
             Event::UserEvent(UserEvent::SetTheme(theme_name)) => {
@@ -1095,11 +1143,21 @@ fn run_dashboard_mode() {
                 window.set_visible(true);
                 window.set_focus();
             }
+            Event::UserEvent(UserEvent::WindowDrag) => {
+                let _ = window.drag_window();
+            }
+            Event::UserEvent(UserEvent::WindowMinimize) => {
+                window.set_minimized(true);
+            }
+            Event::UserEvent(UserEvent::WindowToggleMaximize) => {
+                window.set_maximized(!window.is_maximized());
+            }
             Event::UserEvent(UserEvent::QuitAll) => {
                 forced_quit.store(true, Ordering::SeqCst);
                 *control_flow = ControlFlow::Exit;
             }
-            Event::WindowEvent {
+            Event::UserEvent(UserEvent::WindowClose)
+            | Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
@@ -1221,7 +1279,17 @@ async fn handle_ui_command(req: UiBridgeRequest) -> UiBridgeResponse {
             open_allowed_uri("https://buymeacoffee.com/bykyo");
             return reply_ok(serde_json::json!({ "opened": true }));
         }
-        "update_status" | "update_save" | "update_check" | "update_install" => {
+        "open_feedback_url" => {
+            // Strict hardcoded URI — never pass arbitrary URLs to ShellExecuteW!
+            open_allowed_uri("https://github.com/conquERROR76/sieve/issues/new/choose");
+            return reply_ok(serde_json::json!({ "opened": true }));
+        }
+        "open_github_url" => {
+            // Strict hardcoded URI — never pass arbitrary URLs to ShellExecuteW!
+            open_allowed_uri("https://github.com/conquERROR76/sieve");
+            return reply_ok(serde_json::json!({ "opened": true }));
+        }
+        "update_status" | "update_save" | "update_check" | "update_auto_check" | "update_install" => {
             return match updates::handle(&req.cmd, &req.payload).await {
                 Ok(value) => reply_ok(value),
                 Err(e) => reply_err(e),
@@ -1461,6 +1529,89 @@ async fn handle_ui_command(req: UiBridgeRequest) -> UiBridgeResponse {
                 .unwrap_or(false);
             IpcRequest::ToggleSocialCrisisMode { enabled }
         }
+        "run_discord_diag" => IpcRequest::RunDiscordDiag,
+        "test_relay" => IpcRequest::TestRelay {
+            url: req
+                .payload
+                .get("url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+        },
+        "get_discord_bridge_status" => {
+            let clients = tokio::task::spawn_blocking(|| {
+                sieve_core::discord_bridge::user_appdata_root()
+                    .map(|root| sieve_core::discord_bridge::inspect_discord_clients(&root))
+                    .unwrap_or_default()
+            })
+            .await
+            .unwrap_or_default();
+            return reply_ok(serde_json::json!({ "clients": clients }));
+        }
+        "toggle_discord_bridge" => {
+            let enabled = req
+                .payload
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            IpcRequest::ToggleDiscordBridge { enabled }
+        }
+        "toggle_ad_block" => {
+            let enabled = req
+                .payload
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            IpcRequest::ToggleAdBlock { enabled }
+        }
+        "get_virtual_lan_status" => IpcRequest::GetVirtualLanStatus,
+        "start_virtual_lan_host" => {
+            let room_name = req
+                .payload
+                .get("room_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let game_port = req
+                .payload
+                .get("game_port")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(25565) as u16;
+            let proto = req
+                .payload
+                .get("proto")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or(sieve_core::virtual_lan::LanProto::Tcp);
+            let tunnel_port = req
+                .payload
+                .get("tunnel_port")
+                .and_then(|v| v.as_u64())
+                .map(|p| p as u16);
+            IpcRequest::StartVirtualLanHost {
+                room_name,
+                game_port,
+                proto,
+                tunnel_port,
+            }
+        }
+        "join_virtual_lan" => {
+            let invite_code = req
+                .payload
+                .get("invite_code")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let local_port = req
+                .payload
+                .get("local_port")
+                .and_then(|v| v.as_u64())
+                .map(|p| p as u16);
+            IpcRequest::JoinVirtualLan {
+                invite_code,
+                local_port,
+            }
+        }
+        "stop_virtual_lan" => IpcRequest::StopVirtualLan,
         other => return reply_err(format!("Bilinmeyen komut: {}", other)),
     };
 
@@ -1531,6 +1682,44 @@ async fn handle_ui_command(req: UiBridgeRequest) -> UiBridgeResponse {
                         "browser_doh".to_string(),
                         serde_json::to_value(user_browsers).unwrap_or_default(),
                     );
+                }
+            }
+            // Apply or clean up %APPDATA%\discord*\settings.json in the interactive user's session!
+            if req.cmd == "toggle_discord_bridge" {
+                let enabled = req
+                    .payload
+                    .get("enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let port = data["discord_bridge_port"]
+                    .as_u64()
+                    .map(|p| p as u16)
+                    .unwrap_or(sieve_core::discord_bridge::DEFAULT_DISCORD_BRIDGE_PORT);
+                let res = tokio::task::spawn_blocking(move || {
+                    let Some(root) = sieve_core::discord_bridge::user_appdata_root() else {
+                        return Err("APPDATA dizini bulunamadı.".to_string());
+                    };
+                    sieve_core::discord_bridge::configure_discord_settings_in(&root, enabled, port)
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+                match res {
+                    Ok(clients) => {
+                        if let Some(obj) = data.as_object_mut() {
+                            obj.insert(
+                                "discord_clients".to_string(),
+                                serde_json::to_value(clients).unwrap_or_default(),
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        if let Some(obj) = data.as_object_mut() {
+                            obj.insert(
+                                "discord_settings_error".to_string(),
+                                serde_json::Value::String(e),
+                            );
+                        }
+                    }
                 }
             }
             reply_ok(data)
@@ -1732,6 +1921,40 @@ async fn standalone_fallback(
         "detect_local_relays" => {
             let res = diagnostics::detect_local_relays().await;
             ok(serde_json::to_value(res).unwrap_or_default())
+        }
+        "run_discord_diag" => {
+            let doh = Arc::new(DohClient::default());
+            let res = diagnostics::run_discord_diagnostics(&doh).await;
+            ok(serde_json::to_value(res).unwrap_or_default())
+        }
+        "test_relay" => {
+            let url = payload
+                .get("url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let doh = DohClient::default();
+            let res = sieve_core::upstream_tunnel::test_relay_connection(&url, &doh, 8080).await;
+            ok(serde_json::to_value(res).unwrap_or_default())
+        }
+        "toggle_discord_bridge" => {
+            err("Discord Güncelleme Köprüsü için SieveService'in çalışıyor olması gerekir.")
+        }
+        "toggle_ad_block" => {
+            let enabled = payload
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let mut cfg = SieveConfig::load();
+            cfg.ad_block_enabled = enabled;
+            match cfg.save() {
+                Ok(()) => ok(serde_json::json!({ "saved": true, "ad_block_enabled": enabled })),
+                Err(e) => err(&format!("Ayar kaydedilemedi: {}", e)),
+            }
+        }
+        "get_virtual_lan_status" => ok(serde_json::json!({ "mode": "idle" })),
+        "start_virtual_lan_host" | "join_virtual_lan" | "stop_virtual_lan" => {
+            err("Sanal LAN (Oyun) için SieveService'in çalışıyor olması gerekir.")
         }
         "batch_test_domains" => {
             let domains: Vec<String> = payload
@@ -1937,83 +2160,83 @@ fn alpha_over(dst: &mut [f32; 4], src: [f32; 3], sa: f32) {
     dst[3] = oa;
 }
 
-/// Renders the exact '2 · Elek' brand icon analytically with 4x4 supersampling for crisp DPI scaling.
-fn render_elek_rgba(size: usize, active: bool) -> Vec<u8> {
+fn sd_shield(px: f32, py: f32) -> f32 {
+    let ax = (px - 0.5).abs();
+    let y_top = 0.075 + 0.090 * (ax / 0.39).powf(1.15);
+    let x_max = if py <= 0.44 {
+        let t = ((py - 0.16) / (0.44 - 0.16)).clamp(0.0, 1.0);
+        0.39 - 0.015 * t
+    } else {
+        let t = ((py - 0.44) / (0.935 - 0.44)).clamp(0.0, 1.0);
+        0.375 * (1.0 - t.powf(1.75))
+    };
+    let d_top = y_top - py;
+    let d_bot = py - 0.935;
+    let d_side = (ax - x_max) * 0.88;
+    d_top.max(d_bot).max(d_side)
+}
+
+/// Renders the ByKyo '3 · Kalkan Elek' brand icon analytically with 4x4 supersampling.
+/// `stage`: 0 = off (dim shield outline, bars & dot completely off),
+/// 1 = yellow shield + dot, 2 = + bottom bar, 3 = + middle bar, 4 = + top bar (full active).
+fn render_elek_rgba_stage(size: usize, stage: u8) -> Vec<u8> {
     let mut out = vec![0u8; size * size * 4];
-    let ss = 4usize;
+    let ss = if size >= 128 { 3usize } else { 4usize };
     let inv = 1.0 / (size as f32 * ss as f32);
-    let pad = if size <= 20 { 0.02 } else { 0.04 };
-    let half = 0.5 - pad;
-    let rad = 0.225;
-    let edge = 0.9 / size as f32;
-    let bar_cols: [[f32; 3]; 3] = if active {
-        [
-            [186.0 / 255.0, 238.0 / 255.0, 1.0],
-            [140.0 / 255.0, 217.0 / 255.0, 1.0],
-            [108.0 / 255.0, 199.0 / 255.0, 248.0 / 255.0],
-        ]
-    } else {
-        [
-            [154.0 / 255.0, 198.0 / 255.0, 226.0 / 255.0],
-            [126.0 / 255.0, 174.0 / 255.0, 206.0 / 255.0],
-            [104.0 / 255.0, 152.0 / 255.0, 184.0 / 255.0],
-        ]
-    };
-    let (bar_hx, bar_hy, bar_ys): ([f32; 3], f32, [f32; 3]) = if size <= 20 {
-        ([0.31, 0.21, 0.115], 0.056, [0.23, 0.41, 0.59])
-    } else {
-        ([0.28, 0.185, 0.095], 0.053, [0.265, 0.445, 0.625])
-    };
-    let (dot_y, dot_r) = if size <= 20 { (0.79, 0.082) } else { (0.802, 0.072) };
-    let dot_col: [f32; 3] = if active {
-        [73.0 / 255.0, 227.0 / 255.0, 187.0 / 255.0]
-    } else {
-        [100.0 / 255.0, 116.0 / 255.0, 139.0 / 255.0]
-    };
-    let rim_col: [f32; 3] = if active {
-        [78.0 / 255.0, 146.0 / 255.0, 192.0 / 255.0]
-    } else {
-        [74.0 / 255.0, 108.0 / 255.0, 158.0 / 255.0]
-    };
+    let edge = 0.85 / size as f32;
+    let rim_w = 0.048f32.max(1.35 / size as f32);
+    let bg_col = [9.0 / 255.0, 9.0 / 255.0, 11.0 / 255.0];
+    let yellow = [250.0 / 255.0, 204.0 / 255.0, 21.0 / 255.0];
+    let dim_rim = [76.0 / 255.0, 76.0 / 255.0, 88.0 / 255.0];
+    let white = [1.0f32, 1.0, 1.0];
+    let rim_col = if stage > 0 { yellow } else { dim_rim };
+
+    // Index 0 = top bar (stage >= 4), 1 = mid bar (stage >= 3), 2 = bottom bar (stage >= 2)
+    let bar_hx = [0.245f32, 0.175, 0.105];
+    let bar_hy = if size <= 20 { 0.048f32 } else { 0.044f32 };
+    let bar_ys = [0.315f32, 0.460, 0.605];
+    let bar_min_stage = [4u8, 3u8, 2u8];
+    let dot_y = 0.755f32;
+    let dot_r = if size <= 20 { 0.064f32 } else { 0.056f32 };
 
     for y in 0..size {
         for x in 0..size {
             let mut acc = [0.0f32; 4];
             for sy in 0..ss {
                 let py = (y as f32 * ss as f32 + sy as f32 + 0.5) * inv;
-                let t = ((py - pad) / (1.0 - 2.0 * pad)).clamp(0.0, 1.0);
-                let bg = [
-                    (32.0 + (15.0 - 32.0) * t) / 255.0,
-                    (54.0 + (24.0 - 54.0) * t) / 255.0,
-                    (90.0 + (42.0 - 90.0) * t) / 255.0,
-                ];
                 for sx in 0..ss {
                     let px = (x as f32 * ss as f32 + sx as f32 + 0.5) * inv;
                     let mut p = [0.0f32; 4];
-                    let db = sd_round_box(px, py, 0.5, 0.5, half, half, rad);
-                    if db < edge {
-                        let ba = ((edge - db) / (2.0 * edge)).clamp(0.0, 1.0);
-                        alpha_over(&mut p, bg, ba);
-                        let rim_w = 0.024f32.max(1.0 / size as f32);
-                        let rim_d = (db + rim_w * 0.5).abs() - rim_w * 0.5;
-                        if rim_d < 0.0 {
-                            alpha_over(&mut p, rim_col, 0.68 * ba);
-                        }
-                        for i in 0..3 {
-                            let dbar = sd_round_box(px, py, 0.5, bar_ys[i], bar_hx[i], bar_hy, bar_hy);
-                            if dbar < 0.0 {
-                                alpha_over(&mut p, bar_cols[i], 1.0);
+                    let ds = sd_shield(px, py);
+                    if ds < edge {
+                        let ba = ((edge - ds) / (2.0 * edge)).clamp(0.0, 1.0);
+                        alpha_over(&mut p, bg_col, ba);
+                        if ds > -rim_w {
+                            let ra = ((rim_w + ds) / (2.0 * edge)).clamp(0.0, 1.0) * ba;
+                            alpha_over(&mut p, rim_col, ra);
+                        } else if stage > 0 {
+                            for i in 0..3 {
+                                if stage >= bar_min_stage[i] {
+                                    let dbar = sd_round_box(px, py, 0.5, bar_ys[i], bar_hx[i], bar_hy, bar_hy);
+                                    if dbar < edge {
+                                        let a = ((edge - dbar) / (2.0 * edge)).clamp(0.0, 1.0);
+                                        alpha_over(&mut p, white, a);
+                                    }
+                                }
                             }
-                        }
-                        let dx = px - 0.5;
-                        let dy = py - dot_y;
-                        let dist = (dx * dx + dy * dy).sqrt();
-                        if active && size >= 32 && dist < dot_r * 1.8 {
-                            let g = ((dot_r * 1.8 - dist) / (dot_r * 0.8)).clamp(0.0, 1.0);
-                            alpha_over(&mut p, dot_col, g * 0.22);
-                        }
-                        if dist < dot_r {
-                            alpha_over(&mut p, dot_col, 1.0);
+                            if stage >= 1 {
+                                let dx = px - 0.5;
+                                let dy = py - dot_y;
+                                let dist = (dx * dx + dy * dy).sqrt();
+                                if size >= 32 && dist < dot_r * 1.9 {
+                                    let g = ((dot_r * 1.9 - dist) / (dot_r * 0.9)).clamp(0.0, 1.0);
+                                    alpha_over(&mut p, yellow, g * 0.25);
+                                }
+                                if dist < dot_r + edge {
+                                    let a = ((dot_r + edge - dist) / (2.0 * edge)).clamp(0.0, 1.0);
+                                    alpha_over(&mut p, yellow, a);
+                                }
+                            }
                         }
                     }
                     acc[0] += p[0] * p[3];
@@ -2036,48 +2259,35 @@ fn render_elek_rgba(size: usize, active: bool) -> Vec<u8> {
     out
 }
 
-fn load_window_icon(active: bool) -> Option<Icon> {
+fn render_elek_rgba(size: usize, active: bool) -> Vec<u8> {
+    render_elek_rgba_stage(size, if active { 4 } else { 0 })
+}
+
+fn load_window_icon_stage(stage: u8) -> Option<Icon> {
     let size = 64usize;
-    let rgba = render_elek_rgba(size, active);
+    let rgba = render_elek_rgba_stage(size, stage);
     Icon::from_rgba(rgba, size as u32, size as u32).ok()
 }
 
+fn load_window_icon(active: bool) -> Option<Icon> {
+    load_window_icon_stage(if active { 4 } else { 0 })
+}
+
 #[cfg(windows)]
-fn make_elek_hicon(
+fn make_elek_hicon_stage(
     size: i32,
-    active: bool,
+    stage: u8,
 ) -> windows::Win32::UI::WindowsAndMessaging::HICON {
-    use windows::core::PCWSTR;
     use windows::Win32::Graphics::Gdi::{
         CreateBitmap, CreateDIBSection, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
         DIB_RGB_COLORS,
     };
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateIconIndirect, LoadImageW, HICON, ICONINFO, IMAGE_ICON, LR_DEFAULTCOLOR,
-    };
+    use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, HICON, ICONINFO};
 
     let size = size.clamp(16, 256);
     unsafe {
-        if active {
-            if let Ok(hmod) = GetModuleHandleW(None) {
-                if let Ok(h) = LoadImageW(
-                    hmod,
-                    PCWSTR(std::ptr::without_provenance::<u16>(1)),
-                    IMAGE_ICON,
-                    size,
-                    size,
-                    LR_DEFAULTCOLOR,
-                ) {
-                    if !h.is_invalid() {
-                        return HICON(h.0);
-                    }
-                }
-            }
-        }
-
         let usize_sz = size as usize;
-        let rgba = render_elek_rgba(usize_sz, active);
+        let rgba = render_elek_rgba_stage(usize_sz, stage);
         let mut bgra = vec![0u8; usize_sz * usize_sz * 4];
         for i in 0..(usize_sz * usize_sz) {
             let s = i * 4;
@@ -2136,9 +2346,9 @@ fn make_elek_hicon(
 }
 
 #[cfg(windows)]
-fn apply_window_hicons(
+fn apply_window_hicons_stage(
     raw_hwnd: isize,
-    active: bool,
+    stage: u8,
     slot: &mut (
         windows::Win32::UI::WindowsAndMessaging::HICON,
         windows::Win32::UI::WindowsAndMessaging::HICON,
@@ -2154,8 +2364,8 @@ fn apply_window_hicons(
         let hwnd = HWND(raw_hwnd as *mut _);
         let cx_sm = GetSystemMetrics(SM_CXSMICON).clamp(16, 64);
         let cx_big = GetSystemMetrics(SM_CXICON).clamp(32, 128);
-        let h_sm = make_elek_hicon(cx_sm, active);
-        let h_big = make_elek_hicon(cx_big, active);
+        let h_sm = make_elek_hicon_stage(cx_sm, stage);
+        let h_big = make_elek_hicon_stage(cx_big, stage);
         if !h_sm.is_invalid() {
             let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_SMALL as usize), LPARAM(h_sm.0 as isize));
             if !slot.0.is_invalid() {
@@ -2208,6 +2418,8 @@ fn run_tray_mode() {
     const CMD_TOGGLE_CRISIS: usize = 1007;
     const CMD_TOGGLE_HOTSPOT: usize = 1008;
     const CMD_EMERGENCY_RESTORE: usize = 1009;
+    const CMD_TOGGLE_GSB: usize = 1010;
+    const CMD_TOGGLE_ADBLOCK: usize = 1011;
 
     static TRAY_RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     static LAST_CLICK: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
@@ -2216,25 +2428,75 @@ fn run_tray_mode() {
     static TRAY_SMART_MODE: AtomicBool = AtomicBool::new(true);
     static TRAY_SOCIAL_CRISIS: AtomicBool = AtomicBool::new(false);
     static TRAY_HOTSPOT_ON: AtomicBool = AtomicBool::new(false);
+    static TRAY_GSB_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static TRAY_ADBLOCK_ON: AtomicBool = AtomicBool::new(false);
     static TRAY_TOGGLE_BUSY: AtomicBool = AtomicBool::new(false);
     static TRAY_EXIT_BUSY: AtomicBool = AtomicBool::new(false);
     static TRAY_CONNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     static TRAY_LATENCY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     static TASKBAR_CREATED_MSG: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    static ICON_ACTIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    static ICON_IDLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static TRAY_ICON_STAGE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    static ICON_STAGES: [std::sync::atomic::AtomicUsize; 5] = [
+        std::sync::atomic::AtomicUsize::new(0),
+        std::sync::atomic::AtomicUsize::new(0),
+        std::sync::atomic::AtomicUsize::new(0),
+        std::sync::atomic::AtomicUsize::new(0),
+        std::sync::atomic::AtomicUsize::new(0),
+    ];
 
     fn current_flyout_snapshot() -> flyout::FlyoutSnapshot {
         flyout::FlyoutSnapshot {
             service_connected: TRAY_SERVICE_CONNECTED.load(Ordering::Relaxed),
             running: TRAY_RUNNING_STATE.load(Ordering::Relaxed),
             busy: TRAY_TOGGLE_BUSY.load(Ordering::Relaxed),
-            active_connections: TRAY_CONNS.load(Ordering::Relaxed),
-            avg_latency_ms: TRAY_LATENCY_MS.load(Ordering::Relaxed),
-            smart_mode: TRAY_SMART_MODE.load(Ordering::Relaxed),
-            crisis_mode: TRAY_SOCIAL_CRISIS.load(Ordering::Relaxed),
+            gsb_active: TRAY_GSB_ACTIVE.load(Ordering::Relaxed),
+            adblock_on: TRAY_ADBLOCK_ON.load(Ordering::Relaxed),
             hotspot_on: TRAY_HOTSPOT_ON.load(Ordering::Relaxed),
-            flushed_feedback: false,
+        }
+    }
+
+    fn trigger_tray_icon_anim(hwnd_raw: usize, running: bool) {
+        if running {
+            if let Some(rt) = TRAY_RT.get() {
+                rt.spawn(async move {
+                    for stage in 1u8..=4u8 {
+                        if !TRAY_RUNNING_STATE.load(Ordering::Relaxed) {
+                            TRAY_ICON_STAGE.store(0, Ordering::Relaxed);
+                            unsafe {
+                                let _ = PostMessageW(
+                                    HWND(hwnd_raw as *mut _),
+                                    WM_STATUS_UPDATE,
+                                    WPARAM(0),
+                                    LPARAM(0),
+                                );
+                            }
+                            return;
+                        }
+                        TRAY_ICON_STAGE.store(stage, Ordering::Relaxed);
+                        unsafe {
+                            let _ = PostMessageW(
+                                HWND(hwnd_raw as *mut _),
+                                WM_STATUS_UPDATE,
+                                WPARAM(0),
+                                LPARAM(0),
+                            );
+                        }
+                        if stage < 4 {
+                            tokio::time::sleep(Duration::from_millis(130)).await;
+                        }
+                    }
+                });
+            }
+        } else {
+            TRAY_ICON_STAGE.store(0, Ordering::Relaxed);
+            unsafe {
+                let _ = PostMessageW(
+                    HWND(hwnd_raw as *mut _),
+                    WM_STATUS_UPDATE,
+                    WPARAM(0),
+                    LPARAM(0),
+                );
+            }
         }
     }
 
@@ -2250,13 +2512,13 @@ fn run_tray_mode() {
             .expect("tray rt")
     });
 
-    fn make_tray_hicon(active: bool) -> HICON {
+    fn make_tray_hicon_stage(stage: u8) -> HICON {
         unsafe {
             let size = windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(
                 windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON,
             )
             .clamp(16, 64);
-            make_elek_hicon(size, active)
+            make_elek_hicon_stage(size, stage)
         }
     }
 
@@ -2299,11 +2561,12 @@ fn run_tray_mode() {
                 uCallbackMessage: WM_TRAY,
                 ..Default::default()
             };
-            let raw_icon = if running {
-                ICON_ACTIVE.load(Ordering::Relaxed)
+            let stage = if running {
+                TRAY_ICON_STAGE.load(Ordering::Relaxed).clamp(1, 4) as usize
             } else {
-                ICON_IDLE.load(Ordering::Relaxed)
+                0
             };
+            let raw_icon = ICON_STAGES[stage].load(Ordering::Relaxed);
             nid.hIcon = HICON(raw_icon as *mut _);
             let tip = if running {
                 format!("Sieve — Aktif ({} bağlantı)", conns)
@@ -2384,23 +2647,39 @@ fn run_tray_mode() {
                                     .get("hotspot_sharing_enabled")
                                     .and_then(|v| v.as_bool())
                                     .unwrap_or(false);
+                                let gsb_on = data
+                                    .get("gsb_installed")
+                                    .and_then(|v| v.as_bool())
+                                    .unwrap_or(false)
+                                    && r
+                                    && data.get("skip_system_dns").and_then(|v| v.as_bool()).unwrap_or(false);
+                                let ab_on = data
+                                    .get("ad_block_enabled")
+                                    .and_then(|v| v.as_bool())
+                                    .unwrap_or(false);
                                 TRAY_SMART_MODE.store(smart, Ordering::Relaxed);
                                 TRAY_SOCIAL_CRISIS.store(crisis, Ordering::Relaxed);
                                 TRAY_HOTSPOT_ON.store(hs_on, Ordering::Relaxed);
+                                TRAY_GSB_ACTIVE.store(gsb_on, Ordering::Relaxed);
+                                TRAY_ADBLOCK_ON.store(ab_on, Ordering::Relaxed);
                                 (true, r, c, lat)
                             }
                             _ => (false, false, 0, 0),
                         };
                         TRAY_SERVICE_CONNECTED.store(connected, Ordering::Relaxed);
-                        TRAY_RUNNING_STATE.store(r, Ordering::Relaxed);
+                        let prev_r = TRAY_RUNNING_STATE.swap(r, Ordering::Relaxed);
                         TRAY_CONNS.store(c, Ordering::Relaxed);
                         TRAY_LATENCY_MS.store(lat, Ordering::Relaxed);
-                        let _ = PostMessageW(
-                            HWND(hwnd_raw as *mut _),
-                            WM_STATUS_UPDATE,
-                            WPARAM(0),
-                            LPARAM(0),
-                        );
+                        if prev_r != r {
+                            trigger_tray_icon_anim(hwnd_raw, r);
+                        } else {
+                            let _ = PostMessageW(
+                                HWND(hwnd_raw as *mut _),
+                                WM_STATUS_UPDATE,
+                                WPARAM(0),
+                                LPARAM(0),
+                            );
+                        }
                     });
                 }
                 LRESULT(0)
@@ -2408,11 +2687,9 @@ fn run_tray_mode() {
             flyout::WM_FLYOUT_ACTION => {
                 let cmd_id = match wparam.0 {
                     1 => CMD_TOGGLE,
-                    2 => CMD_TOGGLE_MODE,
-                    3 => CMD_TOGGLE_CRISIS,
-                    4 => CMD_TOGGLE_HOTSPOT,
-                    5 => CMD_FLUSH,
-                    6 => CMD_OPEN,
+                    2 => CMD_TOGGLE_GSB,
+                    3 => CMD_TOGGLE_ADBLOCK,
+                    4 | 5 | 6 => CMD_OPEN,
                     _ => return LRESULT(0),
                 };
                 let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(cmd_id), LPARAM(0));
@@ -2551,12 +2828,7 @@ fn run_tray_mode() {
                                     if !r {
                                         TRAY_CONNS.store(0, Ordering::Relaxed);
                                     }
-                                    let _ = PostMessageW(
-                                        HWND(hwnd_raw as *mut _),
-                                        WM_STATUS_UPDATE,
-                                        WPARAM(0),
-                                        LPARAM(0),
-                                    );
+                                    trigger_tray_icon_anim(hwnd_raw, r);
                                     let _ = PostMessageW(
                                         HWND(hwnd_raw as *mut _),
                                         WM_BALLOON,
@@ -2624,6 +2896,46 @@ fn run_tray_mode() {
                                             );
                                         }
                                     }
+                                }
+                            });
+                        }
+                    }
+                    CMD_TOGGLE_GSB => {
+                        if let Some(rt) = TRAY_RT.get() {
+                            rt.spawn(async move {
+                                let next = !TRAY_GSB_ACTIVE.load(Ordering::Relaxed);
+                                if let Ok(IpcResponse { ok: true, .. }) =
+                                    ipc::send_request(&IpcRequest::SetGsbWifi { enabled: next }).await
+                                {
+                                    TRAY_GSB_ACTIVE.store(next, Ordering::Relaxed);
+                                    win_net::notify_internet_settings_changed();
+                                    let _ = PostMessageW(
+                                        HWND(hwnd_raw as *mut _),
+                                        WM_STATUS_UPDATE,
+                                        WPARAM(0),
+                                        LPARAM(0),
+                                    );
+                                } else {
+                                    spawn_dashboard();
+                                }
+                            });
+                        }
+                    }
+                    CMD_TOGGLE_ADBLOCK => {
+                        if let Some(rt) = TRAY_RT.get() {
+                            rt.spawn(async move {
+                                let next = !TRAY_ADBLOCK_ON.load(Ordering::Relaxed);
+                                if matches!(
+                                    ipc::send_request(&IpcRequest::ToggleAdBlock { enabled: next }).await,
+                                    Ok(IpcResponse { ok: true, .. })
+                                ) {
+                                    TRAY_ADBLOCK_ON.store(next, Ordering::Relaxed);
+                                    let _ = PostMessageW(
+                                        HWND(hwnd_raw as *mut _),
+                                        WM_STATUS_UPDATE,
+                                        WPARAM(0),
+                                        LPARAM(0),
+                                    );
                                 }
                             });
                         }
@@ -2745,10 +3057,16 @@ fn run_tray_mode() {
         let tb_name: Vec<u16> = "TaskbarCreated\0".encode_utf16().collect();
         TASKBAR_CREATED_MSG.store(RegisterWindowMessageW(PCWSTR(tb_name.as_ptr())), Ordering::Relaxed);
 
-        let ia = make_tray_hicon(true);
-        let ii = make_tray_hicon(false);
-        ICON_ACTIVE.store(ia.0 as usize, Ordering::Relaxed);
-        ICON_IDLE.store(ii.0 as usize, Ordering::Relaxed);
+        let icons: [HICON; 5] = [
+            make_tray_hicon_stage(0),
+            make_tray_hicon_stage(1),
+            make_tray_hicon_stage(2),
+            make_tray_hicon_stage(3),
+            make_tray_hicon_stage(4),
+        ];
+        for (i, ic) in icons.iter().enumerate() {
+            ICON_STAGES[i].store(ic.0 as usize, Ordering::Relaxed);
+        }
 
         let hinst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
         let class_name: Vec<u16> = "SieveTrayHiddenWnd\0".encode_utf16().collect();
@@ -2823,9 +3141,16 @@ fn run_tray_mode() {
                             .get("hotspot_sharing_enabled")
                             .and_then(|v| v.as_bool())
                             .unwrap_or(false);
+                        let gsb_on = gsb && r && data.get("skip_system_dns").and_then(|v| v.as_bool()).unwrap_or(false);
+                        let ab_on = data
+                            .get("ad_block_enabled")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
                         TRAY_SMART_MODE.store(smart, Ordering::Relaxed);
                         TRAY_SOCIAL_CRISIS.store(crisis, Ordering::Relaxed);
                         TRAY_HOTSPOT_ON.store(hs_on, Ordering::Relaxed);
+                        TRAY_GSB_ACTIVE.store(gsb_on, Ordering::Relaxed);
+                        TRAY_ADBLOCK_ON.store(ab_on, Ordering::Relaxed);
                         (true, r, c, latency)
                     }
                     _ => (false, false, 0, 0),
@@ -2838,7 +3163,9 @@ fn run_tray_mode() {
                     win_net::notify_internet_settings_changed();
                     notified_once = true;
                 }
-                if prev_conn != connected || prev_r != r || prev_c != c || prev_lat != lat {
+                if prev_r != r {
+                    trigger_tray_icon_anim(hwnd_poll, r);
+                } else if prev_conn != connected || prev_c != c || prev_lat != lat {
                     let _ = PostMessageW(
                         HWND(hwnd_poll as *mut _),
                         WM_STATUS_UPDATE,
@@ -2877,8 +3204,9 @@ fn run_tray_mode() {
             ..Default::default()
         };
         let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
-        let _ = DestroyIcon(ia);
-        let _ = DestroyIcon(ii);
+        for ic in icons {
+            let _ = DestroyIcon(ic);
+        }
     }
 }
 
