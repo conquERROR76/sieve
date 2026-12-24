@@ -1,0 +1,31 @@
+name: "🐞 Hata / Bağlantı Sorunu Bildir"
+description: "Çalışmayan bir site, ISS sorunu veya uygulama hatası bildir."
+title: "[Hata] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Hata bildirdiğin için teşekkürler. **Lütfen kişisel IP adresini, şifreni veya özel günlük dosyanı paylaşma.**
+  - type: input
+    id: isp
+    attributes:
+      label: İnternet Sağlayıcın / Ağın
+      placeholder: Örn: Turkcell Superonline, Türk Telekom, GSBWiFi, Eduroam...
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Ne oluyor?
+      description: Hangi site/uygulama veya özellikte sorun yaşadığını kısaca anlat.
+      placeholder: Örn: Discord tarayıcıda açılıyor ama masaüstü uygulamasında takılıyor...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sieve Sürümü (İsteğe bağlı)
+      placeholder: Örn: v1.0.1
+    validations:
+      required: false

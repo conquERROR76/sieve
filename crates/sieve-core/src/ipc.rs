@@ -5,6 +5,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::{NamedPipeClient, NamedPipeServer, ServerOptions};
 
 use crate::config::{HotspotMode, SieveConfig};
+use crate::virtual_lan::LanProto;
 
 pub const PIPE_NAME: &str = r"\\.\pipe\SieveControl";
 pub const MAX_IPC_LINE_BYTES: usize = 256 * 1024;
@@ -45,6 +46,24 @@ pub enum IpcRequest {
     DetectLocalRelays,
     BatchTestDomains { domains: Vec<String> },
     ToggleSocialCrisisMode { enabled: bool },
+    RunDiscordDiag,
+    TestRelay { url: String },
+    ToggleDiscordBridge { enabled: bool },
+    ToggleAdBlock { enabled: bool },
+    GetVirtualLanStatus,
+    StartVirtualLanHost {
+        room_name: String,
+        game_port: u16,
+        proto: LanProto,
+        #[serde(default)]
+        tunnel_port: Option<u16>,
+    },
+    JoinVirtualLan {
+        invite_code: String,
+        #[serde(default)]
+        local_port: Option<u16>,
+    },
+    StopVirtualLan,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -77,6 +96,8 @@ fn timeout_for_request(req: &IpcRequest) -> Duration {
         IpcRequest::TestDomain { .. }
         | IpcRequest::BatchTestDomains { .. }
         | IpcRequest::RunHealthScan
+        | IpcRequest::RunDiscordDiag
+        | IpcRequest::TestRelay { .. }
         | IpcRequest::SetGsbWifi { .. }
         | IpcRequest::RunGsbWifiProbe
         | IpcRequest::PingDoh
@@ -85,6 +106,11 @@ fn timeout_for_request(req: &IpcRequest) -> Duration {
         IpcRequest::UpdateConfig { .. }
         | IpcRequest::ToggleHotspot { .. }
         | IpcRequest::ToggleSocialCrisisMode { .. }
+        | IpcRequest::ToggleDiscordBridge { .. }
+        | IpcRequest::ToggleAdBlock { .. }
+        | IpcRequest::StartVirtualLanHost { .. }
+        | IpcRequest::JoinVirtualLan { .. }
+        | IpcRequest::StopVirtualLan
         | IpcRequest::ImportConfig { .. }
         | IpcRequest::StopEngine
         | IpcRequest::EmergencyRestore => Duration::from_secs(20),

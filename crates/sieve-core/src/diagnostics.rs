@@ -1377,3 +1377,168 @@ async fn check_connect_rejected(port: u16, target: &str) -> bool {
     .await;
     matches!(res, Ok(Ok(s)) if s.contains("403"))
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscordDiagStep {
+    pub id: String,
+    pub label: String,
+    pub target: String,
+    pub ok: bool,
+    pub status: String,
+    pub strategy: Option<String>,
+    pub latency_ms: u64,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscordDiagResult {
+    pub all_ok: bool,
+    pub recommend_bridge: bool,
+    pub summary: String,
+    pub elapsed_ms: u64,
+    pub steps: Vec<DiscordDiagStep>,
+}
+
+/// Step-by-step Discord Diagnostics (DNS -> Web/API -> Gateway -> CDN -> Desktop Updater).
+/// Read-only and zero child processes.
+pub async fn run_discord_diagnostics(doh: &Arc<DohClient>) -> DiscordDiagResult {
+    let start = Instant::now();
+
+    let dns_fut = {
+        let doh_c = Arc::clone(doh);
+        async move {
+            let sw = Instant::now();
+            let v4 = doh_c.resolve_a("discord.com", true).await;
+            let v6 = if v4.is_empty() {
+                doh_c.resolve_aaaa("discord.com", true).await
+            } else {
+                Vec::new()
+            };
+            let ms = sw.elapsed().as_millis() as u64;
+            if let Some(ip) = v4.first() {
+                DiscordDiagStep {
+                    id: "dns".into(),
+                    label: "DNS Çözümleme (DoH)".into(),
+                    target: "discord.com".into(),
+                    ok: true,
+                    status: "Açık".into(),
+                    strategy: Some("DoH".into()),
+                    latency_ms: ms,
+                    detail: format!("IPv4: {} ({} adet kayıt · {} ms)", ip, v4.len(), ms),
+                }
+            } else if let Some(ip) = v6.first() {
+                DiscordDiagStep {
+                    id: "dns".into(),
+                    label: "DNS Çözümleme (DoH)".into(),
+                    target: "discord.com".into(),
+                    ok: true,
+                    status: "Açık (IPv6)".into(),
+                    strategy: Some("DoH".into()),
+                    latency_ms: ms,
+                    detail: format!("IPv6: {} ({} ms)", ip, ms),
+                }
+            } else {
+                DiscordDiagStep {
+                    id: "dns".into(),
+                    label: "DNS Çözümleme (DoH)".into(),
+                    target: "discord.com".into(),
+                    ok: false,
+                    status: "Başarısız".into(),
+                    strategy: None,
+                    latency_ms: ms,
+                    detail: "DoH üzerinden discord.com IP adresi çözülemedi.".into(),
+                }
+            }
+        }
+    };
+
+    let make_tls_probe = |id: &'static str, label: &'static str, host: &'static str| {
+        let doh_c = Arc::clone(doh);
+        async move {
+            let store = Arc::new(StrategyStore::new(false));
+            let matcher = Arc::new(DomainMatcher::new());
+            let shield = Arc::new(ExclusionShield::default());
+            let proxy = SniProxy::new(matcher, shield, doh_c, store, 0, 0, false);
+            let r = proxy.test_domain(host).await;
+            DiscordDiagStep {
+                id: id.into(),
+                label: label.into(),
+                target: host.into(),
+                ok: r.success,
+                status: r.status,
+                strategy: r.strategy,
+                latency_ms: r.latency_ms,
+                detail: r.detail,
+            }
+        }
+    };
+
+    let web_fut = make_tls_probe("web_api", "Web & API", "discord.com");
+    let gw_fut = make_tls_probe("gateway", "Gateway (Mesaj/Ses)", "gateway.discord.gg");
+    let cdn_fut = make_tls_probe("cdn", "Medya & CDN", "cdn.discordapp.com");
+
+    let updater_fut = {
+        let doh_c = Arc::clone(doh);
+        async move {
+            let (ok, code, ms, detail) =
+                crate::discord_bridge::probe_discord_updater(&doh_c).await;
+            DiscordDiagStep {
+                id: "updater".into(),
+                label: "Masaüstü Güncelleyici".into(),
+                target: "discord.com/api/updates/stable".into(),
+                ok,
+                status: if ok {
+                    format!("HTTP {}", code.unwrap_or(200))
+                } else {
+                    "Engelli / Hata".into()
+                },
+                strategy: if ok { Some("tls13+tlsrec".into()) } else { None },
+                latency_ms: ms,
+                detail,
+            }
+        }
+    };
+
+    let (dns, web, gw, cdn, updater) =
+        tokio::join!(dns_fut, web_fut, gw_fut, cdn_fut, updater_fut);
+
+    let steps = vec![dns, web, gw, cdn, updater];
+    let dns_ok = steps[0].ok;
+    let web_ok = steps[1].ok;
+    let gw_ok = steps[2].ok;
+    let cdn_ok = steps[3].ok;
+    let upd_ok = steps[4].ok;
+    let all_ok = dns_ok && web_ok && gw_ok && cdn_ok && upd_ok;
+
+    // Recommend the bridge if updater works via TLS 1.3 + DPI bypass (which helps desktop updater
+    // whenever ISP DPI blocks Discord's older TLS 1.2 updater.node handshake) or if web works while
+    // plain Discord desktop updater commonly stalls.
+    let web_needed_bypass = steps[1]
+        .strategy
+        .as_deref()
+        .map(|s| s != "plain")
+        .unwrap_or(false);
+    let recommend_bridge = (web_ok && web_needed_bypass) || (web_ok && !upd_ok);
+
+    let summary = if !dns_ok {
+        "DoH çözümlemesi başarısız. Farklı bir DoH sağlayıcı (Cloudflare / Google) seçin veya internet bağlantınızı kontrol edin.".into()
+    } else if all_ok && web_needed_bypass {
+        "Tüm Discord aşamaları Sieve DPI bypass ile açılıyor! Masaüstü uygulaması 'Checking for updates' ekranında takılıyorsa Discord Güncelleme Köprüsü'nü açın.".into()
+    } else if all_ok {
+        "Tüm Discord aşamaları (DNS, Web/API, Gateway, CDN ve Güncelleyici) sorunsuz erişilebilir.".into()
+    } else if web_ok && !upd_ok {
+        "Tarayıcı/Web açılıyor ancak Masaüstü Güncelleyici uç noktası yanıt vermiyor. Discord Güncelleme Köprüsü'nü veya Tünel Modu'nu deneyin.".into()
+    } else if !web_ok && !gw_ok {
+        "Discord TLS bağlantısı hattınızda sert şekilde engelleniyor. 'Güçlü' bypass modunu veya Eduroam/Tünel Modu'nu (VLESS/SOCKS5) kullanın.".into()
+    } else {
+        "Bazı Discord bileşenleri (Gateway veya CDN) engelli görünüyor. Eksik CDN taraması yapın veya Sieve korumasını başlatın.".into()
+    };
+
+    DiscordDiagResult {
+        all_ok,
+        recommend_bridge,
+        summary,
+        elapsed_ms: start.elapsed().as_millis() as u64,
+        steps,
+    }
+}

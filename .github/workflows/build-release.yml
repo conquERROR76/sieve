@@ -267,6 +267,3 @@ jobs:
           draft: true
           files: |
             dist-release/SieveSetup-v1.exe
-            dist-release/v1/sieve-service.exe
-            dist-release/v1/sieve-ui.exe
-            dist-release/SHA256SUMS.txt

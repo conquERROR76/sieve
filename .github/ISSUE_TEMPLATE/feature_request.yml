@@ -1,0 +1,24 @@
+name: "💡 Özellik Önerisi / Fikir"
+description: "Sieve için yeni bir özellik, arayüz fikri veya iyileştirme öner."
+title: "[Öneri] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sieve'i geliştirmemize yardımcı olduğun için teşekkürler! Önerini aşağıya kısaca yazabilirsin.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Ne eklenmesini veya değişmesini istersin?
+      description: Fikrini ve ne işe yarayacağını kısaca anlat.
+      placeholder: Örn: Şu özellik eklense çok pratik olur...
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Ek Notlar / Ekran Görüntüsü (İsteğe bağlı)
+      description: Varsa örnek veya ekstra detay ekleyebilirsin.
+    validations:
+      required: false

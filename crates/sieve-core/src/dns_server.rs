@@ -9,6 +9,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::{watch, Semaphore};
 
+use crate::adblock::AdBlocker;
 use crate::doh::{parse_a_records_unfiltered, DohClient};
 use crate::log_bus::log_line;
 use crate::matcher::{is_captive_portal_domain, is_udp_passthrough, DomainMatcher, ExclusionShield};
@@ -46,6 +47,7 @@ pub struct LocalDnsServer {
     matcher: Arc<DomainMatcher>,
     shield: Arc<ExclusionShield>,
     doh: Arc<DohClient>,
+    ad_blocker: RwLock<Option<Arc<AdBlocker>>>,
     port: u16,
     upstreams: RwLock<Vec<Ipv4Addr>>,
     dhcp_upstreams: RwLock<Vec<Ipv4Addr>>,
@@ -79,6 +81,7 @@ impl LocalDnsServer {
             matcher,
             shield,
             doh,
+            ad_blocker: RwLock::new(None),
             port,
             upstreams: RwLock::new(vec![Ipv4Addr::new(8, 8, 8, 8), Ipv4Addr::new(1, 1, 1, 1)]),
             dhcp_upstreams: RwLock::new(Vec::new()),
@@ -100,6 +103,10 @@ impl LocalDnsServer {
             running: AtomicBool::new(false),
             stop_tx: Mutex::new(None),
         }
+    }
+
+    pub fn attach_ad_blocker(&self, ab: Arc<AdBlocker>) {
+        *self.ad_blocker.write().unwrap_or_else(|e| e.into_inner()) = Some(ab);
     }
 
     pub fn set_upstreams(&self, servers: &[Ipv4Addr]) {
@@ -526,6 +533,18 @@ impl LocalDnsServer {
         // Firefox DoH canary -> NXDOMAIN so Firefox uses Sieve DNS cleanly
         if qname == FIREFOX_DOH_CANARY {
             return Some(build_nxdomain_response(query, q_end));
+        }
+
+        // Built-in Ad Blocker (protects both this PC and all Hotspot-connected devices!)
+        if let Some(ab) = self
+            .ad_blocker
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
+            if ab.check_and_count(&qname) {
+                return Some(build_nxdomain_response(query, q_end));
+            }
         }
 
         // Apple iCloud Private Relay canary on Hotspot -> NXDOMAIN so iOS/iPadOS stays inside Hotspot protection
