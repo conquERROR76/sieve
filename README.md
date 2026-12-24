@@ -12,9 +12,9 @@
   <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.exe">
     <img src="https://img.shields.io/badge/Windows%20%C4%B0%C3%A7in%20%C4%B0ndir-Sieve%20v1.1-facc15?style=for-the-badge&logo=windows&logoColor=black" alt="Windows İçin İndir" />
   </a>
-  <img src="https://img.shields.io/badge/Tema-ByKyo%20Edition-111111?style=for-the-badge&labelColor=facc15" alt="ByKyo Edition" />
   <img src="https://img.shields.io/badge/Yaz%C4%B1l%C4%B1m-Rust%20%2B%20Win32-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
   <img src="https://img.shields.io/badge/Kernel%20S%C3%BCr%C3%BCc%C3%BCs%C3%BC-Yok%20(WinDivert%20Yok)-22c55e?style=for-the-badge" alt="Sürücüsüz" />
+  <img src="https://img.shields.io/badge/Lisans-MIT-3b82f6?style=for-the-badge" alt="MIT Lisans" />
   <a href="https://buymeacoffee.com/bykyo">
     <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Destek%20Ol-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
   </a>
@@ -43,7 +43,7 @@
 - **Sanal LAN & Oyun Odası (Hamachi / Radmin VPN Alternatifi):** Sıfır sanal ağ sürücüsü (TAP/TUN yok — anti-cheat güvenli), `ChaCha20-Poly1305` uçtan uca şifreli, otomatik UPnP port açma ve `sieve-lan://...` davet koduyla Minecraft, Terraria, Valheim, CS2, Factorio gibi oyunlarda arkadaşlarınla anında LAN odası kur.
 - **Discord Güncelleme Köprüsü & 5 Aşamalı Discord Tanısı:** Kök sertifika (MITM) kurmadan `Checking for updates` takılmasını TLS 1.3 + DPI bypass köprüsüyle çözer; DNS, Web/API, Gateway, CDN ve Güncelleyiciyi aşama aşama test eder.
 - **Tünel / Eduroam Modu (BYO):** Harici `.exe` olmadan saf Rust ile `vless://` (TLS TCP/WS), `https://`, `socks5://` ve `http://` tünel desteği + tek tıkla kopyalanabilir qBittorrent SOCKS5 rehberi.
-- **Yeni ByKyo Arayüzü & Kalkan Elek Logosu:** Çerçevesiz özel üst çubuk, 2×2 hızlı kontrol ızgarası, 4 renk teması (ByKyo varsayılan, AMOLED, Karanlık, Tam Aydınlık), minimal ByKyo tepsi kartı ve otomatik imzalı GitHub güncelleme kontrolü.
+- **Yenilenen Arayüz & Kalkan Elek Logosu:** Çerçevesiz özel üst çubuk, 2×2 hızlı kontrol ızgarası, 4 renk teması, minimal tepsi kartı ve otomatik imzalı GitHub güncelleme kontrolü.
 - **Sıfır Telemetri, Sıfır Sertifika Müdahalesi:** TLS trafiğinin şifresi **asla çözülmez (MITM / Root CA yüklenmez)**. Bilgisayarınızdan dışarıya hiçbir kullanım istatistiği veya log gönderilmez.
 
 ---
