@@ -66,6 +66,8 @@ pub struct EngineStatus {
     pub ad_block_count: u64,
     #[serde(default)]
     pub ad_block_rules: usize,
+    #[serde(default)]
+    pub ui_language: String,
     pub version: String,
 }
 
@@ -834,6 +836,7 @@ impl SieveEngine {
             ad_block_enabled: self.ad_blocker.is_enabled(),
             ad_block_count: self.ad_blocker.blocked_count(),
             ad_block_rules: self.ad_blocker.rule_count(),
+            ui_language: cfg.ui_prefs.language.clone(),
             version: format!("1 (Derleme {})", crate::BUILD.trim()),
         }
     }

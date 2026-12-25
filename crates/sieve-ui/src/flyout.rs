@@ -9,6 +9,7 @@ pub struct FlyoutSnapshot {
     pub gsb_active: bool,
     pub adblock_on: bool,
     pub hotspot_on: bool,
+    pub english: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +155,7 @@ mod win_impl {
             gsb_active: false,
             adblock_on: false,
             hotspot_on: false,
+            english: false,
         },
         hover: None,
         tracking_leave: false,
@@ -568,7 +570,7 @@ mod win_impl {
         );
         draw_text_line(
             mem_dc,
-            "v1.0.1",
+            "v1.1",
             RECT {
                 left: title_x + sc(46, dpi),
                 top: logo_y + sc(2, dpi),
@@ -581,13 +583,15 @@ mod win_impl {
             FW_NORMAL.0 as i32,
         );
 
+        let en = snap.english;
+
         // Status pill top-right
         let (pill_txt, pill_fg, pill_bg) = if !snap.service_connected {
-            ("Bağlı Değil", pal.amber, pal.amber_dim)
+            (if en { "Offline" } else { "Bağlı Değil" }, pal.amber, pal.amber_dim)
         } else if snap.running {
-            ("• Aktif", pal.green, pal.green_dim)
+            (if en { "• Active" } else { "• Aktif" }, pal.green, pal.green_dim)
         } else {
-            ("Kapalı", pal.muted, pal.card)
+            (if en { "Off" } else { "Kapalı" }, pal.muted, pal.card)
         };
         let pill_rc = RECT {
             left: w - pad - sc(78, dpi),
@@ -610,13 +614,13 @@ mod win_impl {
 
         // Primary button: Sieve'i Aç (ByKyo yellow) / Sieve'i Kapat (green)
         let (p_fill, p_fg, p_txt) = if snap.busy {
-            (pal.card, pal.muted, "İşleniyor…")
+            (pal.card, pal.muted, if en { "Working…" } else { "İşleniyor…" })
         } else if snap.running {
-            (pal.green, pal.dark_on_yellow, "Sieve'i Kapat")
+            (pal.green, pal.dark_on_yellow, if en { "Stop Sieve" } else { "Sieve'i Kapat" })
         } else if hover == Some(FlyoutAction::ToggleProtection) {
-            (pal.yellow_hover, pal.dark_on_yellow, "Sieve'i Aç")
+            (pal.yellow_hover, pal.dark_on_yellow, if en { "Start Sieve" } else { "Sieve'i Aç" })
         } else {
-            (pal.yellow, pal.dark_on_yellow, "Sieve'i Aç")
+            (pal.yellow, pal.dark_on_yellow, if en { "Start Sieve" } else { "Sieve'i Aç" })
         };
         fill_round_rect(mem_dc, l.primary_btn, sc(10, dpi), p_fill, None);
         draw_text_line(
@@ -633,7 +637,7 @@ mod win_impl {
         draw_toggle_tile(
             mem_dc,
             l.tile_gsb,
-            "GSB Modu",
+            if en { "GSB Mode" } else { "GSB Modu" },
             snap.gsb_active,
             hover == Some(FlyoutAction::ToggleGsb),
             dpi,
@@ -651,8 +655,8 @@ mod win_impl {
         draw_nav_tile(
             mem_dc,
             l.tile_lan,
-            "Sanal LAN",
-            "Oyun ›",
+            if en { "Virtual LAN" } else { "Sanal LAN" },
+            if en { "Games ›" } else { "Oyun ›" },
             false,
             hover == Some(FlyoutAction::OpenLan),
             dpi,
@@ -662,7 +666,13 @@ mod win_impl {
             mem_dc,
             l.tile_hotspot,
             "Hotspot",
-            if snap.hotspot_on { "Aktif ›" } else { "Paylaşım ›" },
+            if snap.hotspot_on {
+                if en { "Active ›" } else { "Aktif ›" }
+            } else if en {
+                "Share ›"
+            } else {
+                "Paylaşım ›"
+            },
             snap.hotspot_on,
             hover == Some(FlyoutAction::OpenHotspot),
             dpi,
@@ -683,7 +693,7 @@ mod win_impl {
         fill_round_rect(mem_dc, l.footer_open, sc(9, dpi), f_fill, Some(f_border));
         draw_text_line(
             mem_dc,
-            "Tam Paneli Aç  ›",
+            if en { "Open Full Panel  ›" } else { "Tam Paneli Aç  ›" },
             l.footer_open,
             pal.text,
             DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0,
