@@ -17,6 +17,7 @@ data class AndroidConfigModel(
     val blockQuic: Boolean = true,
     val ipv6Enabled: Boolean = true,
     val bootAutoStart: Boolean = false,
+    val showStatusNotification: Boolean = true,
     val liveNotificationStats: Boolean = true,
     val appRoutingMode: String = "exclude_selected",// "exclude_selected" | "include_only"
     val enabledPackIds: List<String> = emptyList(),
@@ -36,7 +37,7 @@ data class AndroidConfigModel(
     val upstreamTunnelEnabled: Boolean = false,
     val upstreamTunnelUrl: String = "",
     val upstreamTunnelMode: String = "all_except_gov", // "all_except_gov" | "banks_only" | "fallback_only"
-    val themeMode: String = "bykyo",                // "bykyo" (PC default) | "dark" | "amoled" | "light"
+    val themeMode: String = "bykyo",                // "bykyo" | "dark" | "amoled" | "light" | "emerald" | "crimson" | "violet" | "ocean" | "sunset"
     val language: String = "system",                // "system" | "tr" | "en"
 ) {
     fun toRustJson(
@@ -45,6 +46,7 @@ data class AndroidConfigModel(
         campusEduroamMode: Boolean = false,
         hotspotBindIp: String = "",
         hotspotPrefixLen: Int = 24,
+        hotspotBindSubnets: List<Pair<String, Int>> = emptyList(),
         isPublicWifiActive: Boolean = false,
         publicWifiShieldOverride: Boolean? = null,
         bankSafeDnsOverride: Boolean? = null,
@@ -69,6 +71,13 @@ data class AndroidConfigModel(
         obj.put("hotspot_proxy_port", hotspotProxyPort)
         obj.put("hotspot_bind_ip", hotspotBindIp)
         obj.put("hotspot_prefix_len", hotspotPrefixLen.coerceIn(8, 30))
+        val subArr = JSONArray()
+        for ((ip, prefix) in hotspotBindSubnets) {
+            if (ip.isNotBlank()) {
+                subArr.put("$ip/${prefix.coerceIn(8, 30)}")
+            }
+        }
+        obj.put("hotspot_bind_subnets", subArr)
         obj.put("local_dns_servers", JSONArray(localDnsServers))
         obj.put("public_wifi_shield_enabled", publicWifiShieldOverride ?: publicWifiShieldEnabled)
         obj.put("bank_safe_dns_enabled", bankSafeDnsOverride ?: bankSafeDnsEnabled)

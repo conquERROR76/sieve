@@ -156,4 +156,24 @@ class SieveCoreUnitTest {
         val restored = SievePrefs.fromBackupJson(stored)!!
         assertEquals(listOf("EvWiFi", "Is_Net"), restored.trustedWifiSsids)
     }
+
+    @Test
+    fun newThemesShowNotificationAndListCapsWork() {
+        val themes = listOf("bykyo", "dark", "amoled", "light", "emerald", "crimson", "violet", "ocean", "sunset")
+        for (t in themes) {
+            val cfg = AndroidConfigModel(themeMode = t, showStatusNotification = false)
+            val restored = SievePrefs.fromBackupJson(SievePrefs.toBackupJson(cfg))!!
+            assertEquals(t, restored.themeMode)
+            assertFalse(restored.showStatusNotification)
+        }
+
+        // Oversized & malformed domain lists must be safely capped and control chars stripped
+        val hugeDomains = (1..700).map { "site$it.example.com" } + listOf("bad\r\ndomain.com", "a".repeat(300))
+        val cfgHuge = AndroidConfigModel(customDomains = hugeDomains)
+        val parsed = SievePrefs.fromBackupJson(SievePrefs.toBackupJson(cfgHuge))!!
+        assertEquals(500, parsed.customDomains.size)
+        assertFalse(parsed.customDomains.any { it.contains("\r") || it.contains("\n") })
+
+        assertTrue(UpdateChecker.compareSemver("1.1.2", "1.1.1") > 0)
+    }
 }

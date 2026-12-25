@@ -13,10 +13,10 @@ android {
         applicationId = "com.sieve.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.1.2"
         buildConfigField("boolean", "FIELD_TEST_LOGS", "false")
-        manifestPlaceholders["appLabel"] = "Sieve"
+        manifestPlaceholders["appLabel"] = "Sieve NetTools"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
@@ -39,7 +39,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release", "debug")
             buildConfigField("boolean", "FIELD_TEST_LOGS", "true")
-            manifestPlaceholders["appLabel"] = "Sieve Beta"
+            manifestPlaceholders["appLabel"] = "Sieve NetTools"
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")

@@ -35,6 +35,46 @@ val SieveBorderLight = Color(0xFFD5DDE8)
 val SieveTextLight = Color(0xFF0F172A)
 val SieveMutedLight = Color(0xFF475569)
 
+// Emerald Forest Palette
+val EmeraldBg = Color(0xFF06110D)
+val EmeraldSurface = Color(0xFF0D1D17)
+val EmeraldSurfaceAlt = Color(0xFF132921)
+val EmeraldBorder = Color(0xFF1E3B30)
+val EmeraldAccent = Color(0xFF10B981)
+val EmeraldMuted = Color(0xFF93B8AA)
+
+// Crimson Obsidian Palette
+val CrimsonBg = Color(0xFF11080B)
+val CrimsonSurface = Color(0xFF1B1014)
+val CrimsonSurfaceAlt = Color(0xFF26161C)
+val CrimsonBorder = Color(0xFF3A2029)
+val CrimsonAccent = Color(0xFFF43F5E)
+val CrimsonMuted = Color(0xFFC29AA4)
+
+// Midnight Violet Palette
+val VioletBg = Color(0xFF0B0816)
+val VioletSurface = Color(0xFF151026)
+val VioletSurfaceAlt = Color(0xFF1F1836)
+val VioletBorder = Color(0xFF312654)
+val VioletAccent = Color(0xFFA855F7)
+val VioletMuted = Color(0xFFA99EC7)
+
+// Ocean Teal Palette
+val OceanBg = Color(0xFF061017)
+val OceanSurface = Color(0xFF0D1C26)
+val OceanSurfaceAlt = Color(0xFF132735)
+val OceanBorder = Color(0xFF1E3A4D)
+val OceanAccent = Color(0xFF06B6D4)
+val OceanMuted = Color(0xFF8FB4C7)
+
+// Sunset Orange Palette
+val SunsetBg = Color(0xFF120B07)
+val SunsetSurface = Color(0xFF1E140E)
+val SunsetSurfaceAlt = Color(0xFF2B1C14)
+val SunsetBorder = Color(0xFF422C1F)
+val SunsetAccent = Color(0xFFF97316)
+val SunsetMuted = Color(0xFFC7A894)
+
 // Shared Accents
 val SieveBlue = Color(0xFF3B82F6)
 val SieveBlueDark = Color(0xFF2563EB)
