@@ -336,6 +336,14 @@
   .tb-btn.settings.active {
     background: rgba(59, 130, 246, 0.16); color: var(--nav-active-text); border-color: rgba(59, 130, 246, 0.45);
   }
+  .tb-lang {
+    height: 26px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--input); color: var(--text); font-size: 11px; font-weight: 700;
+    letter-spacing: 0.4px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+    transition: background .14s ease, border-color .14s ease, color .14s ease; font-family: var(--mono);
+  }
+  .tb-lang:hover { background: var(--card-hover); border-color: var(--border-bright); }
+  .tb-lang .lang-dim { opacity: 0.45; font-weight: 500; }
   .tb-btn.close:hover { background: #e81123; color: #ffffff; }
 
   .app { display: flex; flex: 1; min-height: 0; width: 100%; }
@@ -893,6 +901,9 @@
     <div class="tb-status-wrap">
       <span class="pill" id="statusPill">Servis kontrol ediliyor…</span>
     </div>
+    <button class="tb-lang" id="langToggleBtn" type="button" title="Dil değiştir / Switch language (Türkçe · English)" aria-label="Language">
+      <span id="langOptTr">TR</span><span class="lang-dim">/</span><span id="langOptEn" class="lang-dim">EN</span>
+    </button>
     <button class="tb-btn settings" id="settingsNavBtn" data-tab="system" type="button" title="Ayarlar · Sistem &amp; Kalkan" aria-label="Ayarlar">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
@@ -1624,8 +1635,15 @@
           <div class="card-sub" id="updateStatus" role="status"></div>
         </div>
         <div class="card">
-          <div class="card-title"><span>Görünüm, Tema &amp; Kurulum Sihirbazı</span></div>
-          <div class="grid-3">
+          <div class="card-title"><span>Görünüm, Tema, Dil &amp; Kurulum Sihirbazı</span></div>
+          <div class="grid-4">
+            <div>
+              <div class="card-sub" style="margin-bottom:5px;">Dil / Language</div>
+              <select id="langSelect">
+                <option value="tr">Türkçe</option>
+                <option value="en">English</option>
+              </select>
+            </div>
             <div>
               <div class="card-sub" style="margin-bottom:5px;">Renk Teması</div>
               <select id="themeSelect">
@@ -1873,6 +1891,403 @@ const ISP_LABELS = {
   millenicom: "Millenicom",
   gsb_wifi: "GSBWIFI (KYK Yurt Ağı)"
 };
+const ISP_LABELS_EN = {
+  auto: "Auto",
+  superonline: "Turkcell Superonline",
+  turk_telecom: "Türk Telekom",
+  turk_net: "TurkNet",
+  vodafone: "Vodafone",
+  kablonet: "Kablonet",
+  millenicom: "Millenicom",
+  gsb_wifi: "GSBWIFI (Dormitory Wi-Fi)"
+};
+
+let currentLang = (() => {
+  try { return localStorage.getItem("sieve_lang") === "en" ? "en" : "tr"; } catch { return "tr"; }
+})();
+function isEn() { return currentLang === "en"; }
+function L(tr, en) { return isEn() ? en : tr; }
+function locale() { return isEn() ? "en-US" : "tr-TR"; }
+function ispLabel(key) {
+  return isEn() ? (ISP_LABELS_EN[key] || ISP_LABELS[key] || key) : (ISP_LABELS[key] || key);
+}
+
+const PROFILE_EN = {
+  discord: { name: "Discord", category: "Chat & Gaming", description: "Desktop app, web, CDN, media & gateway (*.discord.com etc.)" },
+  roblox: { name: "Roblox", category: "Chat & Gaming", description: "Web, client, API & authentication (*.roblox.com)" },
+  mediafire: { name: "MediaFire", category: "File Sharing", description: "Main site & dynamic download servers (*.mediafire.com)" },
+  gofile: { name: "GoFile", category: "File Sharing", description: "Main site, API & storage servers (*.gofile.io)" },
+  file_share: { name: "File & Paste Sharing", category: "Community Pack", description: "Pastebin, Imgur, Pixeldrain, MEGA and commonly blocked services" },
+  social_media: { name: "Social & Media", category: "Community Pack", description: "Wattpad, SoundCloud, Reddit, Telegram Web" },
+  dev_archive: { name: "Developer & Archive", category: "Community Pack", description: "Archive.org, Wikipedia, Medium, Wikimedia" },
+  tr_social_crisis: { name: "Social Media Crisis Pack", category: "Crisis & Social Media", description: "Instagram, YouTube, WhatsApp, Ekşi Sözlük, X, TikTok & Telegram access/throttling protection" }
+};
+
+const EN_STATIC = {
+  "Servis kontrol ediliyor…": "Checking service…",
+  "Ayarlar · Sistem & Kalkan": "Settings · System & Shield",
+  "Ayarlar": "Settings",
+  "Simge durumuna küçült": "Minimize",
+  "Ekranı kapla / Geri yükle": "Maximize / Restore",
+  "Ekranı kapla": "Maximize",
+  "Kapat": "Close",
+  "Sieve'i Aç": "Start Sieve",
+  "Sieve'i Kapat": "Stop Sieve",
+  "GSB Modu": "GSB Mode",
+  "Sanal LAN": "Virtual LAN",
+  "Oyun ›": "Games ›",
+  "Paylaşım ›": "Share ›",
+  "Ana Sayfa & Sağlık": "Home & Health",
+  "Siteler & CDN": "Sites & CDN",
+  "DNS & Şeffaflık": "DNS & Transparency",
+  "Öneri / Ulaş": "Feedback",
+  "GitHub üzerinden özellik öner veya hata bildir": "Suggest a feature or report a bug on GitHub",
+  "Geliştiricinin GitHub hesabı": "Developer's GitHub profile",
+  "Kahve Ismarla ✨": "Buy Me a Coffee ✨",
+  "Projeyi destekle: https://buymeacoffee.com/bykyo": "Support the project: https://buymeacoffee.com/bykyo",
+  "SieveService henüz kurulu veya çalışır değil. Tek tıkla hazırlayıp bağlanabilirsiniz.": "SieveService is not installed or running yet. Set up and connect in one click.",
+  "Tek Tıkla Hazırla & Bağlan": "One-Click Setup & Connect",
+  "Yeni Sieve güncellemesi hazır!": "A new Sieve update is ready!",
+  "Şimdi Güncelle": "Update Now",
+  "Hızlı Başlangıç Sihirbazı": "Quick Start Wizard",
+  "Önerilen Kurulumu Uygula": "Apply Recommended Setup",
+  "Sieve Koruması Kapalı": "Sieve Protection Off",
+  "Akıllı Otomatik mod web siteleri için bağlantı yöntemini seçer. Kalkan kapsamındaki oyunlar ve bankalar doğrudan bağlanır.": "Smart Auto selects the best bypass method for websites. Shielded games and banks connect directly.",
+  "Bağlan": "Connect",
+  "GSBWiFi · KYK yurt ağı": "GSBWiFi · KYK Dormitory Network",
+  "Yurt ağına bağlandıktan sonra DNS seçimini ve tarayıcı proxy ayarını tek tıkla yap.": "After connecting to the dorm Wi-Fi, configure DNS and browser proxy in one click.",
+  "GSB girişi": "GSB Login",
+  "Geri al": "Restore",
+  "Hızı ölç · 4 MB": "Speed Test · 4 MB",
+  "Cloudflare üzerinden doğrudan ve Sieve ile indirme karşılaştırması": "Compare direct vs. Sieve download speed via Cloudflare",
+  "GSBWiFi’yi kur": "Set up GSBWiFi",
+  "GSBWiFi’ye bağlanınca profili etkinleştir": "Enable profile automatically when joining GSBWiFi",
+  "Bağlantı geçmişi": "Connection History",
+  "Bağlantı kalitesi ve hız": "Connection Quality & Speed",
+  "Ölçüm türü": "Metric Type",
+  "Tüm ölçümler": "All metrics",
+  "İndirme hızı": "Download speed",
+  "Bağlantı gecikmesi": "Connection latency",
+  "Yenile": "Refresh",
+  "Zaman": "Time",
+  "Ölçüm": "Metric",
+  "Doğrudan": "Direct",
+  "Son 120 kayıt bu bilgisayarda tutulur. Gecikme, Sieve üzerinden kurulan bağlantıların oturum ortalamasıdır. Hız yalnızca ölçüm başlattığında kaydedilir.": "Last 120 records are kept locally. Latency is the session average of Sieve connections. Speed is only recorded when you run a test.",
+  "Aktif Bağlantı": "Active Connections",
+  "Ort. Gecikme": "Avg. Latency",
+  "Aşılan İstek": "Bypassed Requests",
+  "Servis RAM": "Service RAM",
+  "Çalışma Modu": "Operation Mode",
+  "Akıllı Otomatik": "Smart Auto",
+  "Yalnızca Seçili": "Selected Only",
+  "Akıllı Otomatik mod, fail-open PAC Proxy ile listeye eklemeden (boykot/yeni domainler dahil) SNI engelli siteleri açar.": "Smart Auto uses a fail-open PAC proxy to unblock SNI-filtered sites automatically without adding them manually.",
+  "ISS Profili": "ISP Profile",
+  "Otomatik (Önerilen)": "Auto (Recommended)",
+  "GSBWIFI (KYK Yurt Ağı)": "GSBWIFI (Dormitory Wi-Fi)",
+  "Hattına göre en hızlı açılan TLS strateji sırasını öne alır.": "Prioritizes the fastest TLS bypass strategy order for your ISP.",
+  "Aşma Gücü": "Bypass Strength",
+  "Turbo (En Hızlı)": "Turbo (Fastest)",
+  "Dengeli (Güvenli TLS · Önerilen)": "Balanced (Safe TLS · Recommended)",
+  "Güçlü (Eski Hat / OOB dahil)": "Strong (Legacy Line / Includes OOB)",
+  "OOB yalnızca Güçlü modda ve yerel PC'de açılır; Hotspot cihazlarında kapalı tutulur.": "OOB is only enabled in Strong mode on this PC and stays disabled for Hotspot devices.",
+  "Popüler Siteleri Toplu Test Et": "Batch Test Popular Sites",
+  "Toplu Test Et": "Run Batch Test",
+  "Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük ve WhatsApp için GSBWiFi modunda HTTPS yanıtını, diğer modlarda TLS bağlantısını kontrol eder.": "Tests Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük, and WhatsApp (HTTPS in GSBWiFi mode, TLS otherwise).",
+  "3 Saniyelik Hat & Sistem Sağlık Taraması": "3-Second Line & System Health Scan",
+  "Önerileni Uygula": "Apply Recommended",
+  "Şimdi Tara": "Scan Now",
+  "Reklam Engelleyici": "Ad Blocker",
+  "Kapalı": "Off",
+  "Açıldığında hem bu bilgisayarda hem de Hotspot'a bağlanan tüm telefon, tablet ve TV cihazlarında reklam ve izleyici ağlarını DNS + Proxy seviyesinde engeller.": "When enabled, blocks ads and trackers at DNS + Proxy level on both this PC and all phones, tablets, and TVs connected to Hotspot.",
+  "Discord Tanısı & Masaüstü Güncelleme Köprüsü": "Discord Diagnostics & Desktop Update Bridge",
+  "Discord Tanısı": "Discord Diagnostics",
+  "Kapalı · Kök sertifika kurmaz, mesajlarınızı çözmez; yalnızca güncelleme kontrolünü TLS 1.3 ile geçirir.": "Off · Installs no root CA and never decrypts messages; only routes update checks over TLS 1.3.",
+  "İstediğin Engelli Siteyi Ekle & Bağlantıyı Test Et": "Add Any Blocked Site & Test Connection",
+  "Tüm Stratejileri Sıfırla": "Reset All Strategies",
+  "Örn: instagram.com, discord.com, gofile.io veya tam link": "e.g. instagram.com, discord.com, gofile.io or full URL",
+  "Bağlantıyı Test Et": "Test Connection",
+  "Ekle & Aç": "Add & Unblock",
+  "Bu Site Yarım Açılıyor — Eksik CDN / Alt Domain Yakalayıcı": "Site Half-Loading? — Missing CDN / Subdomain Finder",
+  "Son 30 sn DNS Akışını Tara": "Scan Last 30s DNS Traffic",
+  "Bir site eksik veya kırık açılıyorsa siteyi yenile, ardından bu butona bas. Liste dışı kalıp DPI'a takılan CDN/API domainlerini bulup tek tıkla ekletir.": "If a site loads broken or incomplete, reload it and click here to find blocked CDN/API domains and add them in one click.",
+  "Sitelerde Ara & Filtrele": "Search & Filter Sites",
+  "Hazır paketler veya özel siteler içinde ara (ör: discord, mediafire, gofile)…": "Search built-in packs or custom sites (e.g. discord, mediafire, gofile)…",
+  "Hazır Servis & Topluluk Paketleri": "Built-in Service & Community Packs",
+  "Özel Sitelerim & Gruplarım": "My Custom Sites & Groups",
+  "Windows Mobil Erişim Noktası (Hotspot) Paylaşımı": "Windows Mobile Hotspot Sharing",
+  "Bu bilgisayardaki sansürsüz interneti Hotspot'a bağlanan telefon, tablet ve konsollarla paylaş. Anahtarı açtığında Sieve önce otomatik bağlanır, paylaşımı hazırlar ve Windows Hotspot ayarlarını açar.": "Share uncensored internet with phones, tablets, and consoles connected to your Hotspot. Turning this on connects Sieve, prepares sharing, and opens Windows Hotspot settings.",
+  "1. Sieve Aktif": "1. Sieve Active",
+  "2. Windows Hotspot Açık": "2. Windows Hotspot On",
+  "3. Paylaşım Açık": "3. Sharing Enabled",
+  "Hotspot Durumu": "Hotspot Status",
+  "Aktif Paylaşım IP": "Active Sharing IP",
+  "Bağlı Cihaz": "Connected Devices",
+  "Paylaşım Modu": "Sharing Mode",
+  "DNS + Evrensel Proxy": "DNS + Universal Proxy",
+  "Yalnızca Proxy / PAC": "Proxy / PAC Only",
+  "Portu Kaydet": "Save Port",
+  "Windows Hotspot Ayarları": "Windows Hotspot Settings",
+  "iPhone/iPad iCloud Private Relay atlamasını engelle (kanarya)": "Prevent iPhone/iPad iCloud Private Relay bypass (canary)",
+  "Telefon / Tablet Kolay Kurulum (QR Kod, iOS Profil & PAC)": "Phone / Tablet Easy Setup (QR Code, iOS Profile & PAC)",
+  "QR yükleniyor…": "Loading QR…",
+  "Kopyala": "Copy",
+  "Otomatik Proxy (PAC) Adresi": "Automatic Proxy (PAC) URL",
+  "Manuel HTTP / SOCKS5 Proxy": "Manual HTTP / SOCKS5 Proxy",
+  "Bağlı Hotspot Cihazları": "Connected Hotspot Devices",
+  "0 cihaz": "0 devices",
+  "IP Adresi": "IP Address",
+  "MAC Adresi": "MAC Address",
+  "Proxy İsteği": "Proxy Requests",
+  "Aktif bağlı cihaz yok.": "No active connected devices.",
+  "Sanal LAN & Oyun Odası (Hamachi / Radmin Alternatifi)": "Virtual LAN & Game Room (Hamachi / Radmin Alternative)",
+  "Sürücüsüz · Anti-Cheat Güvenli": "Driverless · Anti-Cheat Safe",
+  "Hazır": "Ready",
+  "1. Oda Kur (Ev Sahibi / Sunucu)": "1. Host Room (Server)",
+  "Kendi bilgisayarında açtığın oyun sunucusunu şifreli davet koduyla arkadaşlarına paylaş.": "Share a game server running on your PC with friends via an encrypted invite code.",
+  "Oyun Önayarları": "Game Presets",
+  "Özel Port…": "Custom Port…",
+  "Oda adı (örn: Kaan Minecraft)": "Room name (e.g. Kaan Minecraft)",
+  "Oyun Portu": "Game Port",
+  "Odayı Kur & Davet Kodu Üret": "Host Room & Generate Invite Code",
+  "2. Odaya Katıl (Arkadaş)": "2. Join Room (Friend)",
+  "sieve-lan://... davet kodunu buraya yapıştırın": "Paste the sieve-lan://... invite code here",
+  "Yerel port (boş = oyun portu)": "Local port (empty = game port)",
+  "Odaya Katıl": "Join Room",
+  "Aktif Sanal LAN Odası": "Active Virtual LAN Room",
+  "Odayı Kapat": "Close Room",
+  "Mod": "Mode",
+  "Gönderilen": "Sent",
+  "Alınan": "Received",
+  "Arkadaşına Göndereceğin Şifreli Davet Kodu": "Encrypted Invite Code to Send Your Friend",
+  "Kodu Kopyala": "Copy Code",
+  "Oyunda Bağlanılacak Yerel Adres": "Local Address to Connect In-Game",
+  "Adresi Kopyala": "Copy Address",
+  "⚠ İnternet hattınızda CGNAT (100.64.x.x) tespit edildi. Aynı yerel ağda çalışır; farklı şehirdeki arkadaşlar için modemden port açma yerine ISS'den CGNAT çıkışı veya statik IP gerekebilir.": "⚠ CGNAT (100.64.x.x) detected on your internet line. Works on local networks; for remote friends, opting out of CGNAT or a static IP from your ISP may be required.",
+  "Sistem Geneli Şifreli DNS (DoH) & Ping Testi": "System-Wide Encrypted DNS (DoH) & Ping Test",
+  "Ping Testi Yap": "Run Ping Test",
+  "DoH Sağlayıcısı": "DoH Provider",
+  "Otomatik (En Hızlı)": "Auto (Fastest)",
+  "AdGuard (Standart)": "AdGuard (Standard)",
+  "AdGuard (Reklam Engellemeli)": "AdGuard (Ad-Blocking)",
+  "Özel DoH / DoT URL": "Custom DoH / DoT URL",
+  "https://dns.ornek.com/dns-query veya tls://1.1.1.1:853": "https://dns.example.com/dns-query or tls://1.1.1.1:853",
+  "Kaydet": "Save",
+  "Tüm sistem DNS sorgularını şifreli DoH ile çöz": "Resolve all system DNS queries over encrypted DoH",
+  "DoH engellenirse otomatik DoT (:853) yedeği kullan": "Automatically fall back to DoT (:853) if DoH is blocked",
+  "DNS zehirlenmesini otomatik algıla": "Automatically detect DNS poisoning",
+  "Split-DNS (Kurumsal / Yerel Ağ Uzantıları — Yerel DHCP DNS'e gider)": "Split-DNS (Corporate / Local Suffixes — Routed to Local DHCP DNS)",
+  "Örn: corp veya nas.ev": "e.g. corp or nas.home",
+  "Ekle": "Add",
+  "Uygulama Bazlı Canlı Trafik & .exe Hariç Tutma Kalkanı": "Per-App Live Traffic & .exe Exclusion Shield",
+  "Temizle": "Clear",
+  "Örn: banka.exe veya vgc.exe": "e.g. bank.exe or vgc.exe",
+  ".exe Hariç Tut": "Exclude .exe",
+  "Saat": "Time",
+  "Uygulama": "App",
+  "Hedef": "Target",
+  "Durum": "Status",
+  "Henüz uygulama trafik kaydı yok.": "No app traffic recorded yet.",
+  "Anti-Cheat & Banka Koruması (Hariç Tutma Kalkanı)": "Anti-Cheat & Banking Protection (Exclusion Shield)",
+  "Anti-Cheat & Oyunlar (Vanguard, EAC, Steam)": "Anti-Cheat & Games (Vanguard, EAC, Steam)",
+  "e-Devlet & Türk Bankaları": "e-Gov & Turkish Banks",
+  "Canlı Akış (Tam Şeffaflık — TLS Şifresi Çözülmez)": "Live Stream (Full Transparency — TLS Is Never Decrypted)",
+  "Duraklat": "Pause",
+  ".txt Dışa Aktar": "Export .txt",
+  "Loglarda ara (ör: discord, tlsrec, hata)…": "Search logs (e.g. discord, tlsrec, error)…",
+  "Tümü": "All",
+  "Aşılanlar": "Bypassed",
+  "Hatalar": "Errors",
+  "İmzalı güncellemeler": "Signed Updates",
+  "GitHub Releases üzerinden yeni derlemeyi bulur. İmza ve dosya özeti doğrulanınca kurulumu sen başlatırsın.": "Checks GitHub Releases for new builds. You start the installation after signature and hash verification.",
+  "https://github.com/kullanıcı/depo": "https://github.com/user/repo",
+  "Sieve GitHub deposu": "Sieve GitHub repository",
+  "Şimdi denetle": "Check Now",
+  "Güncellemeyi kur": "Install Update",
+  "Tepsi açıkken günlük denetle ve imzalı paketi indir": "Check daily in tray and download signed package",
+  "Görünüm, Tema, Dil & Kurulum Sihirbazı": "Appearance, Theme, Language & Setup Wizard",
+  "Renk Teması": "Color Theme",
+  "ByKyo Teması (Varsayılan)": "ByKyo Theme (Default)",
+  "Karanlık Tema": "Dark Theme",
+  "AMOLED Karanlık Tema": "AMOLED Dark Theme",
+  "Tam Aydınlık Tema": "Light Theme",
+  "Sistem Varsayılanı": "System Default",
+  "Yoğunluk": "Density",
+  "Rahat": "Comfortable",
+  "Kompakt": "Compact",
+  "Kurulum Sihirbazını Göster": "Show Setup Wizard",
+  "Geliştiriciye Ulaş & Özellik Öner": "Contact Developer & Suggest Features",
+  "GitHub'da Öneri / Hata Gönder": "Submit Idea / Bug on GitHub",
+  "Yeni bir özellik fikrin varsa veya bir sitede/ağda sorun yaşıyorsan GitHub Issues üzerinden doğrudan geliştiriciye iletebilirsin.": "If you have a feature idea or experience an issue on a site/network, report it directly to the developer via GitHub Issues.",
+  "GSBWIFI (KYK Yurt Ağı) Teşhis & Captive Portal": "GSBWIFI (KYK Dormitory) Diagnostics & Captive Portal",
+  "Yerel Tünel / WARP Tara": "Scan Local Tunnel / WARP",
+  "wifi.gsb.gov.tr Aç": "Open wifi.gsb.gov.tr",
+  "Raporu Kopyala": "Copy Report",
+  "GSBWIFI Ağ Testi": "GSBWIFI Network Test",
+  "GSBWIFI'a bağlanıp giriş yaptıktan sonra testi çalıştırın: captive portal, statik DNS uyarısı, UDP:53, UDP Oyun/STUN ping, DoH vs DoT (:853), yerel tünel ve TLS yanıtlarını raporlar.": "Run after logging into GSBWIFI: reports captive portal, static DNS warning, UDP:53, UDP Game/STUN ping, DoH vs DoT (:853), local tunnels, and TLS responses.",
+  "Bazı bilgisayarlarda DNS değiştirince GSBWIFI hiçbir site açmıyorsa bunu açın; Windows DNS DHCP'de kalır, tarayıcı/Discord yine Sieve'in hızlı dahili DoH'unu kullanır.": "Enable this if changing DNS breaks all sites on GSBWIFI; Windows DNS stays on DHCP while browsers/Discord still use Sieve's fast built-in DoH.",
+  "Davranış, Başlangıç ve Protokol Koruması": "Behavior, Startup & Protocol Protection",
+  "Bilgisayar açılınca / servis başlayınca korumayı otomatik devreye al": "Automatically enable protection on startup / service start",
+  "QUIC / HTTP3 (HTTPS/SVCB) kayıtlarını süz — Chrome & Edge'in DPI aşmalı TLS kullanmasını sağlar": "Filter QUIC / HTTP3 (HTTPS/SVCB) records — ensures Chrome & Edge use DPI-bypassed TLS",
+  "Windows sistem PAC ayarını otomatik yapılandır (Akıllı Mod için önerilir)": "Automatically configure Windows system PAC (recommended for Smart Auto)",
+  "Özel Hariç Tutma Kalkanı (Sieve'in Hiç Dokunmayacağı Siteler)": "Custom Exclusion Shield (Sites Sieve Never Touches)",
+  "İş ağı, özel banka veya istemediğin herhangi bir domaini buraya ekle; Sieve bu domainleri her modda doğrudan geçirir.": "Add work domains, private banks, or any site you want Sieve to pass through directly in every mode.",
+  "Örn: ozelbanka.com.tr veya kurum.local": "e.g. mybank.com or corp.local",
+  "Tünel / Eduroam Modu (BYO: VLESS, HTTPS, SOCKS5, HTTP)": "Tunnel / Eduroam Mode (BYO: VLESS, HTTPS, SOCKS5, HTTP)",
+  "Saf Rust · Sıfır Harici .exe": "Pure Rust · Zero External .exe",
+  "vless://uuid@sunucu:443?security=tls&type=tcp veya socks5://127.0.0.1:40000": "vless://uuid@server:443?security=tls&type=tcp or socks5://127.0.0.1:40000",
+  "Test Et": "Test",
+  "Yönlendirme Modu": "Routing Mode",
+  "Sadece Engelli / IP Kara Delik Siteler (Varsayılan)": "Blocked / IP-Blackholed Sites Only (Default)",
+  "Tüm Web + Torrent Trafiği (Kalkan Hariç · Eduroam İçin Önerilir)": "All Web + Torrent Traffic (Except Shield · Recommended for Eduroam)",
+  "qBittorrent / Torrent SOCKS5 Proxy Ayarı (Eduroam)": "qBittorrent / Torrent SOCKS5 Proxy Setup (Eduroam)",
+  "SOCKS5 Adresini Kopyala": "Copy SOCKS5 Address",
+  "Ağ Adaptörleri & Çakışma Taraması": "Network Adapters & Conflict Scan",
+  "Taranıyor…": "Scanning…",
+  "Yeniden Tara": "Rescan",
+  "Ayar Yedeği & Teşhis Raporu": "Config Backup & Diagnostic Report",
+  "Ayarlarını JSON olarak kopyalayabilir, başka bilgisayardan içe aktarabilir veya sorun bildirirken kullanabileceğin gizli bilgiden arındırılmış teşhis raporunu panoya alabilirsin.": "Copy your config as JSON, import from another PC, or copy a sanitized diagnostic report to share when reporting issues.",
+  "Ayarları Dışa Aktar (JSON Kopyala)": "Export Config (Copy JSON)",
+  "Ayarları İçe Aktar": "Import Config",
+  "Teşhis Raporunu Kopyala": "Copy Diagnostic Report",
+  "Dışa aktarılan Sieve JSON ayarını buraya yapıştırın…": "Paste exported Sieve JSON config here…",
+  "İçe Aktar ve Uygula": "Import & Apply",
+  "Vazgeç": "Cancel",
+  "Güvenlik, Kurtarma ve Açık Kaynak Şeffaflığı": "Security, Recovery & Open-Source Transparency",
+  "DNS Önbelleğini Temizle": "Flush DNS Cache",
+  "DNS & PAC Acil Sıfırla": "Emergency DNS & PAC Reset",
+  "Öğrenilen Stratejileri Sıfırla": "Reset Learned Strategies",
+  "Bağlantı hazırlanıyor…": "Preparing connection…",
+  "Hazırla ve Bağlan": "Setup & Connect",
+  "1. Servis": "1. Service",
+  "2. DNS (DoH)": "2. DNS (DoH)",
+  "3. Strateji": "3. Strategy",
+  "4. Bağlantı": "4. Connection",
+  "Onay": "Confirm",
+  "Onayla": "Confirm"
+};
+
+// Rich HTML elements containing inline <b> / <span class="mono"> / <br>
+const EN_RICH = [
+  { sel: "#onboardingCard .card-sub", en: 'Find the fastest DoH server in one click and start protection with <b>Smart Auto + DoT Fallback + Anti-Cheat Shield</b>.' },
+  { sel: "#healthBody .card-sub", en: 'Click <b>Scan Now</b> to check ISP DNS poisoning, IPv6 DNS leaks, Chrome/Edge/Brave/Firefox DoH settings, fastest DoH, and best DPI strategy in one click.' },
+  { sel: "#view-home .card:last-of-type > .card-sub", en: 'If Discord opens in your browser but the desktop app gets stuck on <span class="mono">Checking for updates</span>, enable the local TLS 1.3 + DPI bypass bridge <b>without installing a root CA</b>.' },
+  { sel: "#view-sites .card:first-of-type > .card-sub", en: 'Enter any blocked site (e.g. <span class="mono">instagram.com</span>, <span class="mono">discord.com</span>, <span class="mono">gofile.io</span>). Click <b>Test Connection</b> to check live access, then <b>Add &amp; Unblock</b> to protect all subdomains (<span class="mono">*.site.com</span>).' },
+  { sel: "#view-lan .card:first-of-type .card-sub", en: 'Host an end-to-end <b>ChaCha20-Poly1305 encrypted</b> LAN game room with friends without virtual network drivers (no TAP/TUN, 100% Vanguard/EAC safe). Host starts a room (UPnP opens port automatically); friends paste the invite code and connect to <span class="mono">127.0.0.1</span> in-game.' },
+  { sel: "#view-lan .grid-2 .card:nth-child(2) > .card-sub", en: 'Paste the <span class="mono">sieve-lan://...</span> invite code from the host; Sieve opens a local bridge on <span class="mono">127.0.0.1</span>.' },
+  { sel: "#view-dns .card:nth-child(2) > .card-sub", en: 'Exclude anti-cheat or banking apps directly by their <b>.exe</b> name, even on shared CDNs.' },
+  { sel: "#view-hotspot .grid-2 > div:first-child > .card-sub:last-child", en: 'Security shield: Only binds to the Hotspot subnet (<span class="mono">192.168.137.0/24</span>) and optionally your home LAN; never listens on <span class="mono">0.0.0.0</span> and blocks phones from reaching local PC services (SSRF protection).' },
+  { sel: "#view-hotspot label:has(#lanShareCheck) > span", en: 'Also share proxy with devices on the same Wi-Fi (Home LAN)<br><span class="card-sub" style="font-size:11px;">Only enable on trusted home networks; keep off on public/cafe Wi-Fi.</span>' },
+  { sel: "#view-hotspot .card:nth-child(2) .row-nowrap > div:last-child > div:first-child > .card-sub", en: 'Mobile Setup Portal (QR opens this URL · includes iOS <span class="mono">.mobileconfig</span>)' },
+  { sel: "#view-hotspot .card:nth-child(2) .row-nowrap > div:last-child > .card-sub:last-child", en: '<b>1.</b> Open Windows Settings → Network &amp; Internet → <b>Mobile hotspot</b>.<br><b>2.</b> Scan the QR code on your phone to download the iPhone profile or copy the Android PAC URL from <b>/setup</b>.<br><b>Tip:</b> <b>Proxy/PAC mode works 100%</b> even if Android <i>Private DNS</i> or iPhone <i>Private Relay</i> is on!' },
+  { sel: "#view-system label:has(#skipSystemDnsCheck) > span", en: '<b>GSBWIFI Safe DNS Mode</b> — Do not touch Windows DNS (PAC/Proxy + built-in DoH only)' },
+  { sel: "#view-system label:has(#minTrayCheck) > span", en: 'Unload UI completely from memory when closing the window (minimize to tray — <b>0 MB UI RAM</b>)' },
+  { sel: "#view-system label:has(#ipv6Check) > span", en: 'IPv6 DNS leak protection (<span class="mono">[::1]:53</span> redirection)' },
+  { sel: "#view-system .card:nth-child(7) > .card-sub", en: 'Disabled by default. On Eduroam, KYK, or strict firewalled networks, connect your own VPS/tunnel link (<span class="mono">vless://</span> TLS TCP/WS, <span class="mono">https://</span>, <span class="mono">socks5://</span>, <span class="mono">http://</span>).' },
+  { sel: "#view-system .card:nth-child(7) .card-sub:last-child", en: '1. Enter your <span class="mono">vless://</span> or <span class="mono">socks5://</span> tunnel above and select <b>All Web + Torrent</b> mode.<br>2. In qBittorrent → <b>Settings → Connection → Proxy Server</b>, set Type: <b>SOCKS5</b>, Host: <span class="mono">127.0.0.1</span>, Port: <span class="mono" id="qbitPortLabel">8080</span>.<br>3. Check "Use proxy for peer connections" and save.' },
+  { sel: "#view-system .card:last-of-type > .card-sub", en: 'Sieve v1 invokes zero <span class="mono">netsh.exe</span> / <span class="mono">schtasks.exe</span> / <span class="mono">powershell.exe</span> child shells at runtime; all DNS, Firewall, and service operations use native Windows Win32/COM APIs. On shutdown, the <span class="mono">PRESHUTDOWN</span> hook reliably restores DNS and PAC settings.' }
+];
+
+const origTextNodes = new Map();
+const origAttrs = new Map();
+const origRichHtml = new Map();
+let domCaptured = false;
+
+function captureOriginalDom() {
+  if (domCaptured) return;
+  domCaptured = true;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = walker.nextNode())) {
+    const p = n.parentElement;
+    if (!p || p.tagName === "SCRIPT" || p.tagName === "STYLE") continue;
+    const raw = n.nodeValue;
+    const trimmed = raw.trim();
+    if (trimmed && EN_STATIC[trimmed]) {
+      origTextNodes.set(n, raw);
+    }
+  }
+  document.querySelectorAll("[placeholder], [title], [aria-label]").forEach(elNode => {
+    const rec = {};
+    for (const attr of ["placeholder", "title", "aria-label"]) {
+      const v = elNode.getAttribute(attr);
+      if (v && EN_STATIC[v.trim()]) rec[attr] = v;
+    }
+    if (Object.keys(rec).length) origAttrs.set(elNode, rec);
+  });
+  EN_RICH.forEach(item => {
+    const node = document.querySelector(item.sel);
+    if (node) origRichHtml.set(item.sel, node.innerHTML);
+  });
+}
+
+function applyLanguageToDom() {
+  captureOriginalDom();
+  const en = isEn();
+  document.documentElement.lang = currentLang;
+
+  for (const [node, orig] of origTextNodes.entries()) {
+    if (!node.isConnected) continue;
+    const trimmed = orig.trim();
+    if (en && EN_STATIC[trimmed]) {
+      node.nodeValue = orig.replace(trimmed, EN_STATIC[trimmed]);
+    } else {
+      node.nodeValue = orig;
+    }
+  }
+  for (const [elNode, rec] of origAttrs.entries()) {
+    if (!elNode.isConnected) continue;
+    for (const [attr, orig] of Object.entries(rec)) {
+      elNode.setAttribute(attr, en ? (EN_STATIC[orig.trim()] || orig) : orig);
+    }
+  }
+  EN_RICH.forEach(item => {
+    const node = document.querySelector(item.sel);
+    if (!node) return;
+    if (en) node.innerHTML = item.en;
+    else if (origRichHtml.has(item.sel)) node.innerHTML = origRichHtml.get(item.sel);
+  });
+
+  // Update language button & dropdown
+  const trSpan = document.getElementById("langOptTr");
+  const enSpan = document.getElementById("langOptEn");
+  if (trSpan && enSpan) {
+    trSpan.classList.toggle("lang-dim", en);
+    enSpan.classList.toggle("lang-dim", !en);
+  }
+  const lSel = document.getElementById("langSelect");
+  if (lSel) lSel.value = currentLang;
+
+  // Update active page title
+  const activeTabBtn = document.querySelector(".nav-btn.active, .qc-tile.active, .tb-btn.settings.active");
+  const activeTab = activeTabBtn?.dataset?.tab || "home";
+  const titles = getTabTitles();
+  if (titles[activeTab]) document.getElementById("pageTitle").textContent = titles[activeTab];
+}
+
+async function setLanguage(lang, persist = true) {
+  const next = lang === "en" ? "en" : "tr";
+  currentLang = next;
+  try { localStorage.setItem("sieve_lang", next); } catch {}
+  applyLanguageToDom();
+  if (cfg) {
+    renderGsb();
+    renderProfiles();
+    renderCustomGroups();
+    renderCustomShieldChips();
+    renderSplitSuffixChips();
+    renderExcludedAppChips();
+    refreshDiscordBridgeStatus();
+    if (lastStatus) applyStatusToUi(lastStatus);
+    if (loadedTabs.has("lan")) refreshVirtualLan();
+    if (loadedTabs.has("hotspot")) refreshHotspot();
+    if (loadedTabs.has("dns")) { refreshShield(); refreshAppTraffic(); }
+    if (loadedTabs.has("system")) refreshSystemInfo();
+    if (!document.getElementById("historyPanel")?.hidden) renderHistory();
+  }
+  if (persist && cfg) {
+    await saveUiPref("language", next);
+  }
+}
 
 function askConfirm(title, message, okLabel = "Onayla", danger = false) {
   return new Promise((resolve) => {
@@ -2003,10 +2418,10 @@ function resolveStrategyBadge(domain) {
 
 function localizeCdnStatus(status) {
   switch (status) {
-    case "blocked_by_dpi": return { label: "DPI Engelli", cls: "amber" };
-    case "failed_or_reset": return { label: "Hata / Reset", cls: "red" };
-    case "open": return { label: "Açık", cls: "green" };
-    default: return { label: String(status || "Bilinmiyor"), cls: "" };
+    case "blocked_by_dpi": return { label: L("DPI Engelli", "DPI Blocked"), cls: "amber" };
+    case "failed_or_reset": return { label: L("Hata / Reset", "Error / Reset"), cls: "red" };
+    case "open": return { label: L("Açık", "Open"), cls: "green" };
+    default: return { label: String(status || L("Bilinmiyor", "Unknown")), cls: "" };
   }
 }
 
@@ -2046,21 +2461,24 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-const TAB_TITLES = {
-  home: "Ana Sayfa & Sağlık",
-  sites: "Siteler & CDN",
-  hotspot: "Hotspot Paylaşım",
-  lan: "Sanal LAN (Oyun)",
-  dns: "DNS & Şeffaflık",
-  system: "Ayarlar · Sistem & Kalkan"
-};
+function getTabTitles() {
+  return {
+    home: L("Ana Sayfa & Sağlık", "Home & Health"),
+    sites: L("Siteler & CDN", "Sites & CDN"),
+    hotspot: L("Hotspot Paylaşım", "Hotspot Sharing"),
+    lan: L("Sanal LAN (Oyun)", "Virtual LAN (Games)"),
+    dns: L("DNS & Şeffaflık", "DNS & Transparency"),
+    system: L("Ayarlar · Sistem & Kalkan", "Settings · System & Shield")
+  };
+}
 
 function switchTab(tab) {
   if (!tab || !document.getElementById("view-" + tab)) return;
   document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.getElementById("view-" + tab).classList.add("active");
-  document.getElementById("pageTitle").textContent = TAB_TITLES[tab] || tab;
+  const titles = getTabTitles();
+  document.getElementById("pageTitle").textContent = titles[tab] || tab;
   loadedTabs.add(tab);
   if (tab === "sites") refreshStrategies();
   if (tab === "hotspot") refreshHotspot();
@@ -2122,12 +2540,14 @@ document.getElementById("clearTrafficBtn").addEventListener("click", async () =>
 });
 document.getElementById("pauseLogsBtn").addEventListener("click", () => {
   logsPaused = !logsPaused;
-  document.getElementById("pauseLogsBtn").textContent = logsPaused ? "Devam Et" : "Duraklat";
+  document.getElementById("pauseLogsBtn").textContent = logsPaused ? L("Devam Et", "Resume") : L("Duraklat", "Pause");
   if (!logsPaused) renderLogs();
 });
 document.getElementById("exportLogsBtn").addEventListener("click", exportLogsTxt);
 document.getElementById("themeSelect").addEventListener("change", (e) => saveUiPref("theme", e.target.value));
 document.getElementById("densitySelect").addEventListener("change", (e) => saveUiPref("density", e.target.value));
+document.getElementById("langSelect").addEventListener("change", (e) => setLanguage(e.target.value, true));
+document.getElementById("langToggleBtn").addEventListener("click", () => setLanguage(isEn() ? "tr" : "en", true));
 document.getElementById("resetOnboardingBtn").addEventListener("click", async () => {
   await saveUiPref("onboarding_completed", false);
   document.querySelector('.nav-btn[data-tab="home"]')?.click();
@@ -2294,6 +2714,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 async function init() {
+  applyLanguageToDom();
   // Tell native host immediately that the dark UI shell is parsed so splash swaps cleanly!
   rpc("ui_ready").catch(() => {});
   try {
@@ -2342,22 +2763,30 @@ async function init() {
 }
 
 function applyUiPrefs() {
-  const prefs = cfg?.ui_prefs || { theme: "bykyo", density: "comfortable", onboarding_completed: false };
+  const prefs = cfg?.ui_prefs || { theme: "bykyo", density: "comfortable", language: "tr", onboarding_completed: false };
   const theme = prefs.theme || "bykyo";
   const density = prefs.density || "comfortable";
+  const lang = prefs.language === "en" ? "en" : "tr";
   document.documentElement.setAttribute("data-theme", theme);
   document.documentElement.setAttribute("data-density", density);
   const tSel = document.getElementById("themeSelect");
   const dSel = document.getElementById("densitySelect");
+  const lSel = document.getElementById("langSelect");
   if (tSel) tSel.value = theme;
   if (dSel) dSel.value = density;
+  if (lSel) lSel.value = lang;
+  if (lang !== currentLang) {
+    currentLang = lang;
+    try { localStorage.setItem("sieve_lang", lang); } catch {}
+  }
+  applyLanguageToDom();
   document.getElementById("onboardingCard").style.display = prefs.onboarding_completed ? "none" : "block";
   rpc("set_window_theme", { theme }).catch(() => {});
 }
 
 async function saveUiPref(key, value) {
   if (!cfg) return;
-  cfg.ui_prefs = cfg.ui_prefs || { theme: "dark", density: "comfortable", onboarding_completed: false };
+  cfg.ui_prefs = cfg.ui_prefs || { theme: "bykyo", density: "comfortable", language: "tr", onboarding_completed: false };
   cfg.ui_prefs[key] = value;
   applyUiPrefs();
   await saveConfig();
@@ -2489,7 +2918,7 @@ function renderSplitSuffixChips() {
   box.textContent = "";
   const list = cfg?.split_dns_suffixes || [];
   if (!list.length) {
-    box.appendChild(el("span", { class: "card-sub" }, "Split-DNS uzantısı yok."));
+    box.appendChild(el("span", { class: "card-sub" }, L("Split-DNS uzantısı yok.", "No Split-DNS suffixes.")));
     return;
   }
   list.forEach(sfx => {
@@ -2524,7 +2953,7 @@ function renderExcludedAppChips() {
   box.textContent = "";
   const list = cfg?.exclusion_shield?.excluded_apps || [];
   if (!list.length) {
-    box.appendChild(el("span", { class: "card-sub" }, "Hariç tutulan .exe yok."));
+    box.appendChild(el("span", { class: "card-sub" }, L("Hariç tutulan .exe yok.", "No excluded .exe apps.")));
     return;
   }
   list.forEach(app => {
@@ -2613,19 +3042,22 @@ async function updateAction(command, fromAutoToggle = false) {
     updateEl("Auto").checked = !!result.enabled;
     updateEl("Build").textContent = "v1 · Derleme " + result.build;
     updateEl("Install").hidden = !readyBuild;
-    if (readyBuild) updateEl("Install").textContent = "Derleme " + readyBuild + " kur";
+    if (readyBuild) updateEl("Install").textContent = L("Derleme " + readyBuild + " kur", "Install Build " + readyBuild);
     const uBanner = document.getElementById("updateBanner");
     const uBannerText = document.getElementById("updateBannerText");
     if (uBanner && uBannerText) {
       if (readyBuild) {
-        uBannerText.textContent = `Yeni Sieve güncellemesi hazır (Derleme ${readyBuild})! İmzası doğrulandı, tek tıkla kurabilirsiniz.`;
+        uBannerText.textContent = L(
+          `Yeni Sieve güncellemesi hazır (Derleme ${readyBuild})! İmzası doğrulandı, tek tıkla kurabilirsiniz.`,
+          `New Sieve update ready (Build ${readyBuild})! Signature verified — click to install.`
+        );
         uBanner.classList.add("show");
       } else {
         uBanner.classList.remove("show");
       }
     }
-    info.textContent = !savedRepo ? "Yayın deposu ayarlanmadı. Ağ isteği yapılmaz." :
-      (result.message || "Kaynak kaydedildi.") + (result.checked ? " · " + new Date(result.checked*1000).toLocaleString("tr-TR") : "");
+    info.textContent = !savedRepo ? L("Yayın deposu ayarlanmadı. Ağ isteği yapılmaz.", "Release repo not configured. No network requests made.") :
+      (result.message || L("Kaynak kaydedildi.", "Source saved.")) + (result.checked ? " · " + new Date(result.checked*1000).toLocaleString(locale()) : "");
   } catch (e) {
     if (fromAutoToggle) updateEl("Auto").checked = !prevAuto;
     info.textContent = e.message;
@@ -2643,7 +3075,7 @@ let historyRequest = 0;
 let historyError = "";
 const historyEl = suffix => document.getElementById("history" + suffix);
 function formatHistoryRate(value) {
-  return Number.isFinite(value) ? value.toLocaleString("tr-TR", { maximumFractionDigits:2 }) + " Mbps" : "—";
+  return Number.isFinite(value) ? value.toLocaleString(locale(), { maximumFractionDigits:2 }) + " Mbps" : "—";
 }
 function renderHistory() {
   if (historyError) return;
@@ -2652,9 +3084,9 @@ function renderHistory() {
   const body = historyEl("Rows");
   body.textContent = "";
   const latest = entries.find(e => e.kind === "speed");
-  historyEl("Summary").textContent = entries.length === 0 ? "Henüz bu türde ölçüm yok." :
-    (latest ? "Son indirme · Doğrudan " + formatHistoryRate(latest.direct_mbps) + " · Sieve " + formatHistoryRate(latest.sieve_mbps)
-      : entries.length + " ölçüm · En yeni kayıt üstte");
+  historyEl("Summary").textContent = entries.length === 0 ? L("Henüz bu türde ölçüm yok.", "No measurements of this type yet.") :
+    (latest ? L("Son indirme · Doğrudan ", "Last download · Direct ") + formatHistoryRate(latest.direct_mbps) + " · Sieve " + formatHistoryRate(latest.sieve_mbps)
+      : entries.length + L(" ölçüm · En yeni kayıt üstte", " records · Newest first"));
   const max = Math.max(1, ...entries.flatMap(e => [e.direct_mbps || 0, e.sieve_mbps || 0]));
   const valueCell = (rate, direct) => {
     const td = el("td", {class:"history-value"}, formatHistoryRate(rate));
@@ -2663,8 +3095,8 @@ function renderHistory() {
   };
   for (const e of entries) {
     const row = el("tr");
-    row.appendChild(el("td", {}, new Date(e.timestamp_ms).toLocaleString("tr-TR", {dateStyle:"short",timeStyle:"short"})));
-    row.appendChild(el("td", {}, e.kind === "speed" ? "Kısa indirme" : e.kind === "dns" ? "DNS yanıtı" : "Kurulum ortalaması"));
+    row.appendChild(el("td", {}, new Date(e.timestamp_ms).toLocaleString(locale(), {dateStyle:"short",timeStyle:"short"})));
+    row.appendChild(el("td", {}, e.kind === "speed" ? L("Kısa indirme", "Quick download") : e.kind === "dns" ? L("DNS yanıtı", "DNS response") : L("Kurulum ortalaması", "Session average")));
     if (e.kind === "speed") {
       row.appendChild(valueCell(e.direct_mbps, true));
       row.appendChild(valueCell(e.sieve_mbps, false));
@@ -2723,17 +3155,28 @@ function renderGsb() {
   const active = installed && lastStatus?.running && lastStatus.skip_system_dns &&
     lastStatus.isp_preset === "gsb_wifi" && cfg.configure_system_pac && cfg.operation_mode === "smart_auto";
   gsbNode("Bar").classList.toggle("active", !!active);
-  gsbNode("Title").textContent = active ? "GSBWiFi · Profil aktif" : installed ? "GSBWiFi · Profil kayıtlı" : "GSBWiFi · KYK yurt ağı";
+  gsbNode("Title").textContent = active
+    ? L("GSBWiFi · Profil aktif", "GSBWiFi · Profile active")
+    : installed
+      ? L("GSBWiFi · Profil kayıtlı", "GSBWiFi · Profile saved")
+      : L("GSBWiFi · KYK yurt ağı", "GSBWiFi · KYK Dormitory Network");
   gsbNode("Info").textContent = active
-    ? "Windows DNS korunur. Ağ değiştirince eski ayarların için “Geri al”ı seç."
-    : "Yurt ağına bağlandıktan sonra DNS seçimini ve tarayıcı proxy ayarını tek tıkla yap.";
+    ? L("Windows DNS korunur. Ağ değiştirince eski ayarların için “Geri al”ı seç.", "Windows DNS is preserved. Click “Restore” when switching networks to recover previous settings.")
+    : L("Yurt ağına bağlandıktan sonra DNS seçimini ve tarayıcı proxy ayarını tek tıkla yap.", "After connecting to the dorm Wi-Fi, configure DNS and browser proxy in one click.");
   gsbNode("Auto").checked = !!cfg?.gsb_auto_enabled;
-  gsbNode("AutoStatus").textContent = cfg?.gsb_auto_enabled ? (lastStatus?.gsb_auto_status || "Ağ kontrol ediliyor…") : "";
+  gsbNode("AutoStatus").textContent = cfg?.gsb_auto_enabled ? (lastStatus?.gsb_auto_status || L("Ağ kontrol ediliyor…", "Checking network…")) : "";
   gsbNode("Undo").hidden = !installed;
   gsbNode("Speed").hidden = !active;
-  gsbNode("Apply").textContent = gsbBusy ? "Hazırlanıyor…" : gsbRetry ? "Tekrar dene" :
-    active ? "Yeniden ayarla" : installed ? "GSBWiFi’yi aç" : "GSBWiFi’yi kur";
-  gsbNode("Speed").textContent = speedBusy ? "Ölçümü iptal et" : "Hızı ölç · 4 MB";
+  gsbNode("Apply").textContent = gsbBusy
+    ? L("Hazırlanıyor…", "Preparing…")
+    : gsbRetry
+      ? L("Tekrar dene", "Try again")
+      : active
+        ? L("Yeniden ayarla", "Reconfigure")
+        : installed
+          ? L("GSBWiFi’yi aç", "Enable GSBWiFi")
+          : L("GSBWiFi’yi kur", "Set up GSBWiFi");
+  gsbNode("Speed").textContent = speedBusy ? L("Ölçümü iptal et", "Cancel test") : L("Hızı ölç · 4 MB", "Speed Test · 4 MB");
   gsbNode("Speed").disabled = prepBusy || gsbBusy;
   for (const id of ["Apply", "Undo", "Auto"]) gsbNode(id).disabled = prepBusy || gsbBusy || speedBusy;
   const sbGsbTile = document.getElementById("sbGsbTile");
@@ -2972,37 +3415,51 @@ async function applyStatusToUi(st) {
     const pbtn = document.getElementById("powerBtn");
     pbtn.classList.toggle("on", running);
     if (!pbtn.disabled) {
-      pbtn.textContent = running ? "Durdur" : "Bağlan";
+      pbtn.textContent = running ? L("Durdur", "Stop") : L("Bağlan", "Connect");
     }
     const sbPbtn = document.getElementById("sidebarPowerBtn");
     const sbPlbl = document.getElementById("sidebarPowerLabel");
     if (sbPbtn && sbPlbl) {
       sbPbtn.classList.toggle("on", running);
       sbPbtn.disabled = pbtn.disabled;
-      sbPlbl.textContent = running ? "Sieve'i Kapat" : "Sieve'i Aç";
+      sbPlbl.textContent = running ? L("Sieve'i Kapat", "Stop Sieve") : L("Sieve'i Aç", "Start Sieve");
     }
 
     const pill = document.getElementById("statusPill");
     if (!connected) {
-      pill.textContent = "Servis Bağlı Değil";
+      pill.textContent = L("Servis Bağlı Değil", "Service Disconnected");
       pill.className = "pill amber";
     } else if (running) {
-      pill.textContent = "Servis Bağlı · Aktif";
+      pill.textContent = L("Servis Bağlı · Aktif", "Service Connected · Active");
       pill.className = "pill green";
     } else {
-      pill.textContent = "Servis Bağlı";
+      pill.textContent = L("Servis Bağlı", "Service Connected");
       pill.className = "pill blue";
     }
 
-    document.getElementById("heroHeading").textContent = running ? "Sieve Koruması Aktif" : "Sieve Koruması Kapalı";
-    let heroDescText = "Engelli siteler otomatik aşılır; oyunlar ve bankalar doğrudan bağlanır.";
+    document.getElementById("heroHeading").textContent = running
+      ? L("Sieve Koruması Aktif", "Sieve Protection Active")
+      : L("Sieve Koruması Kapalı", "Sieve Protection Off");
+    let heroDescText = L(
+      "Engelli siteler otomatik aşılır; oyunlar ve bankalar doğrudan bağlanır.",
+      "Blocked sites are bypassed automatically; games and banks connect directly."
+    );
     if (running && st.skip_system_dns) {
-      heroDescText = `Sistem DNS korunuyor · Aktif kural: ${st.active_rules}`;
+      heroDescText = L(
+        `Sistem DNS korunuyor · Aktif kural: ${st.active_rules}`,
+        `System DNS preserved · Active rules: ${st.active_rules}`
+      );
     } else if (running) {
-      heroDescText = `Yerel DNS ve SNI Proxy aktif · Kural: ${st.active_rules}`;
+      heroDescText = L(
+        `Yerel DNS ve SNI Proxy aktif · Kural: ${st.active_rules}`,
+        `Local DNS & SNI Proxy active · Rules: ${st.active_rules}`
+      );
     }
     if (running && !st.skip_system_dns && st.doh_fail_open) {
-      heroDescText += " [DoH geçici olarak erişilemedi, DHCP DNS devrede.]";
+      heroDescText += L(
+        " [DoH geçici olarak erişilemedi, DHCP DNS devrede.]",
+        " [DoH temporarily unreachable, using DHCP DNS.]"
+      );
     }
     document.getElementById("heroDesc").textContent = heroDescText;
 
@@ -3016,7 +3473,9 @@ async function applyStatusToUi(st) {
     const abToggle = document.getElementById("adBlockToggle");
     const abInfo = document.getElementById("adBlockInfo");
     if (abBadge) {
-      abBadge.textContent = abOn ? `Aktif · ${st.ad_block_count || 0} engellendi` : "Kapalı";
+      abBadge.textContent = abOn
+        ? L(`Aktif · ${st.ad_block_count || 0} engellendi`, `Active · ${st.ad_block_count || 0} blocked`)
+        : L("Kapalı", "Off");
       abBadge.className = "pill " + (abOn ? "green" : "");
     }
     if (abToggle && !abToggle.disabled) abToggle.checked = abOn;
@@ -3030,8 +3489,14 @@ async function applyStatusToUi(st) {
     }
     if (abInfo) {
       abInfo.textContent = abOn
-        ? `Aktif (${st.ad_block_rules || 100}+ reklam/izleyici ağı). Bu PC ve Hotspot'a bağlanan tüm telefon/tablet/TV cihazlarında reklamlar engelleniyor.`
-        : "Açıldığında hem bu bilgisayarda hem de Hotspot'a bağlanan tüm telefon, tablet ve TV cihazlarında reklam ve izleyici ağlarını DNS + Proxy seviyesinde engeller.";
+        ? L(
+            `Aktif (${st.ad_block_rules || 100}+ reklam/izleyici ağı). Bu PC ve Hotspot'a bağlanan tüm telefon/tablet/TV cihazlarında reklamlar engelleniyor.`,
+            `Active (${st.ad_block_rules || 100}+ ad/tracker networks). Blocking ads on this PC and all phones, tablets, and TVs connected to Hotspot.`
+          )
+        : L(
+            "Açıldığında hem bu bilgisayarda hem de Hotspot'a bağlanan tüm telefon, tablet ve TV cihazlarında reklam ve izleyici ağlarını DNS + Proxy seviyesinde engeller.",
+            "When enabled, blocks ads and trackers at DNS + Proxy level on both this PC and all phones, tablets, and TVs connected to Hotspot."
+          );
     }
 
     updateHotspotReadiness();
@@ -3041,11 +3506,14 @@ async function applyStatusToUi(st) {
         setPrepDrawer({
           show: true,
           state: "warn",
-          title: "Arka plan servisi hazır değil",
-          detail: "Bağlanmak için Sieve servisi başlatılacak, en hızlı DoH ve DPI stratejisi otomatik ayarlanacak.",
+          title: L("Arka plan servisi hazır değil", "Background service is not ready"),
+          detail: L(
+            "Bağlanmak için Sieve servisi başlatılacak, en hızlı DoH ve DPI stratejisi otomatik ayarlanacak.",
+            "Sieve service will be started and the fastest DoH & DPI strategy will be configured automatically."
+          ),
           pct: 12,
           steps: { svc: "active" },
-          actionLabel: "Hazırla ve Bağlan",
+          actionLabel: L("Hazırla ve Bağlan", "Setup & Connect"),
           onAction: () => prepareAndConnect(false)
         });
       } else if (connected) {
@@ -3069,7 +3537,7 @@ async function prepareAndConnect(isRepair = false) {
   const actionBtn = document.getElementById("prepActionBtn");
   pbtn.disabled = true;
   actionBtn.disabled = true;
-  pbtn.textContent = isRepair ? "Onarılıyor…" : "Başlatılıyor…";
+  pbtn.textContent = isRepair ? L("Onarılıyor…", "Repairing…") : L("Başlatılıyor…", "Starting…");
 
   let activeSteps = { svc: "active" };
   let needFullPrep = isRepair || (lastStatus?.service_connected === false);
@@ -3172,12 +3640,12 @@ async function prepareAndConnect(isRepair = false) {
     setPrepDrawer({
       show: true,
       state: "ok",
-      title: "Bağlandı! Sieve koruması aktif.",
-      detail: "DNS, SNI ve fail-open PAC geçidi çalışıyor. Artık engelli sitelere doğrudan girebilirsiniz.",
+      title: L("Bağlandı! Sieve koruması aktif.", "Connected! Sieve protection is active."),
+      detail: L("DNS, SNI ve fail-open PAC geçidi çalışıyor. Artık engelli sitelere doğrudan girebilirsiniz.", "DNS, SNI, and fail-open PAC gateway are running. You can now access blocked sites directly."),
       pct: 100,
       steps: activeSteps
     });
-    toast("Sieve aktif!");
+    toast(L("Sieve aktif!", "Sieve is active!"));
     prepAutoHideTimer = setTimeout(() => {
       if (!prepBusy) setPrepDrawer({ show: false });
       prepAutoHideTimer = null;
@@ -3219,11 +3687,11 @@ async function toggleEngine() {
     return;
   }
   pbtn.disabled = true;
-  pbtn.textContent = "Durduruluyor…";
+  pbtn.textContent = L("Durduruluyor…", "Stopping…");
   try {
     await rpc("stop_engine");
     setPrepDrawer({ show: false });
-    toast("Sieve durduruldu, DNS/PAC geri yüklendi.");
+    toast(L("Sieve durduruldu, DNS/PAC geri yüklendi.", "Sieve stopped, DNS/PAC restored."));
   } catch (e) {
     toast(e.message, true);
   } finally {
@@ -3235,29 +3703,29 @@ async function toggleEngine() {
 async function saveConfig() {
   try {
     await rpc("update_config", cfg);
-    toast("Ayarlar kaydedildi.");
+    toast(L("Ayarlar kaydedildi.", "Settings saved."));
     return true;
   } catch (e) {
     const msg = String(e.message || "");
     if (msg.includes("ADMIN_REQUIRED:")) {
       const ok = await askConfirm(
-        "Yönetici Onayı Gerekli",
-        "Bu güvenlik hassasiyetli ayar değişikliği için Windows Yönetici (UAC) onayı gerekiyor. Devam edilsin mi?",
-        "Yönetici Olarak Uygula"
+        L("Yönetici Onayı Gerekli", "Administrator Approval Required"),
+        L("Bu güvenlik hassasiyetli ayar değişikliği için Windows Yönetici (UAC) onayı gerekiyor. Devam edilsin mi?", "This security-sensitive setting requires Windows Administrator (UAC) approval. Continue?"),
+        L("Yönetici Olarak Uygula", "Apply as Administrator")
       );
       if (ok) {
         try {
           await rpc("elevate_apply_config", cfg);
           cfg = await rpc("get_config");
           applyConfigToUi();
-          toast("Ayarlar yönetici onayıyla uygulandı.");
+          toast(L("Ayarlar yönetici onayıyla uygulandı.", "Settings applied with administrator approval."));
           return true;
         } catch (elevErr) {
-          toast("Uygulanamadı: " + elevErr.message, true);
+          toast(L("Uygulanamadı: ", "Failed to apply: ") + elevErr.message, true);
         }
       }
     } else {
-      toast("Kaydedilemedi: " + msg, true);
+      toast(L("Kaydedilemedi: ", "Failed to save: ") + msg, true);
     }
     try {
       cfg = await rpc("get_config");
@@ -3324,7 +3792,7 @@ function renderCustomShieldChips() {
   box.textContent = "";
   const list = cfg?.exclusion_shield?.custom_exclusions || [];
   if (!list.length) {
-    box.appendChild(el("span", { class: "card-sub" }, "Henüz özel hariç tutma eklenmedi."));
+    box.appendChild(el("span", { class: "card-sub" }, L("Henüz özel hariç tutma eklenmedi.", "No custom exclusions added yet.")));
     return;
   }
   list.forEach(domain => {
@@ -3394,14 +3862,14 @@ async function refreshDiscordBridgeStatus() {
     const port = cfg?.discord_bridge_port || 18444;
     if (!clients.length) {
       info.textContent = enabled
-        ? `Köprü aktif (127.0.0.1:${port}) · Kurulu Discord masaüstü profili bulunamadı.`
-        : "Kapalı · Kurulu Discord masaüstü profili bulunamadı (yine de köprüyü açabilirsiniz).";
+        ? L(`Köprü aktif (127.0.0.1:${port}) · Kurulu Discord masaüstü profili bulunamadı.`, `Bridge active (127.0.0.1:${port}) · No installed Discord desktop profile found.`)
+        : L("Kapalı · Kurulu Discord masaüstü profili bulunamadı (yine de köprüyü açabilirsiniz).", "Off · No installed Discord desktop profile found (you can still enable the bridge).");
       return;
     }
-    const labels = clients.map(c => `${c.channel}${c.bridge_configured ? " (bağlı)" : ""}`).join(", ");
+    const labels = clients.map(c => `${c.channel}${c.bridge_configured ? L(" (bağlı)", " (linked)") : ""}`).join(", ");
     info.textContent = enabled
-      ? `Aktif (127.0.0.1:${port}) · Algılanan: ${labels}. Değişikliğin etkili olması için Discord'u yeniden başlatın.`
-      : `Kapalı · Algılanan: ${labels}. Kök sertifika kurmaz, yalnızca güncelleme kontrolünü TLS 1.3 ile geçirir.`;
+      ? L(`Aktif (127.0.0.1:${port}) · Algılanan: ${labels}. Değişikliğin etkili olması için Discord'u yeniden başlatın.`, `Active (127.0.0.1:${port}) · Detected: ${labels}. Restart Discord for changes to take effect.`)
+      : L(`Kapalı · Algılanan: ${labels}. Kök sertifika kurmaz, yalnızca güncelleme kontrolünü TLS 1.3 ile geçirir.`, `Off · Detected: ${labels}. Installs no root CA; only routes update checks over TLS 1.3.`);
   } catch {}
 }
 
@@ -3483,11 +3951,11 @@ async function setAdBlockEnabled(enabled) {
     if (cfg) cfg.ad_block_enabled = enabled;
     if (st && typeof st.running === "boolean") applyStatusToUi(st);
     toast(enabled
-      ? "Reklam Engelleyici açıldı! Hem bu PC hem de Hotspot'a bağlanan cihazlarda aktif."
-      : "Reklam Engelleyici kapatıldı.");
+      ? L("Reklam Engelleyici açıldı! Hem bu PC hem de Hotspot'a bağlanan cihazlarda aktif.", "Ad Blocker enabled! Active on this PC and all Hotspot devices.")
+      : L("Reklam Engelleyici kapatıldı.", "Ad Blocker disabled."));
   } catch (err) {
     if (toggle) toggle.checked = !enabled;
-    toast("Reklam Engelleyici değiştirilemedi: " + err.message, true);
+    toast(L("Reklam Engelleyici değiştirilemedi: ", "Failed to toggle Ad Blocker: ") + err.message, true);
   } finally {
     if (toggle) toggle.disabled = false;
     if (sbOn) sbOn.disabled = false;
@@ -3520,17 +3988,19 @@ function renderVirtualLan(st) {
   const card = document.getElementById("lanActiveCard");
   if (!pill || !card) return;
   if (!st || st.mode === "idle") {
-    pill.textContent = "Hazır";
+    pill.textContent = L("Hazır", "Ready");
     pill.className = "pill";
     card.style.display = "none";
     return;
   }
   const isHost = st.mode === "host";
-  pill.textContent = isHost ? `Ev Sahibi · ${st.active_peers || 0} bağlı` : "Odaya Bağlı";
+  pill.textContent = isHost
+    ? L(`Ev Sahibi · ${st.active_peers || 0} bağlı`, `Host · ${st.active_peers || 0} connected`)
+    : L("Odaya Bağlı", "Connected to Room");
   pill.className = "pill green";
   card.style.display = "block";
-  document.getElementById("lanActiveTitle").textContent = `${st.room_name || "Sanal LAN Odası"} (${(st.proto || "tcp").toUpperCase()} :${st.game_port})`;
-  document.getElementById("lanMetricMode").textContent = isHost ? "Ev Sahibi" : "Arkadaş";
+  document.getElementById("lanActiveTitle").textContent = `${st.room_name || L("Sanal LAN Odası", "Virtual LAN Room")} (${(st.proto || "tcp").toUpperCase()} :${st.game_port})`;
+  document.getElementById("lanMetricMode").textContent = isHost ? L("Ev Sahibi", "Host") : L("Arkadaş", "Guest");
   document.getElementById("lanMetricPeers").textContent = `${st.active_peers || 0} / ${st.total_connections || 0}`;
   document.getElementById("lanMetricTx").textContent = formatBytes(st.bytes_tx);
   document.getElementById("lanMetricRx").textContent = formatBytes(st.bytes_rx);
@@ -3558,12 +4028,12 @@ async function startLanHost() {
   try {
     const st = await rpc("start_virtual_lan_host", { room_name, game_port, proto });
     renderVirtualLan(st);
-    toast("Sanal LAN odası kuruldu! Davet kodunu arkadaşına gönder.");
+    toast(L("Sanal LAN odası kuruldu! Davet kodunu arkadaşına gönder.", "Virtual LAN room created! Send the invite code to your friend."));
   } catch (e) {
-    toast("Oda kurulamadı: " + e.message, true);
+    toast(L("Oda kurulamadı: ", "Failed to create room: ") + e.message, true);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Odayı Kur & Davet Kodu Üret";
+    btn.textContent = L("Odayı Kur & Davet Kodu Üret", "Host Room & Generate Invite Code");
   }
 }
 
@@ -3578,12 +4048,12 @@ async function joinLanRoom() {
   try {
     const st = await rpc("join_virtual_lan", { invite_code, local_port });
     renderVirtualLan(st);
-    toast(`Odaya katılındı! Oyunda ${st.local_connect_addr} adresine bağlanın.`);
+    toast(L(`Odaya katılındı! Oyunda ${st.local_connect_addr} adresine bağlanın.`, `Joined room! Connect to ${st.local_connect_addr} in-game.`));
   } catch (e) {
-    toast("Odaya katılınamadı: " + e.message, true);
+    toast(L("Odaya katılınamadı: ", "Failed to join room: ") + e.message, true);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Odaya Katıl";
+    btn.textContent = L("Odaya Katıl", "Join Room");
   }
 }
 
@@ -3591,7 +4061,7 @@ async function stopLanRoom() {
   try {
     const st = await rpc("stop_virtual_lan");
     renderVirtualLan(st);
-    toast("Sanal LAN odası kapatıldı.");
+    toast(L("Sanal LAN odası kapatıldı.", "Virtual LAN room closed."));
   } catch (e) {
     toast(e.message, true);
   }
@@ -3605,8 +4075,12 @@ function renderProfiles() {
   let shown = 0;
 
   profiles.forEach((p, idx) => {
+    const enProf = isEn() ? PROFILE_EN[p.id] : null;
+    const pName = enProf?.name || p.name;
+    const pCat = enProf?.category || p.category || L("Genel", "General");
+    const pDesc = enProf?.description || p.description || "";
     if (q) {
-      const hay = [p.name, p.category, p.description, ...(p.domains || [])].join(" ").toLowerCase();
+      const hay = [p.name, pName, p.category, pCat, p.description, pDesc, ...(p.domains || [])].join(" ").toLowerCase();
       if (!hay.includes(q)) return;
     }
     shown++;
@@ -3622,14 +4096,14 @@ function renderProfiles() {
       }
       await saveConfig();
     }));
-    nameWrap.appendChild(el("span", {}, p.name));
-    nameWrap.appendChild(el("span", { class: "cat-badge" }, p.category || "Genel"));
+    nameWrap.appendChild(el("span", {}, pName));
+    nameWrap.appendChild(el("span", { class: "cat-badge" }, pCat));
 
     const actions = el("div", { class: "row-nowrap" });
     const relayBtn = el("button", {
       class: "relay-chip" + (p.always_relay ? " on" : ""),
       type: "button",
-      title: "IP engelli / geo-block sitelerde doğrudan Son Çare Relay kullan"
+      title: L("IP engelli / geo-block sitelerde doğrudan Son Çare Relay kullan", "Route IP-blocked / geo-blocked sites directly through Fallback Relay")
     }, "Relay");
     relayBtn.addEventListener("click", async () => {
       cfg.profiles[idx].always_relay = !cfg.profiles[idx].always_relay;
@@ -3647,7 +4121,7 @@ function renderProfiles() {
     const domPreview = doms.slice(0, 4).join(", ") + (doms.length > 4 ? ` +${doms.length - 4}` : "");
 
     card.appendChild(head);
-    card.appendChild(el("div", { class: "card-sub" }, p.description || ""));
+    card.appendChild(el("div", { class: "card-sub" }, pDesc));
     card.appendChild(el("div", { class: "card-sub mono", style: "font-size:10.5px; color:#64748b;" }, domPreview));
     if (inlineTestBadges[sample]) {
       const b = inlineTestBadges[sample];
@@ -3657,7 +4131,7 @@ function renderProfiles() {
   });
 
   if (!shown) {
-    grid.appendChild(el("div", { class: "card-sub" }, "Aramanızla eşleşen hazır paket bulunamadı."));
+    grid.appendChild(el("div", { class: "card-sub" }, L("Aramanızla eşleşen hazır paket bulunamadı.", "No built-in pack matches your search.")));
   }
 }
 
@@ -3668,7 +4142,10 @@ function renderCustomGroups() {
   const q = (document.getElementById("siteSearchInput")?.value || "").trim().toLowerCase();
 
   if (!list.length) {
-    box.appendChild(el("div", { class: "card-sub" }, "Henüz özel site eklenmedi. Akıllı Otomatik Mod zaten çoğu engelli siteyi otomatik açar; burada eklediğin her domain wildcard (*.site.com) olarak kalıcı kapsanır."));
+    box.appendChild(el("div", { class: "card-sub" }, L(
+      "Henüz özel site eklenmedi. Akıllı Otomatik Mod zaten çoğu engelli siteyi otomatik açar; burada eklediğin her domain wildcard (*.site.com) olarak kalıcı kapsanır.",
+      "No custom sites added yet. Smart Auto already unblocks most filtered sites automatically; any domain added here is permanently covered as a wildcard (*.site.com)."
+    )));
     return;
   }
 
@@ -3714,11 +4191,11 @@ function renderCustomGroups() {
       renderCustomGroups();
       await saveConfig();
     });
-    const resetBtn = el("button", { class: "btn sm", type: "button" }, "Sıfırla");
+    const resetBtn = el("button", { class: "btn sm", type: "button" }, L("Sıfırla", "Reset"));
     resetBtn.addEventListener("click", () => resetSingleStrategy(first));
     const testBtn = el("button", { class: "btn sm", type: "button" }, "Test");
     testBtn.addEventListener("click", () => quickTest(first, first));
-    const rmBtn = el("button", { class: "btn sm danger", type: "button" }, "Kaldır");
+    const rmBtn = el("button", { class: "btn sm danger", type: "button" }, L("Kaldır", "Remove"));
     rmBtn.addEventListener("click", async () => {
       cfg.custom_groups.splice(idx, 1);
       renderCustomGroups();
@@ -3935,44 +4412,44 @@ async function runHealthScan() {
     lastHealth = h;
     body.textContent = "";
 
-    const browsers = (h.browser_doh || []).map(b => `${b.browser}: ${b.enabled ? "Açık" : "Kapalı"}`).join(" · ") || "Bulunamadı";
+    const browsers = (h.browser_doh || []).map(b => `${b.browser}: ${b.enabled ? L("Açık", "On") : L("Kapalı", "Off")}`).join(" · ") || L("Bulunamadı", "Not found");
 
-    let v6Text = "Yok";
+    let v6Text = L("Yok", "None");
     let v6Cls = "green";
     if (h.ipv6_dns_detected) {
       if (lastStatus?.running && cfg?.enable_ipv6_dns) {
-        v6Text = "Korumada";
+        v6Text = L("Korumada", "Protected");
         v6Cls = "green";
       } else {
-        v6Text = "Risk Var (Açık)";
+        v6Text = L("Risk Var (Açık)", "At Risk (Open)");
         v6Cls = "amber";
       }
     }
 
     body.appendChild(makeHealthCard(
-      "ISS DNS Kontrolü",
-      h.isp_dns_poisoned ? "Müdahale Var" : "Temiz",
+      L("ISS DNS Kontrolü", "ISP DNS Check"),
+      h.isp_dns_poisoned ? L("Müdahale Var", "Tampered") : L("Temiz", "Clean"),
       h.isp_dns_poisoned ? "amber" : "green",
       h.isp_dns_detail || ""
     ));
     body.appendChild(makeHealthCard(
-      "IPv6 DNS Kaçağı",
+      L("IPv6 DNS Kaçağı", "IPv6 DNS Leak"),
       v6Text,
       v6Cls,
       h.ipv6_dns_detail || ""
     ));
     body.appendChild(makeHealthCard(
-      "En Hızlı DoH",
+      L("En Hızlı DoH", "Fastest DoH"),
       h.fastest_doh || "-",
       h.fastest_doh ? "green" : "amber",
-      `Tarama süresi: ${h.elapsed_ms} ms`
+      L(`Tarama süresi: ${h.elapsed_ms} ms`, `Scan duration: ${h.elapsed_ms} ms`)
     ));
     body.appendChild(makeHealthCard(
-      "Önerilen Strateji",
+      L("Önerilen Strateji", "Recommended Strategy"),
       h.recommended_strategy || "-",
       "blue",
       h.strategy_detail || "",
-      "Tarayıcı DoH: " + browsers
+      L("Tarayıcı DoH: ", "Browser DoH: ") + browsers
     ));
 
     const pings = Array.isArray(h.doh_pings) ? h.doh_pings : [];
@@ -4068,7 +4545,7 @@ async function refreshHotspot() {
     const allowLan = !!document.getElementById("lanShareCheck").checked;
 
     const hsState = document.getElementById("hsState");
-    hsState.textContent = hs.active ? "Aktif" : "Kapalı";
+    hsState.textContent = hs.active ? L("Aktif", "Active") : L("Kapalı", "Off");
     hsState.style.color = hs.active ? "var(--green)" : "var(--muted)";
 
     const ipForUrl = hs.ip || (allowLan && hs.lan_ip) || "192.168.137.1";
@@ -4084,24 +4561,24 @@ async function refreshHotspot() {
     updateHotspotReadiness(hs);
 
     const missing = [];
-    if (!lastStatus?.running) missing.push("1. Sieve'i başlat");
-    if (!hs.active) missing.push("2. Windows Hotspot'u aç");
-    if (!cfg?.hotspot_sharing?.enabled) missing.push("3. Paylaşım anahtarını aç");
+    if (!lastStatus?.running) missing.push(L("1. Sieve'i başlat", "1. Start Sieve"));
+    if (!hs.active) missing.push(L("2. Windows Hotspot'u aç", "2. Turn on Windows Hotspot"));
+    if (!cfg?.hotspot_sharing?.enabled) missing.push(L("3. Paylaşım anahtarını aç", "3. Enable sharing toggle"));
     const qrHint = document.getElementById("qrReadyHint");
     if (qrHint) {
-      qrHint.textContent = missing.length ? "Eksik: " + missing.join(" · ") : "✓ Paylaşım hazır";
+      qrHint.textContent = missing.length ? L("Eksik: ", "Missing: ") + missing.join(" · ") : L("✓ Paylaşım hazır", "✓ Sharing ready");
       qrHint.style.color = missing.length ? "var(--warn-text)" : "var(--green)";
     }
 
     const clients = Array.isArray(hs.clients) ? hs.clients : [];
     const tbody = document.getElementById("hsDeviceBody");
     const badge = document.getElementById("hsTableCount");
-    if (badge) badge.textContent = `${clients.length} cihaz`;
+    if (badge) badge.textContent = L(`${clients.length} cihaz`, `${clients.length} devices`);
     if (tbody) {
       tbody.textContent = "";
       if (!clients.length) {
         const tr = el("tr");
-        tr.appendChild(el("td", { colspan: "3", style: "font-family:var(--sans); color:var(--muted);" }, "Aktif bağlı cihaz yok."));
+        tr.appendChild(el("td", { colspan: "3", style: "font-family:var(--sans); color:var(--muted);" }, L("Aktif bağlı cihaz yok.", "No active connected devices.")));
         tbody.appendChild(tr);
       } else {
         clients.forEach(c => {
@@ -4237,7 +4714,7 @@ async function saveProxyPort() {
 async function refreshShield() {
   try {
     const list = await rpc("get_exclusion_shield");
-    document.getElementById("shieldCount").textContent = `${list.length} domain`;
+    document.getElementById("shieldCount").textContent = L(`${list.length} domain`, `${list.length} domains`);
     const box = document.getElementById("shieldChips");
     box.textContent = "";
     list.forEach(d => box.appendChild(el("span", { class: "chip" }, d)));
@@ -4356,13 +4833,13 @@ async function refreshSystemInfo() {
     const cEl = document.getElementById("conflictText");
     const banner = document.getElementById("conflictBanner");
     if (conflicts && conflicts.length) {
-      const msg = "Çakışabilecek DPI aracı algılandı: " + conflicts.join(", ");
+      const msg = L("Çakışabilecek DPI aracı algılandı: ", "Potentially conflicting DPI tool detected: ") + conflicts.join(", ");
       cEl.textContent = msg;
       cEl.style.color = "var(--amber)";
       banner.textContent = msg;
       banner.classList.add("show");
     } else {
-      cEl.textContent = "Çakışan başka DPI aracı veya WinDivert sürücüsü algılanmadı.";
+      cEl.textContent = L("Çakışan başka DPI aracı veya WinDivert sürücüsü algılanmadı.", "No conflicting DPI tools or WinDivert drivers detected.");
       cEl.style.color = "var(--green)";
       banner.classList.remove("show");
     }

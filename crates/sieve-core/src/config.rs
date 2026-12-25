@@ -173,6 +173,7 @@ pub const TR_SOCIAL_CRISIS_DOMAINS: &[&str] = &[
 pub struct UiPrefsConfig {
     pub theme: String,
     pub density: String,
+    pub language: String,
     pub onboarding_completed: bool,
 }
 
@@ -181,6 +182,7 @@ impl Default for UiPrefsConfig {
         Self {
             theme: "bykyo".into(),
             density: "comfortable".into(),
+            language: "tr".into(),
             onboarding_completed: false,
         }
     }
