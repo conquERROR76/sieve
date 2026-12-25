@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Sieve</string>
+    <string name="app_name">Sieve NetTools</string>
     <string name="shortcut_toggle_short">Bağlan / Durdur</string>
     <string name="shortcut_toggle_long">Sieve Korumasını Aç / Kapat</string>
     <string name="shortcut_scan_short">Hat Taraması</string>

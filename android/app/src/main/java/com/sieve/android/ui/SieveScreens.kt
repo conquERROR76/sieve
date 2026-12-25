@@ -141,15 +141,19 @@ fun HomeTab(
     autoBankingShieldActive: Boolean = false,
     currentWifiSsid: String? = null,
     isCurrentWifiTrusted: Boolean = false,
+    liveDownloadBps: Long = 0L,
+    liveUploadBps: Long = 0L,
     showFieldTest: Boolean = false,
     fieldLogSizeKb: Long = 0L,
     onOpenMarkerDialog: () -> Unit = {},
     onShareFieldLogsWhatsApp: () -> Unit = {},
     onOpenFieldLogsDialog: () -> Unit = {},
 ) {
+    val en = strings.isEn
     val active = status.running
     val isBykyo = config.themeMode == "bykyo"
     val primaryAccent = MaterialTheme.colorScheme.primary
+    val onPrimaryAccent = MaterialTheme.colorScheme.onPrimary
     val ringColor by animateColorAsState(
         targetValue = if (active) SieveGreen else primaryAccent,
         animationSpec = tween(400),
@@ -160,6 +164,16 @@ fun HomeTab(
         animationSpec = tween(350),
         label = "haloScale"
     )
+    val dohDisplayLabel = when (config.dohProvider) {
+        "auto" -> if (en) "Auto DoH" else "Otomatik DoH"
+        "cloudflare" -> "Cloudflare"
+        "google" -> "Google"
+        "ad_guard" -> "AdGuard"
+        "ad_guard_ad_block" -> if (en) "AdGuard AdBlock" else "AdGuard Reklam Engel"
+        "open_dns" -> "OpenDNS"
+        "custom" -> if (en) "Custom DoH" else "Özel DoH"
+        else -> status.dohProvider
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -212,7 +226,7 @@ fun HomeTab(
                                         when {
                                             active -> listOf(Color(0xFF16A34A), Color(0xFF15803D))
                                             isBykyo -> listOf(BykyoGold, BykyoGoldDark)
-                                            else -> listOf(SieveBlue, Color(0xFF1D4ED8))
+                                            else -> listOf(primaryAccent, primaryAccent.copy(alpha = 0.78f))
                                         }
                                     )
                                 )
@@ -233,7 +247,7 @@ fun HomeTab(
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = if (active) strings.stop else strings.connect,
-                                    color = if (!active && isBykyo) BykyoOnGold else Color.White,
+                                    color = if (active) Color.White else if (isBykyo) BykyoOnGold else onPrimaryAccent,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 13.sp,
                                     letterSpacing = 1.sp
@@ -252,7 +266,7 @@ fun HomeTab(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (active)
-                            "$transportLabel · ${status.dohProvider} · ${if (config.ipv6Enabled) "IPv4+IPv6" else "IPv4"}"
+                            "$transportLabel · $dohDisplayLabel · ${if (config.ipv6Enabled) "IPv4+IPv6" else "IPv4"}"
                         else
                             strings.heroSubIdle,
                         style = MaterialTheme.typography.bodySmall,
@@ -321,6 +335,18 @@ fun HomeTab(
             }
         }
 
+        // Session Download & Upload Indicator
+        item {
+            SessionTrafficCard(
+                active = active,
+                downloadBytes = status.rxBytes,
+                uploadBytes = status.txBytes,
+                downloadBps = liveDownloadBps,
+                uploadBps = liveUploadBps,
+                isEn = en,
+            )
+        }
+
         // 2x2 Quick Controls
         item {
             Text(
@@ -329,6 +355,17 @@ fun HomeTab(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (en)
+                    "Note: The 4 quick controls below and Wi-Fi / Bank Shield only take effect when Sieve is connected above."
+                else
+                    "Not: Aşağıdaki 4 hızlı kontrol ve Wi-Fi / Banka Kalkanı, yalnızca yukarıdaki BAĞLAN tuşuyla Sieve açıldığında aktif olur.",
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = if (active) MaterialTheme.colorScheme.onSurfaceVariant else SieveAmber,
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -395,6 +432,7 @@ fun HomeTab(
         if (showFieldTest) {
             item {
                 FieldTestBetaCard(
+                    isEn = en,
                     logSizeKb = fieldLogSizeKb,
                     onMarkIssue = onOpenMarkerDialog,
                     onShareWhatsApp = onShareFieldLogsWhatsApp,
@@ -426,7 +464,8 @@ fun HomeTab(
         item {
             SevenDayStatsCard(
                 title = strings.last7DaysTitle,
-                points = dailyStats
+                points = dailyStats,
+                isEn = en,
             )
         }
 
@@ -473,6 +512,100 @@ fun HomeTab(
             }
         }
         item { DeveloperLinks(strings.isEn) }
+    }
+}
+
+@Composable
+private fun SessionTrafficCard(
+    active: Boolean,
+    downloadBytes: Long,
+    uploadBytes: Long,
+    downloadBps: Long,
+    uploadBps: Long,
+    isEn: Boolean,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            1.dp,
+            if (active) SieveGreen.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isEn) "↓ Download" else "↓ İndirme",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = formatBytesUi(downloadBytes),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SieveGreen
+                )
+                Text(
+                    text = if (active) formatRateUi(downloadBps) else if (isEn) "Idle" else "Beklemede",
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(38.dp)
+                    .background(MaterialTheme.colorScheme.outline)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isEn) "↑ Upload" else "↑ Yükleme",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = formatBytesUi(uploadBytes),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = if (active) formatRateUi(uploadBps) else if (isEn) "Idle" else "Beklemede",
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private fun formatBytesUi(bytes: Long): String {
+    val b = bytes.coerceAtLeast(0L)
+    return when {
+        b >= 1024L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.2f GB", b / (1024.0 * 1024.0 * 1024.0))
+        b >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", b / (1024.0 * 1024.0))
+        b >= 1024L -> String.format(java.util.Locale.US, "%.1f KB", b / 1024.0)
+        else -> "$b B"
+    }
+}
+
+private fun formatRateUi(bytesPerSec: Long): String {
+    val b = bytesPerSec.coerceAtLeast(0L)
+    return when {
+        b >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB/s", b / (1024.0 * 1024.0))
+        b >= 1024L -> "${b / 1024L} KB/s"
+        else -> "$b B/s"
     }
 }
 
@@ -575,6 +708,7 @@ fun PacksTab(
     strings: SieveStrings,
     onUpdateConfig: (AndroidConfigModel) -> Unit,
 ) {
+    val en = strings.isEn
     var newDomain by remember { mutableStateOf("") }
     var newAdRule by remember { mutableStateOf("") }
     var adRuleIsWhitelist by remember { mutableStateOf(true) }
@@ -609,7 +743,9 @@ fun PacksTab(
                     onValueChange = { newDomain = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    placeholder = { Text("Özel DPI sitesi ekle (ör. discord.com)") },
+                    placeholder = {
+                        Text(if (en) "Add custom DPI domain (e.g. discord.com)" else "Özel DPI sitesi ekle (ör. discord.com)")
+                    },
                     shape = RoundedCornerShape(14.dp)
                 )
                 Button(
@@ -623,7 +759,7 @@ fun PacksTab(
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Ekle")
+                    Icon(Icons.Rounded.Add, contentDescription = if (en) "Add" else "Ekle")
                 }
             }
         }
@@ -631,9 +767,10 @@ fun PacksTab(
         if (config.customDomains.isNotEmpty()) {
             item {
                 DomainListCard(
-                    title = "Özel DPI Siteleri (${config.customDomains.size})",
+                    title = if (en) "Custom DPI Sites (${config.customDomains.size})" else "Özel DPI Siteleri (${config.customDomains.size})",
                     domains = config.customDomains,
                     accent = SieveBlue,
+                    isEn = en,
                     onRemove = { d ->
                         onUpdateConfig(config.copy(customDomains = config.customDomains - d))
                     }
@@ -650,7 +787,7 @@ fun PacksTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "Reklam Engelleyici İzin & Özel Engel Listesi",
+                        text = if (en) "Ad Blocker Allowlist & Custom Blocklist" else "Reklam Engelleyici İzin & Özel Engel Listesi",
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
                     )
@@ -659,12 +796,22 @@ fun PacksTab(
                         FilterChip(
                             selected = adRuleIsWhitelist,
                             onClick = { adRuleIsWhitelist = true },
-                            label = { Text("İzin Ver (${config.adblockWhitelist.size})", fontSize = 12.sp) }
+                            label = {
+                                Text(
+                                    if (en) "Allow (${config.adblockWhitelist.size})" else "İzin Ver (${config.adblockWhitelist.size})",
+                                    fontSize = 12.sp
+                                )
+                            }
                         )
                         FilterChip(
                             selected = !adRuleIsWhitelist,
                             onClick = { adRuleIsWhitelist = false },
-                            label = { Text("Engelle (${config.adblockCustomBlock.size})", fontSize = 12.sp) }
+                            label = {
+                                Text(
+                                    if (en) "Block (${config.adblockCustomBlock.size})" else "Engelle (${config.adblockCustomBlock.size})",
+                                    fontSize = 12.sp
+                                )
+                            }
                         )
                     }
                     Spacer(Modifier.height(8.dp))
@@ -680,8 +827,12 @@ fun PacksTab(
                             singleLine = true,
                             placeholder = {
                                 Text(
-                                    if (adRuleIsWhitelist) "Reklam engelinden muaf tut (ör. ads.example.com)"
-                                    else "Özel reklam/takipçi engelle (ör. tracker.site.com)"
+                                    when {
+                                        adRuleIsWhitelist && en -> "Exempt from AdBlock (e.g. ads.example.com)"
+                                        adRuleIsWhitelist -> "Reklam engelinden muaf tut (ör. ads.example.com)"
+                                        en -> "Block custom ad/tracker (e.g. tracker.site.com)"
+                                        else -> "Özel reklam/takipçi engelle (ör. tracker.site.com)"
+                                    }
                                 )
                             },
                             shape = RoundedCornerShape(12.dp)
@@ -702,7 +853,7 @@ fun PacksTab(
                             },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Ekle")
+                            Icon(Icons.Rounded.Add, contentDescription = if (en) "Add" else "Ekle")
                         }
                     }
 
@@ -733,7 +884,7 @@ fun PacksTab(
                                     },
                                     modifier = Modifier.size(28.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Sil", tint = SieveRed, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = if (en) "Remove" else "Sil", tint = SieveRed, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -765,7 +916,7 @@ fun PacksTab(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(pack.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         Text(
-                            text = "${pack.category} · ${pack.domains.size} alan adı",
+                            text = "${pack.category} · ${pack.domains.size} ${if (en) "domains" else "alan adı"}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -788,6 +939,7 @@ private fun DomainListCard(
     title: String,
     domains: List<String>,
     accent: Color,
+    isEn: Boolean = false,
     onRemove: (String) -> Unit,
 ) {
     Card(
@@ -811,7 +963,7 @@ private fun DomainListCard(
                         onClick = { onRemove(domain) },
                         modifier = Modifier.size(28.dp)
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Sil", tint = SieveRed, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = if (isEn) "Remove" else "Sil", tint = SieveRed, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -871,11 +1023,14 @@ fun AppsTab(
                 )
             }
             Spacer(Modifier.height(4.dp))
+            val en = strings.isEn
             Text(
-                text = if (isIncludeOnly)
-                    "Ters Mod: Yalnızca işaretlediğin uygulamalar (ör. Discord, Roblox, Chrome) Sieve üzerinden geçer; diğer tüm uygulamalar dokunulmadan çalışır."
-                else
-                    "Hariç Tutma Modu: İşaretli uygulamalar (Türk bankaları, e-Devlet, oyunlar) sıfır gecikmeyle Sieve tüneli dışında kalır.",
+                text = when {
+                    isIncludeOnly && en -> "Include-Only Mode: Only selected apps (e.g. Discord, Roblox, Chrome) go through Sieve; all other apps remain untouched."
+                    isIncludeOnly -> "Ters Mod: Yalnızca işaretlediğin uygulamalar (ör. Discord, Roblox, Chrome) Sieve üzerinden geçer; diğer tüm uygulamalar dokunulmadan çalışır."
+                    en -> "Exclude Mode: Selected apps (banks, e-Gov, games) bypass the Sieve tunnel with zero latency."
+                    else -> "Hariç Tutma Modu: İşaretli uygulamalar (Türk bankaları, e-Devlet, oyunlar) sıfır gecikmeyle Sieve tüneli dışında kalır."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -896,7 +1051,12 @@ fun AppsTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isIncludeOnly) "Sieve'e dahil: ${activeSelection.size} uygulama" else "Hariç tutulan: ${activeSelection.size} paket",
+                    text = when {
+                        isIncludeOnly && en -> "Included in Sieve: ${activeSelection.size} apps"
+                        isIncludeOnly -> "Sieve'e dahil: ${activeSelection.size} uygulama"
+                        en -> "Excluded: ${activeSelection.size} apps"
+                        else -> "Hariç tutulan: ${activeSelection.size} paket"
+                    },
                     fontSize = 12.sp,
                     color = if (isIncludeOnly) SieveBlue else SieveGreen,
                     fontWeight = FontWeight.Medium
@@ -943,7 +1103,7 @@ fun AppsTab(
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = "Kalkan",
+                                        text = if (strings.isEn) "Shield" else "Kalkan",
                                         color = SieveGreen,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
@@ -985,6 +1145,7 @@ fun LiveTab(
     onBlockAdDomain: (String) -> Unit,
     onClearLogs: () -> Unit,
 ) {
+    val en = strings.isEn
     var testInput by remember { mutableStateOf("discord.com") }
     var selectedItem by remember { mutableStateOf<LiveTrafficItem?>(null) }
     var showLogsMode by remember { mutableStateOf(false) }
@@ -1005,7 +1166,7 @@ fun LiveTab(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Son işlem: ${item.strategy} (${item.time})",
+                        text = if (en) "Last action: ${item.strategy} (${item.time})" else "Son işlem: ${item.strategy} (${item.time})",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1017,7 +1178,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("DPI Stratejisini Test Et")
+                        Text(if (en) "Test DPI Strategy" else "DPI Stratejisini Test Et")
                     }
                     OutlinedButton(
                         onClick = {
@@ -1026,7 +1187,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Özel DPI Listesine Ekle")
+                        Text(if (en) "Add to Custom DPI List" else "Özel DPI Listesine Ekle")
                     }
                     OutlinedButton(
                         onClick = {
@@ -1035,7 +1196,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Reklam Engelinden Muaf Tut (İzin Ver)")
+                        Text(if (en) "Exempt from AdBlock (Allow)" else "Reklam Engelinden Muaf Tut (İzin Ver)")
                     }
                     OutlinedButton(
                         onClick = {
@@ -1044,13 +1205,13 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Özel Reklam Engeline Ekle", color = SieveAmber)
+                        Text(if (en) "Add to Custom AdBlock List" else "Özel Reklam Engeline Ekle", color = SieveAmber)
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { selectedItem = null }) {
-                    Text("Kapat")
+                    Text(strings.close)
                 }
             }
         )
@@ -1102,13 +1263,16 @@ fun LiveTab(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "En Hızlı DoH: ${healthScan.fastestDoh ?: "Ölçülemedi"}",
+                            text = if (en) "Fastest DoH: ${healthScan.fastestDoh ?: "Unreachable"}" else "En Hızlı DoH: ${healthScan.fastestDoh ?: "Ölçülemedi"}",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = SieveGreen
                         )
                         Text(
-                            text = "Önerilen Strateji: ${healthScan.recommendedStrategy ?: "Otomatik"} (${healthScan.elapsedMs} ms)",
+                            text = if (en)
+                                "Recommended Strategy: ${healthScan.recommendedStrategy ?: "Auto"} (${healthScan.elapsedMs} ms)"
+                            else
+                                "Önerilen Strateji: ${healthScan.recommendedStrategy ?: "Otomatik"} (${healthScan.elapsedMs} ms)",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -1126,7 +1290,7 @@ fun LiveTab(
                                 ) {
                                     Text(ping.name, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
-                                        text = if (ping.ok) "${ping.latencyMs} ms" else "Zaman aşımı",
+                                        text = if (ping.ok) "${ping.latencyMs} ms" else if (en) "Timeout" else "Zaman aşımı",
                                         fontSize = 11.sp,
                                         fontFamily = FontFamily.Monospace,
                                         color = if (ping.ok) SieveGreen else SieveRed
@@ -1204,7 +1368,8 @@ fun LiveTab(
                                     )
                                     if (!testResult.strategy.isNullOrBlank()) {
                                         Text(
-                                            text = "Strateji: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}",
+                                            text = if (en) "Strategy: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}"
+                                            else "Strateji: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}",
                                             fontSize = 11.sp,
                                             fontFamily = FontFamily.Monospace
                                         )
@@ -1237,7 +1402,7 @@ fun LiveTab(
                     )
                 }
                 IconButton(onClick = onClearLogs) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Temizle")
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = if (en) "Clear" else "Temizle")
                 }
             }
         }
@@ -1305,11 +1470,11 @@ fun LiveTab(
                 val tagLabel = when (item.action) {
                     "bypass" -> "TLS"
                     "adblock" -> "AD"
-                    "bank_safe" -> "BANKA"
-                    "tunnel" -> "TÜNEL"
-                    "shield_http" -> "KALKAN"
-                    "fail" -> "HATA"
-                    else -> "DİREKT"
+                    "bank_safe" -> if (en) "BANK" else "BANKA"
+                    "tunnel" -> if (en) "TUNNEL" else "TÜNEL"
+                    "shield_http" -> if (en) "SHIELD" else "KALKAN"
+                    "fail" -> if (en) "ERR" else "HATA"
+                    else -> if (en) "DIRECT" else "DİREKT"
                 }
                 Row(
                     modifier = Modifier
@@ -1370,6 +1535,7 @@ fun SettingsTab(
     strings: SieveStrings,
     status: EngineStatusModel,
     localLanIp: String,
+    isWifiClientConnected: Boolean = false,
     isBatteryOptimized: Boolean,
     onUpdateConfig: (AndroidConfigModel) -> Unit,
     onUpdateConfigAndRebuildTun: (AndroidConfigModel) -> Unit,
@@ -1381,6 +1547,7 @@ fun SettingsTab(
     onOpenAlwaysOnVpnSettings: () -> Unit,
     onExportConfigShare: () -> Unit,
     onCopyConfigJson: () -> Unit,
+    onCopyText: (String, String) -> Unit = { _, _ -> },
     onImportConfigJson: (String) -> Boolean,
     backupJsonProvider: () -> String,
     installSourceLabel: String,
@@ -1393,6 +1560,7 @@ fun SettingsTab(
     onReplayOnboarding: () -> Unit = {},
     currentWifiSsid: String? = null,
 ) {
+    val en = strings.isEn
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
@@ -1401,7 +1569,7 @@ fun SettingsTab(
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
-            title = { Text("Ayar Yedeğini İçe Aktar") },
+            title = { Text(if (en) "Import Settings Backup" else "Ayar Yedeğini İçe Aktar") },
             text = {
                 Column {
                     OutlinedTextField(
@@ -1413,7 +1581,9 @@ fun SettingsTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp),
-                        placeholder = { Text("Sieve JSON yedeğini buraya yapıştır...") }
+                        placeholder = {
+                            Text(if (en) "Paste Sieve JSON backup here..." else "Sieve JSON yedeğini buraya yapıştır...")
+                        }
                     )
                     if (importError != null) {
                         Spacer(Modifier.height(6.dp))
@@ -1427,15 +1597,15 @@ fun SettingsTab(
                         showImportDialog = false
                         importText = ""
                     } else {
-                        importError = "Geçersiz Sieve JSON formatı."
+                        importError = if (en) "Invalid Sieve JSON format." else "Geçersiz Sieve JSON formatı."
                     }
                 }) {
-                    Text("Geri Yükle")
+                    Text(if (en) "Restore" else "Geri Yükle")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showImportDialog = false }) {
-                    Text("İptal")
+                    Text(if (en) "Cancel" else "İptal")
                 }
             }
         )
@@ -1453,14 +1623,14 @@ fun SettingsTab(
         }
         AlertDialog(
             onDismissRequest = { showBackupQr = false },
-            title = { Text("Ayar Senkronizasyon QR Kodu") },
+            title = { Text(if (en) "Settings Sync QR Code" else "Ayar Senkronizasyon QR Kodu") },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     when {
                         !qrReady -> CircularProgressIndicator(modifier = Modifier.size(32.dp))
                         qrBmp != null -> Image(
                             bitmap = qrBmp!!,
-                            contentDescription = "Ayar QR",
+                            contentDescription = if (en) "Settings QR" else "Ayar QR",
                             modifier = Modifier
                                 .size(220.dp)
                                 .clip(RoundedCornerShape(12.dp))
@@ -1475,7 +1645,10 @@ fun SettingsTab(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Sırlar gizlenmiş yedek QR kodu. Bu QR kodu veya JSON paylaşımını kullanarak ayarlarını başka bir telefona ya da Windows Sieve'e aktarabilirsin.",
+                        text = if (en)
+                            "Secrets-redacted backup QR code. Scan this QR or share JSON to transfer your settings to another phone or Windows Sieve."
+                        else
+                            "Sırlar gizlenmiş yedek QR kodu. Bu QR kodu veya JSON paylaşımını kullanarak ayarlarını başka bir telefona ya da Windows Sieve'e aktarabilirsin.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1492,16 +1665,24 @@ fun SettingsTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Theme Picker (Exact PC Themes: bykyo default + dark + amoled + light)
+        // Theme Picker (9 Color Themes)
         item {
             SettingsSectionCard(title = strings.themeTitle, icon = Icons.Rounded.Tune) {
                 val themes = listOf(
-                    "bykyo" to "Siyah Altın (PC)",
-                    "dark" to "Koyu Mavi",
+                    "bykyo" to if (en) "Black & Gold" else "Siyah Altın",
+                    "dark" to if (en) "Dark Blue" else "Koyu Mavi",
                     "amoled" to "AMOLED",
-                    "light" to "Açık"
+                    "light" to if (en) "Light" else "Açık",
+                    "emerald" to if (en) "Emerald" else "Zümrüt",
+                    "crimson" to if (en) "Crimson" else "Kızıl",
+                    "violet" to if (en) "Violet" else "Mor Gece",
+                    "ocean" to if (en) "Ocean" else "Okyanus",
+                    "sunset" to if (en) "Sunset" else "Gün Batımı",
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     themes.forEach { (id, label) ->
                         FilterChip(
                             selected = config.themeMode == id,
@@ -1513,7 +1694,11 @@ fun SettingsTab(
                 Spacer(Modifier.height(10.dp))
                 Text(strings.languageTitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(4.dp))
-                val langs = listOf("system" to "Sistem", "tr" to "Türkçe", "en" to "English")
+                val langs = listOf(
+                    "system" to if (en) "System" else "Sistem",
+                    "tr" to "Türkçe",
+                    "en" to "English"
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     langs.forEach { (id, label) ->
                         FilterChip(
@@ -1529,15 +1714,21 @@ fun SettingsTab(
         // Trusted Wi-Fi List & Bank Security Mode
         item {
             var newSsid by remember { mutableStateOf("") }
-            SettingsSectionCard(title = "Wi-Fi & Banka Kalkanı", icon = Icons.Rounded.Security) {
+            SettingsSectionCard(
+                title = strings.wifiShieldTitle,
+                icon = Icons.Rounded.Security
+            ) {
                 Text(
-                    text = "Güvenli listende olmayan her Wi-Fi ağında banka güvenlik modu otomatik açılır. e-Devlet doğrudan bağlanır.",
+                    text = if (en)
+                        "Bank Security Mode automatically activates on any Wi-Fi network not in your trusted list. e-Gov apps connect directly."
+                    else
+                        "Güvenli listende olmayan her Wi-Fi ağında banka güvenlik modu otomatik açılır. e-Devlet doğrudan bağlanır.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Güvenli Wi-Fi Ağları (${config.trustedWifiSsids.size})",
+                    text = if (en) "Trusted Wi-Fi Networks (${config.trustedWifiSsids.size})" else "Güvenli Wi-Fi Ağları (${config.trustedWifiSsids.size})",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
@@ -1553,7 +1744,9 @@ fun SettingsTab(
                         onValueChange = { newSsid = it.take(32) },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        placeholder = { Text("Wi-Fi adı (ör. Ev_WiFi)", fontSize = 12.sp) },
+                        placeholder = {
+                            Text(if (en) "Wi-Fi name (e.g. Home_WiFi)" else "Wi-Fi adı (ör. Ev_WiFi)", fontSize = 12.sp)
+                        },
                         shape = RoundedCornerShape(12.dp)
                     )
                     Button(
@@ -1568,7 +1761,7 @@ fun SettingsTab(
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Ekle")
+                        Icon(Icons.Rounded.Add, contentDescription = if (en) "Add" else "Ekle")
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -1580,7 +1773,12 @@ fun SettingsTab(
                     Icon(Icons.Rounded.Wifi, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (!currentWifiSsid.isNullOrBlank()) "Şu anki ağı ekle: $currentWifiSsid" else "Şu anki Wi-Fi'yı güvenli ekle",
+                        text = when {
+                            !currentWifiSsid.isNullOrBlank() && en -> "Add current network: $currentWifiSsid"
+                            !currentWifiSsid.isNullOrBlank() -> "Şu anki ağı ekle: $currentWifiSsid"
+                            en -> "Add current Wi-Fi as trusted"
+                            else -> "Şu anki Wi-Fi'yı güvenli ekle"
+                        },
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1600,7 +1798,7 @@ fun SettingsTab(
                                 },
                                 label = { Text(ssid, fontSize = 11.sp) },
                                 trailingIcon = {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Sil", modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = if (en) "Remove" else "Sil", modifier = Modifier.size(14.dp))
                                 }
                             )
                         }
@@ -1608,7 +1806,10 @@ fun SettingsTab(
                 } else {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Henüz güvenli Wi-Fi eklenmedi. Tüm Wi-Fi ağlarında banka güvenlik modu açık çalışır.",
+                        text = if (en)
+                            "No trusted Wi-Fi added yet. Bank Security Mode stays active on all Wi-Fi networks."
+                        else
+                            "Henüz güvenli Wi-Fi eklenmedi. Tüm Wi-Fi ağlarında banka güvenlik modu açık çalışır.",
                         fontSize = 11.sp,
                         color = SieveAmber
                     )
@@ -1617,20 +1818,20 @@ fun SettingsTab(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Spacer(Modifier.height(6.dp))
                 SettingsSwitchRow(
-                    title = "Yabancı Wi-Fi Kalkanı",
-                    subtitle = "DNS ve sertifika kontrolü yapar",
+                    title = if (en) "Public Wi-Fi Shield" else "Yabancı Wi-Fi Kalkanı",
+                    subtitle = if (en) "Checks DNS integrity and TLS certificates" else "DNS ve sertifika kontrolü yapar",
                     checked = config.publicWifiShieldEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(publicWifiShieldEnabled = it)) }
                 )
                 SettingsSwitchRow(
-                    title = "Bankalara Şifreli DNS",
-                    subtitle = "Banka trafiğine DPI uygulamaz, sadece şifreli DNS kullanır",
+                    title = if (en) "Encrypted DNS for Banks" else "Bankalara Şifreli DNS",
+                    subtitle = if (en) "No DPI mutation on banking traffic, encrypted DNS only" else "Banka trafiğine DPI uygulamaz, sadece şifreli DNS kullanır",
                     checked = config.bankSafeDnsEnabled,
                     onCheckedChange = { onUpdateConfigAndRebuildTun(config.copy(bankSafeDnsEnabled = it)) }
                 )
                 SettingsSwitchRow(
-                    title = "Şifresiz HTTP:80 Engeli",
-                    subtitle = "Yabancı Wi-Fi'da şifresiz HTTP bağlantılarını keser",
+                    title = if (en) "Block Unencrypted HTTP:80" else "Şifresiz HTTP:80 Engeli",
+                    subtitle = if (en) "Blocks plaintext HTTP on untrusted public Wi-Fi" else "Yabancı Wi-Fi'da şifresiz HTTP bağlantılarını keser",
                     checked = config.strictHttpsPublicWifi,
                     onCheckedChange = { onUpdateConfig(config.copy(strictHttpsPublicWifi = it)) }
                 )
@@ -1640,28 +1841,44 @@ fun SettingsTab(
         // Optional BYO Tunnel (VLESS / HTTPS / HTTP / SOCKS5)
         item {
             var tunnelInput by remember(config.upstreamTunnelUrl) { mutableStateOf(config.upstreamTunnelUrl) }
-            SettingsSectionCard(title = "Özel Tünel (İsteğe Bağlı)", icon = Icons.Rounded.VpnLock) {
+            SettingsSectionCard(
+                title = if (en) "Custom Tunnel (Optional)" else "Özel Tünel (İsteğe Bağlı)",
+                icon = Icons.Rounded.VpnLock
+            ) {
                 Text(
-                    text = "Kendi vless://, https://, http:// veya socks5:// sunucunu bağlayabilirsin. e-Devlet doğrudan çıkar.",
+                    text = if (en)
+                        "Connect your own vless://, https://, http:// or socks5:// server. e-Gov apps bypass directly."
+                    else
+                        "Kendi vless://, https://, http:// veya socks5:// sunucunu bağlayabilirsin. e-Devlet doğrudan çıkar.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
                 SettingsSwitchRow(
-                    title = "BYO Gizlilik Tünelini Etkinleştir",
-                    subtitle = if (config.upstreamTunnelEnabled && config.upstreamTunnelUrl.isNotBlank()) "Aktif · e-Devlet hariç şifreli tünel" else "Kapalı (yerel DPI + DoH modu)",
+                    title = if (en) "Enable BYO Privacy Tunnel" else "BYO Gizlilik Tünelini Etkinleştir",
+                    subtitle = when {
+                        config.upstreamTunnelEnabled && config.upstreamTunnelUrl.isNotBlank() && en -> "Active · Encrypted tunnel (e-Gov excluded)"
+                        config.upstreamTunnelEnabled && config.upstreamTunnelUrl.isNotBlank() -> "Aktif · e-Devlet hariç şifreli tünel"
+                        en -> "Off (local DPI + DoH mode)"
+                        else -> "Kapalı (yerel DPI + DoH modu)"
+                    },
                     checked = config.upstreamTunnelEnabled,
                     onCheckedChange = { enabled ->
                         onUpdateConfigAndRebuildTun(config.copy(upstreamTunnelEnabled = enabled))
                     }
                 )
                 Spacer(Modifier.height(6.dp))
-                Text("Tünel Yönlendirme Modu", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    if (en) "Tunnel Routing Mode" else "Tünel Yönlendirme Modu",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 Spacer(Modifier.height(4.dp))
                 val modes = listOf(
-                    "all_except_gov" to "e-Devlet Hariç Tümü",
-                    "banks_only" to "Sadece Bankalar",
-                    "fallback_only" to "Sadece DPI Yetmezse"
+                    "all_except_gov" to if (en) "All Except e-Gov" else "e-Devlet Hariç Tümü",
+                    "banks_only" to if (en) "Banks Only" else "Sadece Bankalar",
+                    "fallback_only" to if (en) "DPI Fallback Only" else "Sadece DPI Yetmezse"
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1681,7 +1898,7 @@ fun SettingsTab(
                     onValueChange = { tunnelInput = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("vless://uuid@sunucu:443?security=tls&sni=...", fontSize = 11.sp) },
+                    placeholder = { Text("vless://uuid@server:443?security=tls&sni=...", fontSize = 11.sp) },
                     shape = RoundedCornerShape(12.dp)
                 )
                 Spacer(Modifier.height(8.dp))
@@ -1696,7 +1913,7 @@ fun SettingsTab(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Kaydet", fontSize = 12.sp)
+                        Text(strings.save, fontSize = 12.sp)
                     }
                     Button(
                         onClick = {
@@ -1717,7 +1934,7 @@ fun SettingsTab(
                                 color = Color.White
                             )
                         } else {
-                            Text("Tüneli Test Et", fontSize = 12.sp)
+                            Text(if (en) "Test Tunnel" else "Tüneli Test Et", fontSize = 12.sp)
                         }
                     }
                 }
@@ -1739,40 +1956,57 @@ fun SettingsTab(
             }
         }
 
-        // Automation & Boot & Always-On VPN & IPv6
+        // Automation, Notifications & Always-On VPN & IPv6
         item {
-            SettingsSectionCard(title = "Otomasyon & Tünel Koruması", icon = Icons.Rounded.VpnLock) {
+            SettingsSectionCard(
+                title = if (en) "Automation, Notifications & Tunnel" else "Otomasyon, Bildirim & Tünel",
+                icon = Icons.Rounded.VpnLock
+            ) {
                 SettingsSwitchRow(
-                    title = "Açılışta Otomatik Başlat",
-                    subtitle = "Telefon yeniden başladığında Sieve otomatik devreye girer",
+                    title = if (en) "Auto-Start on Boot" else "Açılışta Otomatik Başlat",
+                    subtitle = if (en) "Starts Sieve automatically after device restart" else "Telefon yeniden başladığında Sieve otomatik devreye girer",
                     checked = config.bootAutoStart,
                     onCheckedChange = { onUpdateConfig(config.copy(bootAutoStart = it)) }
                 )
                 SettingsSwitchRow(
-                    title = "Otomatik KYK / Captive Portal Algılama",
-                    subtitle = "Yurt/okul ağına bağlanınca otomatik KYK moduna geçer",
+                    title = if (en) "Auto KYK / Captive Portal Detection" else "Otomatik KYK / Captive Portal Algılama",
+                    subtitle = if (en) "Automatically enables dorm mode on campus/dorm Wi-Fi" else "Yurt/okul ağına bağlanınca otomatik KYK moduna geçer",
                     checked = config.autoKykDetect,
                     onCheckedChange = { onUpdateConfig(config.copy(autoKykDetect = it)) }
                 )
                 SettingsSwitchRow(
-                    title = "Dual-Stack IPv6 Desteği",
-                    subtitle = "IPv4 + IPv6 tam tünel (operatör IPv6 sızıntısını önler)",
+                    title = if (en) "Dual-Stack IPv6 Support" else "Dual-Stack IPv6 Desteği",
+                    subtitle = if (en) "Full IPv4 + IPv6 tunnel (prevents carrier IPv6 leaks)" else "IPv4 + IPv6 tam tünel (operatör IPv6 sızıntısını önler)",
                     checked = config.ipv6Enabled,
                     onCheckedChange = onToggleIpv6
                 )
                 SettingsSwitchRow(
-                    title = "Bildirimde Canlı Hız & Sayaç",
-                    subtitle = "↑↓ KB/s hızı, aşılan TLS ve reklam sayacını bildirimde göster",
-                    checked = config.liveNotificationStats,
-                    onCheckedChange = { onUpdateConfig(config.copy(liveNotificationStats = it)) }
+                    title = if (en) "Show Status Notification" else "Üst Durum Bildirimini Göster",
+                    subtitle = if (en)
+                        "Show Sieve card in notification bar while active (internet stays on even if off or swiped away)"
+                    else
+                        "Sieve açıkken üst bildirim çubuğunda durum kartı göster (kapatılsa da internet kesilmez)",
+                    checked = config.showStatusNotification,
+                    onCheckedChange = { onUpdateConfig(config.copy(showStatusNotification = it)) }
                 )
+                if (config.showStatusNotification) {
+                    SettingsSwitchRow(
+                        title = if (en) "Live Speed & Counters in Notification" else "Bildirimde Canlı Hız & Sayaç",
+                        subtitle = if (en) "Show ↓↑ KB/s speed, bypassed TLS and ad count in notification" else "↓↑ KB/s hızı, aşılan TLS ve reklam sayacını bildirimde göster",
+                        checked = config.liveNotificationStats,
+                        onCheckedChange = { onUpdateConfig(config.copy(liveNotificationStats = it)) }
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = onOpenAlwaysOnVpnSettings,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Her Zaman Açık VPN (Always-On) Ayarını Aç", fontSize = 12.sp)
+                    Text(
+                        if (en) "Open Always-On VPN Settings" else "Her Zaman Açık VPN (Always-On) Ayarını Aç",
+                        fontSize = 12.sp
+                    )
                 }
             }
         }
@@ -1780,7 +2014,7 @@ fun SettingsTab(
         // Per-Network ISP Profiles (Wi-Fi vs Mobile 4.5G/5G)
         item {
             val isps = listOf(
-                "auto" to "Otomatik",
+                "auto" to if (en) "Auto" else "Otomatik",
                 "superonline" to "Superonline",
                 "turk_telecom" to "Türk Telekom",
                 "vodafone" to "Vodafone",
@@ -1788,8 +2022,16 @@ fun SettingsTab(
                 "kablonet" to "Kablonet",
                 "gsb_wifi" to "GSBWIFI"
             )
-            SettingsSectionCard(title = "Ağ Profiline Göre Otomatik ISS", icon = Icons.Rounded.Wifi) {
-                Text("Wi-Fi Ağı ISS Profili", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SieveBlue)
+            SettingsSectionCard(
+                title = if (en) "Per-Network ISP Profile" else "Ağ Profiline Göre Otomatik ISS",
+                icon = Icons.Rounded.Wifi
+            ) {
+                Text(
+                    if (en) "Wi-Fi Network ISP Profile" else "Wi-Fi Ağı ISS Profili",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SieveBlue
+                )
                 Spacer(Modifier.height(4.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1804,7 +2046,12 @@ fun SettingsTab(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("4.5G / 5G Mobil Veri ISS Profili", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SieveGreen)
+                Text(
+                    if (en) "4.5G / 5G Mobile Data ISP Profile" else "4.5G / 5G Mobil Veri ISS Profili",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SieveGreen
+                )
                 Spacer(Modifier.height(4.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1821,13 +2068,19 @@ fun SettingsTab(
             }
         }
 
-        // Android Hotspot / LAN Proxy Sharing + QR Code + Port Control
+        // Android Hotspot / LAN Proxy Sharing (Cellular->Hotspot & Wi-Fi->Hotspot)
         item {
             var portInput by remember(config.hotspotProxyPort) { mutableStateOf(config.hotspotProxyPort.toString()) }
-            SettingsSectionCard(title = "Hotspot / LAN Proxy Paylaşımı", icon = Icons.Rounded.Router) {
+            SettingsSectionCard(
+                title = if (en) "Hotspot Sharing (Cellular & Wi-Fi → Hotspot)" else "Hotspot Paylaşımı (Mobil & Wi-Fi → Hotspot)",
+                icon = Icons.Rounded.Router
+            ) {
                 SettingsSwitchRow(
-                    title = "Yerel HTTP/SOCKS5 & PAC Paylaşımı",
-                    subtitle = "Yalnızca aktif Hotspot (ap/swlan/rndis) arayüzünde paylaşılır; normal Wi-Fi'da açılmaz",
+                    title = if (en) "Share Uncensored Sieve Over Hotspot" else "Hotspot Üzerinden Sansürsüz Sieve Paylaş",
+                    subtitle = if (en)
+                        "Works for both Cellular → Hotspot and Wi-Fi → Hotspot. Automatically binds to your active Hotspot interface only (never public Wi-Fi)."
+                    else
+                        "Hem Mobil Veri → Hotspot hem Wi-Fi → Hotspot için çalışır. Yalnızca aktif Hotspot arayüzünde açılır; halka açık Wi-Fi'da açılmaz.",
                     checked = config.hotspotProxyEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(hotspotProxyEnabled = it)) }
                 )
@@ -1873,9 +2126,15 @@ fun SettingsTab(
                         }
                     } else {
                         val pacUrl = "http://$localLanIp:${config.hotspotProxyPort}/sieve.pac"
+                        val setupUrl = "http://$localLanIp:${config.hotspotProxyPort}/setup"
+                        val modeTag = when {
+                            isWifiClientConnected -> "Wi-Fi → Hotspot"
+                            en -> "Cellular → Hotspot"
+                            else -> "Mobil Veri → Hotspot"
+                        }
                         var qrBmp by remember(pacUrl) { mutableStateOf<ImageBitmap?>(null) }
                         LaunchedEffect(pacUrl) {
-                            qrBmp = withContext(Dispatchers.Default) { generateQrBitmap(pacUrl, 400) }
+                            qrBmp = withContext(Dispatchers.Default) { generateQrBitmap(setupUrl, 400) }
                         }
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -1887,7 +2146,12 @@ fun SettingsTab(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = if (status.hotspotProxyRunning) "LAN Proxy Aktif" else "Sieve açılınca aktifleşir",
+                                    text = when {
+                                        status.hotspotProxyRunning && en -> "Hotspot Proxy Active · $modeTag"
+                                        status.hotspotProxyRunning -> "Hotspot Proxy Aktif · $modeTag"
+                                        en -> "Activates when Sieve connects · $modeTag"
+                                        else -> "Sieve açılınca aktifleşir · $modeTag"
+                                    },
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (status.hotspotProxyRunning) SieveGreen else SieveAmber
@@ -1898,13 +2162,38 @@ fun SettingsTab(
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 11.sp
                                 )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = if (en)
+                                        "On the connected device, set Wi-Fi Proxy to $localLanIp:${config.hotspotProxyPort} (or Auto-Proxy PAC URL above) to route through Sieve."
+                                    else
+                                        "Bağlanan cihazda Wi-Fi Proxy ayarını $localLanIp:${config.hotspotProxyPort} (veya yukarıdaki Otomatik PAC adresini) girince sansürsüz Sieve çalışır.",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OutlinedButton(onClick = { onCopyText("Proxy", "$localLanIp:${config.hotspotProxyPort}") }) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (en) "Copy IP:Port" else "IP:Port Kopyala", fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(onClick = { onCopyText("PAC URL", pacUrl) }) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (en) "Copy PAC" else "PAC Kopyala", fontSize = 11.sp)
+                                    }
+                                }
                                 if (qrBmp != null) {
                                     Spacer(Modifier.height(10.dp))
                                     Image(
                                         bitmap = qrBmp!!,
-                                        contentDescription = "Hotspot PAC QR",
+                                        contentDescription = "Hotspot Setup QR",
                                         modifier = Modifier
-                                            .size(160.dp)
+                                            .size(150.dp)
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(Color.White)
                                             .padding(6.dp)
@@ -1919,11 +2208,14 @@ fun SettingsTab(
 
         // Bypass Mode & DoH
         item {
-            SettingsSectionCard(title = "DPI Bypass Modu", icon = Icons.Rounded.Speed) {
+            SettingsSectionCard(
+                title = if (en) "DPI Bypass Mode" else "DPI Bypass Modu",
+                icon = Icons.Rounded.Speed
+            ) {
                 val modes = listOf(
-                    "turbo" to "Turbo (Hızlı)",
-                    "balanced" to "Dengeli (Önerilen)",
-                    "strong" to "Güçlü (OOB)"
+                    "turbo" to if (en) "Turbo (Fast)" else "Turbo (Hızlı)",
+                    "balanced" to if (en) "Balanced (Recommended)" else "Dengeli (Önerilen)",
+                    "strong" to if (en) "Strong (OOB)" else "Güçlü (OOB)"
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     modes.forEach { (id, label) ->
@@ -1941,15 +2233,18 @@ fun SettingsTab(
             var customDohInput by remember(config.customDohUrl) { mutableStateOf(config.customDohUrl) }
             var showCustomDohField by remember(config.dohProvider) { mutableStateOf(config.dohProvider == "custom") }
             var customDohError by remember { mutableStateOf<String?>(null) }
-            SettingsSectionCard(title = "Şifreli DNS (DoH)", icon = Icons.Rounded.Dns) {
+            SettingsSectionCard(
+                title = if (en) "Encrypted DNS (DoH)" else "Şifreli DNS (DoH)",
+                icon = Icons.Rounded.Dns
+            ) {
                 val providers = listOf(
-                    "auto" to "Otomatik",
+                    "auto" to if (en) "Auto" else "Otomatik",
                     "cloudflare" to "Cloudflare 1.1.1.1",
                     "google" to "Google 8.8.8.8",
                     "ad_guard" to "AdGuard",
-                    "ad_guard_ad_block" to "AdGuard Reklam Engel",
+                    "ad_guard_ad_block" to if (en) "AdGuard AdBlock" else "AdGuard Reklam Engel",
                     "open_dns" to "OpenDNS",
-                    "custom" to "Özel DoH / DoT"
+                    "custom" to if (en) "Custom DoH / DoT" else "Özel DoH / DoT"
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1961,7 +2256,6 @@ fun SettingsTab(
                             onClick = {
                                 customDohError = null
                                 if (id == "custom") {
-                                    // Do NOT switch Rust to empty custom DoH until a valid URL is saved!
                                     showCustomDohField = true
                                     if (com.sieve.android.core.SievePrefs.isValidCustomDohUrl(customDohInput)) {
                                         onUpdateConfig(config.copy(dohProvider = "custom", customDohUrl = customDohInput.trim()))
@@ -2001,7 +2295,10 @@ fun SettingsTab(
                                     customDohError = null
                                     onUpdateConfig(config.copy(dohProvider = "custom", customDohUrl = trimmed))
                                 } else {
-                                    customDohError = "Geçerli bir herkese açık https://, tls:// veya dot:// URL girin."
+                                    customDohError = if (en)
+                                        "Enter a valid public https://, tls:// or dot:// URL."
+                                    else
+                                        "Geçerli bir herkese açık https://, tls:// veya dot:// URL girin."
                                 }
                             },
                             shape = RoundedCornerShape(12.dp)
@@ -2019,9 +2316,15 @@ fun SettingsTab(
 
         // Backup & Sync (Windows <-> Android)
         item {
-            SettingsSectionCard(title = "Ayar Yedekleme & Senkronizasyon", icon = Icons.Rounded.Backup) {
+            SettingsSectionCard(
+                title = if (en) "Backup & Sync" else "Ayar Yedekleme & Senkronizasyon",
+                icon = Icons.Rounded.Backup
+            ) {
                 Text(
-                    text = "Özel site listeni, paketlerini, reklam kurallarını ve DoH ayarlarını JSON veya QR kod ile başka cihaza / Windows Sieve'e taşı.",
+                    text = if (en)
+                        "Transfer your custom sites, packs, ad rules and DoH settings to another phone or Windows Sieve via JSON or QR code."
+                    else
+                        "Özel site listeni, paketlerini, reklam kurallarını ve DoH ayarlarını JSON veya QR kod ile başka cihaza / Windows Sieve'e taşı.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2033,20 +2336,20 @@ fun SettingsTab(
                     OutlinedButton(onClick = onExportConfigShare) {
                         Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Paylaş", fontSize = 12.sp)
+                        Text(if (en) "Share" else "Paylaş", fontSize = 12.sp)
                     }
                     OutlinedButton(onClick = onCopyConfigJson) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Kopyala", fontSize = 12.sp)
+                        Text(if (en) "Copy" else "Kopyala", fontSize = 12.sp)
                     }
                     OutlinedButton(onClick = { showBackupQr = true }) {
                         Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("QR Kod", fontSize = 12.sp)
+                        Text(if (en) "QR Code" else "QR Kod", fontSize = 12.sp)
                     }
                     Button(onClick = { showImportDialog = true }) {
-                        Text("İçe Aktar", fontSize = 12.sp)
+                        Text(if (en) "Import" else "İçe Aktar", fontSize = 12.sp)
                     }
                 }
             }
@@ -2094,7 +2397,12 @@ fun SettingsTab(
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(
-                                text = if (updateResult.hasUpdate) "Güncelle" else "Sayfayı Aç",
+                                text = when {
+                                    updateResult.hasUpdate && en -> "Update"
+                                    updateResult.hasUpdate -> "Güncelle"
+                                    en -> "Open Page"
+                                    else -> "Sayfayı Aç"
+                                },
                                 fontSize = 12.sp
                             )
                         }
@@ -2120,9 +2428,15 @@ fun SettingsTab(
 
         // System, Battery & Tour
         item {
-            SettingsSectionCard(title = "Sistem", icon = Icons.Rounded.Security) {
+            SettingsSectionCard(
+                title = if (en) "System" else "Sistem",
+                icon = Icons.Rounded.Security
+            ) {
                 Text(
-                    text = "• Hızlı Ayarlar ve Ana Ekran widget'ı desteklenir.\n• Eduroam ve GSBWiFi'da reklam engelleyici yerel çalışır.",
+                    text = if (en)
+                        "• Quick Settings tile & Home Screen widget supported.\n• Ad blocker works locally on Eduroam and GSBWiFi."
+                    else
+                        "• Hızlı Ayarlar ve Ana Ekran widget'ı desteklenir.\n• Eduroam ve GSBWiFi'da reklam engelleyici yerel çalışır.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2140,7 +2454,12 @@ fun SettingsTab(
                         )
                     ) {
                         Text(
-                            text = if (isBatteryOptimized) "Pil Kısıtlamasını Kapat" else "Pil Muafiyeti Açık",
+                            text = when {
+                                isBatteryOptimized && en -> "Disable Battery Restriction"
+                                isBatteryOptimized -> "Pil Kısıtlamasını Kapat"
+                                en -> "Battery Exempt Active"
+                                else -> "Pil Muafiyeti Açık"
+                            },
                             color = Color.Black,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp
@@ -2150,7 +2469,7 @@ fun SettingsTab(
                         onClick = onReplayOnboarding,
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Uygulama Turu", fontSize = 12.sp)
+                        Text(if (en) "App Tour" else "Uygulama Turu", fontSize = 12.sp)
                     }
                 }
             }
@@ -2209,6 +2528,7 @@ private fun SettingsSectionCard(
 private fun SevenDayStatsCard(
     title: String,
     points: List<DailyStatPoint>,
+    isEn: Boolean = false,
 ) {
     val maxVal = (points.maxOfOrNull { maxOf(it.tlsBypassed, it.adsBlocked) } ?: 1L).coerceAtLeast(1L)
     Card(
@@ -2226,7 +2546,7 @@ private fun SevenDayStatsCard(
                 Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("● TLS", fontSize = 10.sp, color = SieveGreen, fontWeight = FontWeight.Bold)
-                    Text("● Reklam", fontSize = 10.sp, color = SieveAmber, fontWeight = FontWeight.Bold)
+                    Text(if (isEn) "● Ads" else "● Reklam", fontSize = 10.sp, color = SieveAmber, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -2291,6 +2611,7 @@ private fun PublicWifiBankShieldCard(
     onAuditClick: () -> Unit,
     onToggleShield: (Boolean) -> Unit,
 ) {
+    val en = strings.isEn
     val riskColor = when {
         wifiAudit?.riskLevel == "danger" -> SieveRed
         wifiAudit?.riskLevel == "caution" || autoBankingActive -> SieveAmber
@@ -2302,11 +2623,19 @@ private fun PublicWifiBankShieldCard(
         else -> SieveGreenDim
     }
     val subtitleText = when {
+        !status.running && en -> "Connect Sieve above to activate shield"
+        !status.running -> "Etkinleşmesi için yukarıdan Sieve'i bağla"
+        autoBankingActive && currentWifiSsid == null && en -> "Unknown Wi-Fi · Bank mode auto-enabled"
         autoBankingActive && currentWifiSsid == null -> "Bilinmeyen Wi-Fi · Banka modu otomatik açık"
+        autoBankingActive && en -> "Untrusted Wi-Fi · Bank mode auto-enabled"
         autoBankingActive -> "Güvenli liste dışı Wi-Fi · Banka modu otomatik açık"
+        isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() && en -> "Trusted Wi-Fi ($currentWifiSsid) · e-Gov direct"
         isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() -> "Güvenli Wi-Fi ($currentWifiSsid) · e-Devlet doğrudan"
+        autoEduroamActive && en -> "Eduroam mode · Local AdBlock on"
         autoEduroamActive -> "Eduroam modu · Yerel reklam engel açık"
+        status.upstreamTunnelActive && en -> "e-Gov direct · Custom tunnel on"
         status.upstreamTunnelActive -> "e-Devlet doğrudan · Özel tünel açık"
+        en -> "e-Gov direct · Encrypted DNS for banks"
         else -> "e-Devlet doğrudan · Bankalara şifreli DNS"
     }
     Card(
@@ -2346,10 +2675,12 @@ private fun PublicWifiBankShieldCard(
                         Text(
                             text = buildString {
                                 append(subtitleText)
-                                if (status.threatsBlocked > 0) append(" • ${status.threatsBlocked} engel")
+                                if (status.threatsBlocked > 0) {
+                                    append(if (en) " • ${status.threatsBlocked} blocked" else " • ${status.threatsBlocked} engel")
+                                }
                             },
                             fontSize = 11.sp,
-                            color = if (autoBankingActive) SieveAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (autoBankingActive || !status.running) SieveAmber else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -2369,9 +2700,9 @@ private fun PublicWifiBankShieldCard(
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text(
                             text = when (wifiAudit.riskLevel) {
-                                "danger" -> "TEHLİKE ALGILANDI (${wifiAudit.elapsedMs} ms)"
-                                "caution" -> "DİKKAT · SIEVE KORUYOR (${wifiAudit.elapsedMs} ms)"
-                                else -> "WI-FI AĞI TEMİZ (${wifiAudit.elapsedMs} ms)"
+                                "danger" -> if (en) "THREAT DETECTED (${wifiAudit.elapsedMs} ms)" else "TEHLİKE ALGILANDI (${wifiAudit.elapsedMs} ms)"
+                                "caution" -> if (en) "CAUTION · PROTECTED BY SIEVE (${wifiAudit.elapsedMs} ms)" else "DİKKAT · SIEVE KORUYOR (${wifiAudit.elapsedMs} ms)"
+                                else -> if (en) "WI-FI NETWORK CLEAN (${wifiAudit.elapsedMs} ms)" else "WI-FI AĞI TEMİZ (${wifiAudit.elapsedMs} ms)"
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -2420,6 +2751,7 @@ private fun PublicWifiBankShieldCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FieldTestBetaCard(
+    isEn: Boolean = false,
     logSizeKb: Long,
     onMarkIssue: () -> Unit,
     onShareWhatsApp: () -> Unit,
@@ -2447,12 +2779,12 @@ private fun FieldTestBetaCard(
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "Saha Testi Kayıtları (Beta)",
+                            text = if (isEn) "Field Test Logs (Beta)" else "Saha Testi Kayıtları (Beta)",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
                         Text(
-                            text = "Günlük .txt: ${logSizeKb} KB · Alan adları gizli",
+                            text = if (isEn) "Daily .txt: ${logSizeKb} KB · Domains redacted" else "Günlük .txt: ${logSizeKb} KB · Alan adları gizli",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2470,7 +2802,7 @@ private fun FieldTestBetaCard(
                     colors = ButtonDefaults.buttonColors(containerColor = SieveAmber),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    Text("Sorun İşaretle", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(if (isEn) "Mark Issue" else "Sorun İşaretle", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Button(
                     onClick = onShareWhatsApp,
@@ -2480,7 +2812,7 @@ private fun FieldTestBetaCard(
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color.White)
                     Spacer(Modifier.width(5.dp))
-                    Text("WhatsApp'a Gönder", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(if (isEn) "Send to WhatsApp" else "WhatsApp'a Gönder", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 OutlinedButton(
                     onClick = onViewLogs,
@@ -2489,7 +2821,7 @@ private fun FieldTestBetaCard(
                 ) {
                     Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text("Günlük Loglar", fontSize = 12.sp)
+                    Text(if (isEn) "Daily Logs" else "Günlük Loglar", fontSize = 12.sp)
                 }
             }
         }
@@ -2499,25 +2831,35 @@ private fun FieldTestBetaCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FieldTestMarkerDialog(
+    isEn: Boolean = false,
     onDismiss: () -> Unit,
     onSubmit: (category: String) -> Unit,
 ) {
-    val presets = listOf(
+    val presets = if (isEn) listOf(
+        "Site failed to open",
+        "Internet froze",
+        "Bank / e-Gov",
+        "Voice call / Game",
+        "Closed in background",
+    ) else listOf(
         "Site açılmadı",
         "İnternet dondu",
         "Banka / e-Devlet",
         "Sesli arama / Oyun",
         "Arka planda kapandı",
     )
-    var selectedCategory by remember { mutableStateOf(presets.first()) }
+    var selectedCategory by remember(isEn) { mutableStateOf(presets.first()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Sorun İşareti Ekle", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
+        title = { Text(if (isEn) "Add Issue Marker" else "Sorun İşareti Ekle", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "O anın ağ, TUN, bellek ve durum görüntüsü zaman damgasıyla .txt dosyasına kaydedilir.",
+                    text = if (isEn)
+                        "Current network, TUN, memory and status snapshot will be saved with a timestamp."
+                    else
+                        "O anın ağ, TUN, bellek ve durum görüntüsü zaman damgasıyla .txt dosyasına kaydedilir.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2537,12 +2879,12 @@ fun FieldTestMarkerDialog(
         },
         confirmButton = {
             Button(onClick = { onSubmit(selectedCategory) }) {
-                Text("Kaydet")
+                Text(if (isEn) "Save" else "Kaydet")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("İptal")
+                Text(if (isEn) "Cancel" else "İptal")
             }
         }
     )
@@ -2550,6 +2892,7 @@ fun FieldTestMarkerDialog(
 
 @Composable
 fun FieldTestLogsDialog(
+    isEn: Boolean = false,
     files: List<DailyLogFileInfo>,
     selectedFile: DailyLogFileInfo?,
     onSelectFile: (DailyLogFileInfo) -> Unit,
@@ -2560,27 +2903,33 @@ fun FieldTestLogsDialog(
 ) {
     var confirm by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
-    Panel("Beta günlükleri", onDismiss) {
+    Panel(if (isEn) "Beta logs" else "Beta günlükleri", onDismiss) {
         if (confirm) AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Tüm günlükler silinsin mi?") },
-            text = { Text("Eski kayıtlar ve raporlar da kalıcı olarak silinir.") },
-            confirmButton = { TextButton({ confirm = false; onClearAll() }) { Text("Tümünü sil") } },
-            dismissButton = { TextButton({ confirm = false }) { Text("Vazgeç") } }
+            title = { Text(if (isEn) "Delete all logs?" else "Tüm günlükler silinsin mi?") },
+            text = { Text(if (isEn) "Older logs and reports will be permanently deleted." else "Eski kayıtlar ve raporlar da kalıcı olarak silinir.") },
+            confirmButton = { TextButton({ confirm = false; onClearAll() }) { Text(if (isEn) "Delete all" else "Tümünü sil") } },
+            dismissButton = { TextButton({ confirm = false }) { Text(if (isEn) "Cancel" else "Vazgeç") } }
         )
         Column(Modifier.fillMaxSize()) {
-            Text(if (FieldTestLogger.writeFailed) "Yazılamadı. Depolama alanını kontrol et."
-                else "Otomatik silinmez. Eski sürüm kayıtları sadece cihazda görüntülenir.",
-                style = MaterialTheme.typography.bodySmall)
+            Text(
+                when {
+                    FieldTestLogger.writeFailed && isEn -> "Write failed. Check storage space."
+                    FieldTestLogger.writeFailed -> "Yazılamadı. Depolama alanını kontrol et."
+                    isEn -> "Not auto-deleted. Older version logs are viewable locally."
+                    else -> "Otomatik silinmez. Eski sürüm kayıtları sadece cihazda görüntülenir."
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
             OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(),
-                singleLine = true, label = { Text("Tarih, gün veya model ara") })
+                singleLine = true, label = { Text(if (isEn) "Search date, day or model" else "Tarih, gün veya model ara") })
             LazyColumn(Modifier.weight(0.4f)) {
                 items(files.filter { it.fileName.contains(search.trim(), true) }, key = { it.fileName }) { info ->
                     Row(Modifier.fillMaxWidth().clickable { onSelectFile(info) }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(info.dateLabel + " · " + info.sizeKb + " KB", Modifier.weight(1f), fontSize = 13.sp,
                             color = if (info == selectedFile) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                        if (!info.fileName.startsWith("sieve-")) TextButton({ onShareFile(info) }) { Text("Paylaş") }
+                        if (!info.fileName.startsWith("sieve-")) TextButton({ onShareFile(info) }) { Text(if (isEn) "Share" else "Paylaş") }
                     }
                     HorizontalDivider()
                 }
@@ -2595,9 +2944,9 @@ fun FieldTestLogsDialog(
                 Text(info.dateLabel, style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ page-- }, enabled = page > 0) { Text("‹ Önceki") }
+                    TextButton({ page-- }, enabled = page > 0) { Text(if (isEn) "‹ Prev" else "‹ Önceki") }
                     Text("${page + 1} / ${last + 1}")
-                    TextButton({ page++ }, enabled = page < last) { Text("Sonraki ›") }
+                    TextButton({ page++ }, enabled = page < last) { Text(if (isEn) "Next ›" else "Sonraki ›") }
                 }
                 val scroll = rememberScrollState()
                 LaunchedEffect(info, page, preview) { scroll.scrollTo(if (page == last) Int.MAX_VALUE else 0) }
@@ -2605,8 +2954,8 @@ fun FieldTestLogsDialog(
                     fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton({ confirm = true }, enabled = files.isNotEmpty()) { Text("Temizle", color = SieveRed) }
-                Button(onShareAllWhatsApp, enabled = files.any { !it.fileName.startsWith("sieve-") }) { Text("Raporu paylaş") }
+                TextButton({ confirm = true }, enabled = files.isNotEmpty()) { Text(if (isEn) "Clear" else "Temizle", color = SieveRed) }
+                Button(onShareAllWhatsApp, enabled = files.any { !it.fileName.startsWith("sieve-") }) { Text(if (isEn) "Share report" else "Raporu paylaş") }
             }
         }
     }
@@ -2615,6 +2964,7 @@ fun FieldTestLogsDialog(
 @Composable
 fun OnboardingTourScreen(
     isBetaBuild: Boolean,
+    isEn: Boolean = false,
     onFinish: () -> Unit,
 ) {
     data class TourSlide(
@@ -2625,8 +2975,39 @@ fun OnboardingTourScreen(
         val extra: String? = null,
     )
 
-    val slides = remember(isBetaBuild) {
-        listOf(
+    val slides = remember(isBetaBuild, isEn) {
+        if (isEn) listOf(
+            TourSlide(
+                icon = Icons.Rounded.Shield,
+                accent = BykyoGold,
+                title = "Fast & Serverless",
+                body = "No remote VPN server. Your traffic stays on your phone; encrypted DNS and DPI bypass only run for restricted sites.",
+                extra = "Games and normal sites stay at full speed."
+            ),
+            TourSlide(
+                icon = Icons.Rounded.School,
+                accent = SievePurple,
+                title = "Eduroam & GSBWiFi Ready",
+                body = "Blocks ads locally on-device. Works smoothly on campus Eduroam and dorm GSBWiFi without breaking internet.",
+                extra = "Captive portal login pages always remain accessible."
+            ),
+            TourSlide(
+                icon = Icons.Rounded.Security,
+                accent = SieveGreen,
+                title = "Trusted Wi-Fi & Bank Shield",
+                body = "Add your home or work Wi-Fi as trusted in Settings. Bank Security Mode turns on automatically on unknown Wi-Fi.",
+                extra = "e-Gov apps always connect directly without interference."
+            ),
+            TourSlide(
+                icon = Icons.Rounded.Tune,
+                accent = SieveBlue,
+                title = "You're in Control",
+                body = "Add sites in Packs, exclude apps in Apps, test your line in Live. Don't forget to disable battery restriction.",
+                extra = if (isBetaBuild)
+                    "Beta test: Tap 'Mark Issue' if anything breaks, then 'Send to WhatsApp' at the end of the day."
+                else null
+            ),
+        ) else listOf(
             TourSlide(
                 icon = Icons.Rounded.Shield,
                 accent = BykyoGold,
@@ -2702,7 +3083,7 @@ fun OnboardingTourScreen(
                     }
                 }
                 TextButton(onClick = onFinish) {
-                    Text("Atla", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (isEn) "Skip" else "Atla", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -2793,7 +3174,7 @@ fun OnboardingTourScreen(
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(vertical = 14.dp)
                         ) {
-                            Text("Geri")
+                            Text(if (isEn) "Back" else "Geri")
                         }
                     }
                     Button(
@@ -2806,7 +3187,12 @@ fun OnboardingTourScreen(
                         )
                     ) {
                         Text(
-                            text = if (isLast) "Başla" else "Devam",
+                            text = when {
+                                isLast && isEn -> "Start"
+                                isLast -> "Başla"
+                                isEn -> "Next"
+                                else -> "Devam"
+                            },
                             color = if (!isLast && slide.accent == BykyoGold) BykyoOnGold else Color.White,
                             fontWeight = FontWeight.Bold
                         )

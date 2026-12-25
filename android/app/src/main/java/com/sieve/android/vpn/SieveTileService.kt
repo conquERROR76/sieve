@@ -10,6 +10,8 @@ import androidx.core.service.quicksettings.PendingIntentActivityWrapper
 import androidx.core.service.quicksettings.TileServiceCompat
 import com.sieve.android.MainActivity
 import com.sieve.android.core.FieldTestLogger
+import com.sieve.android.core.SievePrefs
+import com.sieve.android.core.SieveStrings
 
 class SieveTileService : TileService() {
 
@@ -50,10 +52,20 @@ class SieveTileService : TileService() {
     private fun refreshTile(forceState: Boolean? = null) {
         val tile = qsTile ?: return
         val active = forceState ?: SieveVpnService.isRunning
+        val isEn = try {
+            SieveStrings.resolve(SievePrefs.load(this).language).isEn
+        } catch (_: Throwable) {
+            false
+        }
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "Sieve"
+        tile.label = "Sieve NetTools"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (active) "Koruma Açık" else "Kapalı"
+            tile.subtitle = when {
+                active && isEn -> "Protection On"
+                active -> "Koruma Açık"
+                isEn -> "Off"
+                else -> "Kapalı"
+            }
         }
         tile.updateTile()
     }

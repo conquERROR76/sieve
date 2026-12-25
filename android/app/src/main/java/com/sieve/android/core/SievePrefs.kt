@@ -28,8 +28,13 @@ object SievePrefs {
     )
     private val VALID_ROUTING_MODES = setOf("exclude_selected", "include_only")
     private val VALID_TUNNEL_MODES = setOf("all_except_gov", "banks_only", "fallback_only")
-    private val VALID_THEMES = setOf("bykyo", "dark", "amoled", "light")
+    private val VALID_THEMES = setOf(
+        "bykyo", "dark", "amoled", "light",
+        "emerald", "crimson", "violet", "ocean", "sunset"
+    )
     private val VALID_LANGUAGES = setOf("system", "tr", "en")
+    private const val MAX_LIST_ENTRIES = 500
+    private const val MAX_ENTRY_LEN = 253
 
     // e-Devlet & Kamu: HER ZAMAN doğrudan bağlanır, asla etkilenmez
     val GOV_PACKAGES: Set<String> = setOf(
@@ -202,6 +207,7 @@ object SievePrefs {
         o.put("block_quic", cfg.blockQuic)
         o.put("ipv6_enabled", cfg.ipv6Enabled)
         o.put("boot_auto_start", cfg.bootAutoStart)
+        o.put("show_status_notification", cfg.showStatusNotification)
         o.put("live_notification_stats", cfg.liveNotificationStats)
         o.put("app_routing_mode", cfg.appRoutingMode)
         o.put("enabled_pack_ids", JSONArray(cfg.enabledPackIds))
@@ -281,6 +287,7 @@ object SievePrefs {
                 blockQuic = o.optBoolean("block_quic", true),
                 ipv6Enabled = o.optBoolean("ipv6_enabled", true),
                 bootAutoStart = o.optBoolean("boot_auto_start", false),
+                showStatusNotification = o.optBoolean("show_status_notification", true),
                 liveNotificationStats = o.optBoolean("live_notification_stats", true),
                 appRoutingMode = sanitizeEnum(o.optString("app_routing_mode", "exclude_selected"), VALID_ROUTING_MODES, "exclude_selected"),
                 enabledPackIds = packs,
@@ -443,10 +450,14 @@ object SievePrefs {
 
     private fun jsonArrayToList(arr: JSONArray?): List<String> {
         if (arr == null) return emptyList()
+        val seen = HashSet<String>()
         return buildList {
             for (i in 0 until arr.length()) {
+                if (size >= MAX_LIST_ENTRIES) break
                 val v = arr.optString(i, "").trim()
-                if (v.isNotEmpty()) add(v)
+                if (v.isEmpty() || v.length > MAX_ENTRY_LEN) continue
+                if (v.any { it.code < 0x20 || it.code == 0x7F }) continue
+                if (seen.add(v)) add(v)
             }
         }
     }

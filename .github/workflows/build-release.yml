@@ -28,8 +28,8 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $build = [uint16](Get-Content BUILD_NUMBER -Raw).Trim()
           $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "v1" }
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -notmatch '^v1(\.\d+|-b\d+)?$') {
-            throw "Etiket formati gecersiz: $env:GITHUB_REF_NAME (beklenen: v1 veya v1.x)"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -notmatch '^v1(\.\d+)*(-b\d+)?$') {
+            throw "Etiket formati gecersiz: $env:GITHUB_REF_NAME (beklenen: v1, v1.x veya v1.x.y)"
           }
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 

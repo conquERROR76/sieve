@@ -260,6 +260,8 @@ mod unix_tun {
         }
 
         engine.set_tun_handles(Some(stop_tx), Some(wake_cb));
+        engine.tx_bytes.store(0, Ordering::Relaxed);
+        engine.rx_bytes.store(0, Ordering::Relaxed);
         engine.running.store(true, Ordering::SeqCst);
         engine.sync_hotspot_proxy(&runtime_handle);
         log_line("[ANDROID] Dual-Stack (IPv4+IPv6) TUN motoru başlatılıyor...");
@@ -737,13 +739,59 @@ async fn run_tcp_upstream(
             }
 
             if !host.is_empty() && !engine.shield.is_excluded(&host) {
+                let is_twitter_x = AndroidEngine::is_twitter_x_domain(&host);
                 let known_blocked = engine.is_known_blocked_domain(&host);
                 let smart_auto = engine.should_use_smart_auto(&host);
                 let cfg_snap = engine.current_config();
-                let allow_oob = cfg_snap.bypass_mode.allows_oob();
+                // Never use OOB on Twitter/X to avoid triggering anti-bot / ID verification loops
+                let allow_oob = !is_twitter_x && cfg_snap.bypass_mode.allows_oob();
                 let is_gsb = cfg_snap.kyk_mode || cfg_snap.isp_preset == IspPreset::GsbWifi;
 
-                if known_blocked {
+                // Twitter/X Compatibility Guard: always try clean, unmodified direct TLS first
+                // so Cloudflare/Arkose anti-bot never sees mutated ClientHellos unless X is actually blocked.
+                if is_twitter_x {
+                    if try_direct_tls_passthrough(
+                        &engine,
+                        &host,
+                        dst_ip_addr,
+                        443,
+                        &first_buf,
+                        &trailing,
+                        SMART_DIRECT_TIMEOUT,
+                        &mut to_upstream,
+                        &from_upstream,
+                        &wake,
+                    )
+                    .await
+                    {
+                        return;
+                    }
+                    // Only if direct connection actually failed/blocked -> use safe TLS split (no OOB)
+                    if let Some(res) = engine
+                        .sni_proxy
+                        .establish_tls_bypass(
+                            &host,
+                            443,
+                            &first_buf,
+                            sni_info.offset,
+                            sni_info.length,
+                            false,
+                        )
+                        .await
+                    {
+                        finish_bypass_connection(
+                            &engine,
+                            &host,
+                            res,
+                            trailing,
+                            to_upstream,
+                            from_upstream,
+                            wake,
+                        )
+                        .await;
+                        return;
+                    }
+                } else if known_blocked {
                     if let Some(res) = engine
                         .sni_proxy
                         .establish_tls_bypass(

@@ -62,6 +62,15 @@ const BANK_ONLY_DOMAINS: &[&str] = &[
     "getirfinans.com.tr",
 ];
 
+/// Core X / Twitter domains protected against unnecessary TLS mutation & adblock false-positives
+/// so anti-bot / account ID verification loops are never triggered.
+const TWITTER_X_CORE_DOMAINS: &[&str] = &[
+    "x.com",
+    "twitter.com",
+    "twimg.com",
+    "t.co",
+];
+
 const DIRECT_CACHE_TTL: Duration = Duration::from_secs(30 * 60);
 const MAX_DIRECT_CACHE: usize = 4096;
 const MAX_TRAFFIC_FEED: usize = 120;
@@ -112,6 +121,8 @@ pub struct AndroidConfig {
     #[serde(default = "default_hotspot_prefix")]
     pub hotspot_prefix_len: u8,
     #[serde(default)]
+    pub hotspot_bind_subnets: Vec<String>,
+    #[serde(default)]
     pub local_dns_servers: Vec<String>,
     // Layer 1: Public Wi-Fi & Bank Shield
     #[serde(default = "default_true")]
@@ -154,6 +165,7 @@ impl Default for AndroidConfig {
             hotspot_proxy_port: 8080,
             hotspot_bind_ip: String::new(),
             hotspot_prefix_len: 24,
+            hotspot_bind_subnets: Vec::new(),
             local_dns_servers: Vec::new(),
             public_wifi_shield_enabled: true,
             bank_safe_dns_enabled: true,
@@ -244,7 +256,7 @@ pub struct AndroidEngine {
     pub rx_bytes: AtomicU64,
 
     direct_cache: RwLock<HashMap<String, Instant>>,
-    hotspot_bound_key: Mutex<Option<(String, u16, u8)>>,
+    hotspot_bound_key: Mutex<Option<(Vec<(String, u8)>, u16)>>,
     stop_tx: Mutex<Option<watch::Sender<bool>>>,
     tun_wake: Mutex<Option<WakeCallback>>,
     traffic_feed: Mutex<VecDeque<LiveTrafficItem>>,
@@ -401,25 +413,53 @@ impl AndroidEngine {
 
     pub fn sync_hotspot_proxy(&self, rt: &tokio::runtime::Handle) {
         let cfg = self.current_config();
-        let bind_ip = cfg.hotspot_bind_ip.trim().parse::<Ipv4Addr>().ok();
-        let valid_ip = bind_ip.filter(|ip| !ip.is_loopback() && !ip.is_unspecified());
+        let mut subnets: Vec<IpSubnet> = Vec::new();
+        for raw in &cfg.hotspot_bind_subnets {
+            let mut parts = raw.trim().split('/');
+            let ip_part = parts.next().unwrap_or("").trim();
+            let prefix = parts
+                .next()
+                .and_then(|p| p.trim().parse::<u8>().ok())
+                .unwrap_or(24)
+                .clamp(8, 30);
+            if let Ok(ip) = ip_part.parse::<Ipv4Addr>() {
+                if !ip.is_loopback() && !ip.is_unspecified() && !subnets.iter().any(|s| s.addr == ip) {
+                    subnets.push(IpSubnet {
+                        addr: ip,
+                        prefix_len: prefix,
+                    });
+                }
+            }
+        }
+        if subnets.is_empty() {
+            if let Ok(ip) = cfg.hotspot_bind_ip.trim().parse::<Ipv4Addr>() {
+                if !ip.is_loopback() && !ip.is_unspecified() {
+                    subnets.push(IpSubnet {
+                        addr: ip,
+                        prefix_len: cfg.hotspot_prefix_len.clamp(8, 30),
+                    });
+                }
+            }
+        }
 
-        if !cfg.hotspot_proxy_enabled || !self.running.load(Ordering::SeqCst) || valid_ip.is_none() {
+        if !cfg.hotspot_proxy_enabled || !self.running.load(Ordering::SeqCst) || subnets.is_empty() {
             if self.connect_proxy.is_running() {
                 self.connect_proxy.stop();
             }
             *self.hotspot_bound_key.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            if cfg.hotspot_proxy_enabled && self.running.load(Ordering::SeqCst) && valid_ip.is_none()
+            if cfg.hotspot_proxy_enabled && self.running.load(Ordering::SeqCst) && subnets.is_empty()
             {
                 log_line("[ANDROID] Hotspot arayüzü bulunamadı; güvenlik nedeniyle açık LAN proxy başlatılmadı.");
             }
             return;
         }
 
-        let ip = valid_ip.unwrap();
         let port = cfg.hotspot_proxy_port.max(1024);
-        let prefix = cfg.hotspot_prefix_len.clamp(8, 30);
-        let desired_key = (ip.to_string(), port, prefix);
+        let key_subnets: Vec<(String, u8)> = subnets
+            .iter()
+            .map(|s| (s.addr.to_string(), s.prefix_len))
+            .collect();
+        let desired_key = (key_subnets, port);
 
         let mut bound_guard = self.hotspot_bound_key.lock().unwrap_or_else(|e| e.into_inner());
         let needs_rebind = *bound_guard != Some(desired_key.clone());
@@ -434,16 +474,13 @@ impl AndroidEngine {
         *bound_guard = Some(desired_key);
         drop(bound_guard);
 
-        self.connect_proxy.set_share_subnets(vec![IpSubnet {
-            addr: ip,
-            prefix_len: prefix,
-        }]);
+        self.connect_proxy.set_share_subnets(subnets);
         self.connect_proxy.set_port(port);
 
         let cp = Arc::clone(&self.connect_proxy);
         rt.spawn(async move {
             if was_running {
-                tokio::time::sleep(Duration::from_millis(40)).await;
+                tokio::time::sleep(Duration::from_millis(60)).await;
             }
             if let Err(e) = cp.start().await {
                 log_line(format!("[ANDROID] Hotspot LAN Proxy başlatılamadı: {e}"));
@@ -469,7 +506,22 @@ impl AndroidEngine {
     }
 
     pub fn is_ad_blocked_with_rules(&self, domain: &str) -> bool {
+        // Never accidentally break core X / Twitter login or timeline endpoints
+        let lower = domain.trim().to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "x.com" | "www.x.com" | "api.x.com" | "twitter.com" | "www.twitter.com" | "api.twitter.com" | "t.co"
+        ) {
+            return false;
+        }
         self.ad_blocker.check_and_count(domain)
+    }
+
+    pub fn is_twitter_x_domain(host: &str) -> bool {
+        let lower = host.trim().to_ascii_lowercase();
+        TWITTER_X_CORE_DOMAINS
+            .iter()
+            .any(|rule| matches_domain_or_subdomain(&lower, rule))
     }
 
     pub fn is_gov_domain(host: &str) -> bool {

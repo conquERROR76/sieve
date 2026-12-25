@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Sieve</string>
+    <string name="app_name">Sieve NetTools</string>
     <string name="shortcut_toggle_short">Connect / Stop</string>
     <string name="shortcut_toggle_long">Toggle Sieve Protection</string>
     <string name="shortcut_scan_short">Health Scan</string>
