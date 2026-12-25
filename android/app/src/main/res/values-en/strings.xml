@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Sieve</string>
+    <string name="shortcut_toggle_short">Connect / Stop</string>
+    <string name="shortcut_toggle_long">Toggle Sieve Protection</string>
+    <string name="shortcut_scan_short">Health Scan</string>
+    <string name="shortcut_scan_long">3s Line Health Scan</string>
+    <string name="widget_label">Sieve Quick Control</string>
+    <string name="widget_status_idle">Sieve Ready</string>
+    <string name="widget_status_active">Sieve Active</string>
+    <string name="widget_subtitle_idle">Tap to connect</string>
+    <string name="widget_btn_connect">CONNECT</string>
+    <string name="widget_btn_stop">STOP</string>
+</resources>

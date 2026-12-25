@@ -1,0 +1,4 @@
+Beta 1.1.1
+• Searchable glossary and developer links
+• DNS leak check, three in-app internet speed tests and 27 Private DNS profiles
+• Searchable daily diagnostics with sensitive fields omitted

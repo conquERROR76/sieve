@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="toggle_vpn"
+        android:enabled="true"
+        android:icon="@drawable/ic_sieve_tile"
+        android:shortcutShortLabel="@string/shortcut_toggle_short"
+        android:shortcutLongLabel="@string/shortcut_toggle_long">
+        <intent
+            android:action="com.sieve.android.SHORTCUT_TOGGLE"
+            android:targetPackage="com.sieve.android"
+            android:targetClass="com.sieve.android.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="health_scan"
+        android:enabled="true"
+        android:icon="@drawable/ic_sieve_tile"
+        android:shortcutShortLabel="@string/shortcut_scan_short"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="com.sieve.android.SHORTCUT_SCAN"
+            android:targetPackage="com.sieve.android"
+            android:targetClass="com.sieve.android.MainActivity" />
+    </shortcut>
+</shortcuts>

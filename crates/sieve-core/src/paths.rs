@@ -18,7 +18,10 @@ impl AppPaths {
     }
 
     pub fn detect() -> Self {
+        #[cfg(windows)]
         let is_system = crate::win_net::is_running_as_local_system();
+        #[cfg(not(windows))]
+        let is_system = false;
 
         // Never honor user-controlled SIEVE_DATA_DIR when running as LocalSystem.
         if !is_system {

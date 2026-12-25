@@ -163,6 +163,10 @@ impl DohClient {
         self.enable_dot_fallback.store(enabled, Ordering::Relaxed);
     }
 
+    pub fn set_gsb_mode(&self, enabled: bool) {
+        self.gsb.store(enabled, Ordering::Relaxed);
+    }
+
     pub(crate) fn set_gsb_preference(&self, value: Option<DnsChoice>) {
         let mut current = self.gsb_preference.write().unwrap_or_else(|e| e.into_inner());
         if *current != value {
@@ -496,7 +500,10 @@ impl DohClient {
     async fn post_custom_doh(&self, url_str: &str, payload: &[u8]) -> Result<Vec<u8>, ()> {
         let parsed = reqwest::Url::parse(url_str).map_err(|_| ())?;
         let host = parsed.host_str().ok_or(())?.trim_matches(|c| c == '[' || c == ']');
-        if host.parse::<IpAddr>().is_ok() {
+        if let Ok(ip) = host.parse::<IpAddr>() {
+            if !is_public_routable_ip(ip) {
+                return Err(());
+            }
             return self.post_doh(url_str, payload).await.map_err(|_| ());
         }
         // Bootstrap hostname via IP-based AUTO_ENDPOINTS so OS DNS never loops or leaks!
@@ -556,6 +563,9 @@ impl DohClient {
                 }
             } else if let Some((addr_port, sni)) = parse_custom_dot_url(&custom) {
                 let target_addr = if let Ok(sa) = addr_port.parse::<SocketAddr>() {
+                    if !is_public_routable_ip(sa.ip()) {
+                        return None;
+                    }
                     Some(sa.to_string())
                 } else if let Some((h, p_str)) = addr_port.rsplit_once(':') {
                     let h_clean = h.trim_matches(|c| c == '[' || c == ']');
@@ -953,6 +963,41 @@ pub fn parse_aaaa_records(data: &[u8]) -> (Vec<Ipv6Addr>, u32) {
     (ips, min_ttl.unwrap_or(300))
 }
 
+pub fn parse_aaaa_records_unfiltered(data: &[u8]) -> Vec<Ipv6Addr> {
+    let mut ips = Vec::new();
+    if data.len() < 12 {
+        return ips;
+    }
+    let qd_count = u16::from_be_bytes([data[4], data[5]]) as usize;
+    let an_count = u16::from_be_bytes([data[6], data[7]]) as usize;
+    let mut pos = 12usize;
+    for _ in 0..qd_count {
+        if !skip_dns_name(data, &mut pos) || pos + 4 > data.len() {
+            return ips;
+        }
+        pos += 4;
+    }
+    for _ in 0..an_count {
+        if !skip_dns_name(data, &mut pos) || pos + 10 > data.len() {
+            break;
+        }
+        let rtype = u16::from_be_bytes([data[pos], data[pos + 1]]);
+        let rclass = u16::from_be_bytes([data[pos + 2], data[pos + 3]]);
+        let rdlen = u16::from_be_bytes([data[pos + 8], data[pos + 9]]) as usize;
+        pos += 10;
+        if pos + rdlen > data.len() {
+            break;
+        }
+        if rtype == 28 && rclass == 1 && rdlen == 16 {
+            let mut octets = [0u8; 16];
+            octets.copy_from_slice(&data[pos..pos + 16]);
+            ips.push(Ipv6Addr::from(octets));
+        }
+        pos += rdlen;
+    }
+    ips
+}
+
 fn extract_min_ttl(data: &[u8]) -> Option<u32> {
     if data.len() < 12 {
         return None;
@@ -1241,5 +1286,18 @@ mod tests {
         assert!(!is_public_routable_ipv4(Ipv4Addr::new(192, 88, 99, 1)));
         assert!(!is_public_routable_ipv6("2001:2::1".parse().unwrap()));
         assert!(!is_public_routable_ipv6("3fff::1".parse().unwrap()));
+    }
+
+    #[tokio::test]
+    async fn custom_doh_and_dot_reject_private_and_loopback_ips() {
+        let doh = DohClient::new(DohProvider::Custom);
+        let q = build_dns_query("example.com", 1);
+        assert!(doh.post_custom_doh("https://127.0.0.1/dns-query", &q).await.is_err());
+        assert!(doh.post_custom_doh("https://192.168.1.1/dns-query", &q).await.is_err());
+        assert!(doh.post_custom_doh("https://[::1]/dns-query", &q).await.is_err());
+        doh.set_custom_url("tls://127.0.0.1:853");
+        assert!(doh.exchange_raw_uncached(&q).await.is_none());
+        doh.set_custom_url("tls://10.0.0.1:853");
+        assert!(doh.exchange_raw_uncached(&q).await.is_none());
     }
 }

@@ -6,9 +6,11 @@ pub mod diagnostics;
 pub mod discord_bridge;
 pub mod dns_server;
 pub mod doh;
+#[cfg(windows)]
 pub mod engine;
 pub mod gsb;
 mod gsb_auto;
+#[cfg(windows)]
 pub mod ipc;
 pub mod log_bus;
 pub mod matcher;
@@ -20,4 +22,5 @@ pub mod strategies;
 pub mod tls_parser;
 pub mod upstream_tunnel;
 pub mod virtual_lan;
+#[cfg(windows)]
 pub mod win_net;

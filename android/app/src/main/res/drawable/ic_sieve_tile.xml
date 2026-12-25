@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Exact PC Sieve Kalkan Elek monochrome icon for QS Tile & Notification -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="7.5"
+        android:strokeLineJoin="round"
+        android:pathData="M50,8 L88,18 L86,45 C86,68 70,84 50,93 C30,84 14,68 14,45 L12,18 Z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:pathData="M27,33 L73,33" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:pathData="M34,47 L66,47" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:pathData="M41,61 L59,61" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M50,70.5 A5.5,5.5 0 1,0 50,81.5 A5.5,5.5 0 1,0 50,70.5 Z" />
+</vector>

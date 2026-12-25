@@ -1,0 +1,10 @@
+Sieve, uzak bir VPN sunucusuna bağlanmadan %100 cihaz içinde çalışan yerel bir DPI & Şifreli DNS (DoH) geçididir.
+
+Özellikler:
+• Ortak Rust çekirdeği ile 9 güvenli TLS DPI stratejisi ve ML-KEM ClientHello desteği
+• Dual-Stack IPv4 + IPv6 yerel VPN tüneli (root gerektirmez)
+• Tek tıkla DNS seviyesinde Reklam Engelleyici + İzin/Özel Engel listeleri
+• Türk bankaları, e-Devlet ve seçili oyunlar için çekirdek seviyesinde Uygulama Bazlı Hariç Tutma & Ters Mod
+• KYK / GSBWiFi otomatik algılama ve Wi-Fi / 4.5G-5G ISS profil geçişi
+• 3 saniyelik Hat Sağlık Taraması, Site DPI Strateji Testi ve Canlı Trafik Akışı
+• Hızlı Ayarlar Kutucuğu, Ana Ekran Widget'ı ve Hotspot LAN Proxy + QR paylaşımı

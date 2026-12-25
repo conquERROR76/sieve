@@ -1,0 +1,12 @@
+# Sieve Android R8 / ProGuard keep rules
+
+# Keep JNI bridge class and all native methods registered by libsieve_android.so
+-keep class com.sieve.android.core.SieveNative {
+    public static ** ensureLoaded();
+    public static ** ensureInitialized(java.lang.String);
+    native <methods>;
+}
+
+-keepclasseswithmembernames class * {
+    native <methods>;
+}

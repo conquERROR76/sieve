@@ -1,0 +1,5 @@
+Sieve v1.1.0:
+• Shared Rust core with Dual-Stack IPv4/IPv6 TUN and 9 TLS DPI strategies
+• DNS Ad Blocker with custom whitelist & blocklist
+• Quick Settings Tile, Home Screen Widget, App Shortcuts, and 7-day stats chart
+• Source-aware update checker (GitHub / F-Droid / Stores)

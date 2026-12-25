@@ -19,9 +19,14 @@ socket2 = { version = "0.5", features = ["all"] }
 futures-util = "0.3"
 base64 = "0.22"
 chrono = { version = "0.4", features = ["clock"] }
-winreg = "0.52"
 uuid = { version = "1.11", features = ["v4"] }
 getrandom = "0.2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
 windows = { version = "0.58", features = [
     "Win32_Foundation",
     "Win32_NetworkManagement_IpHelper",

@@ -1,0 +1,5 @@
+Sieve v1.1.0:
+• Ortak Rust çekirdeği, Dual-Stack IPv4/IPv6 TUN, 9 TLS DPI stratejisi
+• Reklam Engelleyici + özel izin/engelleme kuralları
+• Hızlı Ayarlar Kutucuğu, Ana Ekran Widget'ı, App Kısayolları, 7 günlük istatistik grafiği
+• Kaynak bazlı güncelleme kontrolü (GitHub / F-Droid / Mağazalar)

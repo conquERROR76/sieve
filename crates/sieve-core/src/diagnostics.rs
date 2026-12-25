@@ -16,6 +16,7 @@ use crate::matcher::{DomainMatcher, ExclusionShield};
 use crate::sni_proxy::{connect_with_timeout, send_client_hello, SniProxy};
 use crate::strategies::StrategyStore;
 use crate::tls_parser::build_tls13_client_hello;
+#[cfg(windows)]
 use crate::win_net;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,61 +67,89 @@ pub struct SelfTestReport {
 /// 3-second Line & System Health Scan. Works accurately BOTH while Sieve is stopped AND while Sieve is running
 /// (reads original ISP DNS from `dns-backup.json` and ignores Sieve's own `::1` loopback entry!).
 pub async fn run_health_scan(doh: &Arc<DohClient>) -> HealthScanResult {
+    run_health_scan_with_sys_dns(doh, Vec::new()).await
+}
+
+pub async fn run_health_scan_with_sys_dns(
+    doh: &Arc<DohClient>,
+    extra_sys_dns: Vec<Ipv4Addr>,
+) -> HealthScanResult {
     let start = Instant::now();
-    let (adapters, backup) = tokio::task::spawn_blocking(|| {
-        (win_net::scan_adapters(), win_net::load_dns_backup())
-    })
-    .await
-    .unwrap_or_default();
-
-    // 1. IPv6 DNS check (ignore Sieve's own `::1` loopback!)
-    let mut ipv6_servers = Vec::new();
-    for a in &adapters.physical_adapters {
-        for s in &a.runtime_ipv6_servers {
-            if s != "::1" && !ipv6_servers.contains(s) {
-                ipv6_servers.push(s.clone());
-            }
-        }
-    }
-    let ipv6_dns_detected = !ipv6_servers.is_empty();
-    let ipv6_dns_detail = if ipv6_dns_detected {
-        format!(
-            "IPv6 DNS tespit edildi ({}). Sieve IPv6 koruması açıkken kaçak önlenir.",
-            ipv6_servers.join(", ")
-        )
-    } else {
-        "Aktif fiziksel adaptörde harici IPv6 DNS sızıntısı yok.".into()
-    };
-
-    // 2. Determine real ISP DNS even while Sieve owns 127.0.0.1
-    let mut sys_dns: Vec<Ipv4Addr> = adapters
-        .physical_adapters
-        .first()
-        .map(|a| {
-            a.runtime_servers
-                .iter()
-                .filter_map(|s| s.parse::<Ipv4Addr>().ok())
-                .filter(|ip| !ip.is_loopback())
-                .collect()
+    #[cfg(windows)]
+    let (ipv6_dns_detected, ipv6_dns_detail, sys_dns) = {
+        let _ = extra_sys_dns;
+        let (adapters, backup) = tokio::task::spawn_blocking(|| {
+            (win_net::scan_adapters(), win_net::load_dns_backup())
         })
+        .await
         .unwrap_or_default();
 
-    if sys_dns.is_empty() {
-        if let Some(b) = backup {
-            if let Some(first) = b.adapters.first() {
-                let src = if first.was_dhcp_v4 {
-                    &first.runtime_servers
-                } else {
-                    &first.original_v4_servers
-                };
-                sys_dns = src
+        // 1. IPv6 DNS check (ignore Sieve's own `::1` loopback!)
+        let mut ipv6_servers = Vec::new();
+        for a in &adapters.physical_adapters {
+            for s in &a.runtime_ipv6_servers {
+                if s != "::1" && !ipv6_servers.contains(s) {
+                    ipv6_servers.push(s.clone());
+                }
+            }
+        }
+        let ipv6_dns_detected = !ipv6_servers.is_empty();
+        let ipv6_dns_detail = if ipv6_dns_detected {
+            format!(
+                "IPv6 DNS tespit edildi ({}). Sieve IPv6 koruması açıkken kaçak önlenir.",
+                ipv6_servers.join(", ")
+            )
+        } else {
+            "Aktif fiziksel adaptörde harici IPv6 DNS sızıntısı yok.".into()
+        };
+
+        // 2. Determine real ISP DNS even while Sieve owns 127.0.0.1
+        let mut sys_dns: Vec<Ipv4Addr> = adapters
+            .physical_adapters
+            .first()
+            .map(|a| {
+                a.runtime_servers
                     .iter()
                     .filter_map(|s| s.parse::<Ipv4Addr>().ok())
                     .filter(|ip| !ip.is_loopback())
-                    .collect();
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        if sys_dns.is_empty() {
+            if let Some(b) = backup {
+                if let Some(first) = b.adapters.first() {
+                    let src = if first.was_dhcp_v4 {
+                        &first.runtime_servers
+                    } else {
+                        &first.original_v4_servers
+                    };
+                    sys_dns = src
+                        .iter()
+                        .filter_map(|s| s.parse::<Ipv4Addr>().ok())
+                        .filter(|ip| !ip.is_loopback())
+                        .collect();
+                }
             }
         }
-    }
+        (ipv6_dns_detected, ipv6_dns_detail, sys_dns)
+    };
+    #[cfg(not(windows))]
+    let (ipv6_dns_detected, ipv6_dns_detail, sys_dns): (bool, String, Vec<Ipv4Addr>) = {
+        let filtered: Vec<Ipv4Addr> = extra_sys_dns
+            .into_iter()
+            .filter(|ip| {
+                !ip.is_loopback()
+                    && !ip.is_unspecified()
+                    && *ip != Ipv4Addr::new(10, 10, 0, 1)
+            })
+            .collect();
+        (
+            false,
+            "Android VPN tüneli tüm DNS trafiğini şifreli DoH üzerinden geçirir.".into(),
+            filtered,
+        )
+    };
 
     let doh_ping_fut = doh.ping_all_providers();
 
@@ -667,6 +696,7 @@ pub(crate) async fn portal_state() -> (PortalState, String) {
 pub async fn run_gsbwifi_probe(doh: &Arc<DohClient>) -> GsbWifiProbeResult {
     let start = Instant::now();
 
+    #[cfg(windows)]
     let static_dns_fut = tokio::task::spawn_blocking(|| {
         let scan = win_net::scan_adapters();
         let mut found = Vec::new();
@@ -694,6 +724,8 @@ pub async fn run_gsbwifi_probe(doh: &Arc<DohClient>) -> GsbWifiProbeResult {
             ))
         }
     });
+    #[cfg(not(windows))]
+    let static_dns_fut = async { Ok::<Option<String>, ()>(None) };
 
     let captive_fut = check_portal();
 
@@ -1229,7 +1261,7 @@ fn summarize_report(items: Vec<SelfTestItem>) -> SelfTestReport {
     }
 }
 
-async fn query_udp_single(
+pub async fn query_udp_dns_single(
     server: Ipv4Addr,
     port: u16,
     query: &[u8],
@@ -1256,10 +1288,19 @@ async fn query_udp_single(
             .await
             .ok()?
             .ok()?;
-        if n >= 12 && from == target && buf[0..2] == txid {
+        if n >= 12 && from == target && buf[0..2] == txid && (buf[2] & 0x80) != 0 {
             return Some(buf[..n].to_vec());
         }
     }
+}
+
+async fn query_udp_single(
+    server: Ipv4Addr,
+    port: u16,
+    query: &[u8],
+    timeout: Duration,
+) -> Option<Vec<u8>> {
+    query_udp_dns_single(server, port, query, timeout).await
 }
 
 fn make_tls_connector() -> TlsConnector {

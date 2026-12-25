@@ -1,5 +1,14 @@
 /target/
-/android/
+/crates/sieve-android/target/
+/android/.kotlin/
+/android/app/src/main/jniLibs/**/*.so
+/android/app/img*.png
+/android/**/*.apk
+/android/**/*.aab
+/android/**/*.jks
+/android/**/*.keystore
+/android/**/keystore.properties
+/android/**/signing.properties
 dist/
 data/
 *.log

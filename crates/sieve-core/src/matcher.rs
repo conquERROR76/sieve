@@ -11,12 +11,17 @@ pub const UDP_PASSTHROUGH_DOMAINS: &[&str] = &["discord.media"];
 pub const CAPTIVE_PORTAL_DOMAINS: &[&str] = &[
     "wifi.gsb.gov.tr",
     "captive.gsb.gov.tr",
+    "giris.gsb.gov.tr",
     "gsb.gov.tr",
     "kyk.gov.tr",
+    "eduroam.org",
+    "eduroam.org.tr",
+    "ulakbim.gov.tr",
     "msftconnecttest.com",
     "msftncsi.com",
     "captive.apple.com",
     "connectivitycheck.gstatic.com",
+    "connectivitycheck.android.com",
     "clients3.google.com",
     "detectportal.firefox.com",
     "nmcheck.gnome.org",
@@ -96,6 +101,10 @@ pub const BANK_GOV_DOMAINS: &[&str] = &[
     "iyzico.com",
     "bkm.com.tr",
     "troyodeme.com",
+    "paycell.com.tr",
+    "nkolay.com.tr",
+    "getirfinans.com",
+    "getirfinans.com.tr",
 ];
 
 const SESSION_AUTO_CAP: usize = 4096;

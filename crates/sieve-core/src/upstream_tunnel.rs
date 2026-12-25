@@ -72,8 +72,12 @@ pub fn parse_vless_uri(raw: &str) -> Result<VlessUri, String> {
         .map_err(|_| "VLESS UUID geçersiz (standart 36 karakterlik UUID bekleniyor).".to_string())?;
     let hostport = hostport.trim_end_matches('/');
     let (host, port) = parse_host_port_strict(hostport, 443)?;
-    if host.is_empty() {
-        return Err("VLESS sunucu adresi boş olamaz.".into());
+    if host.is_empty()
+        || host
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("VLESS sunucu adresi geçersiz veya boş.".into());
     }
 
     let params = parse_query_params(query);
@@ -110,6 +114,9 @@ pub fn parse_vless_uri(raw: &str) -> Result<VlessUri, String> {
         .filter(|s| !s.is_empty())
         .cloned()
         .unwrap_or_else(|| host.clone());
+    if sni.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("VLESS SNI değeri geçersiz karakter içeriyor.".into());
+    }
 
     let net_type = params
         .get("type")
@@ -126,11 +133,17 @@ pub fn parse_vless_uri(raw: &str) -> Result<VlessUri, String> {
             if !path.starts_with('/') {
                 path.insert(0, '/');
             }
+            if path.chars().any(|c| c.is_control() || c.is_whitespace()) {
+                return Err("VLESS WebSocket path geçersiz kontrol/boşluk karakteri içeriyor.".into());
+            }
             let ws_host = params
                 .get("host")
                 .filter(|h| !h.is_empty())
                 .cloned()
                 .unwrap_or_else(|| sni.clone());
+            if ws_host.chars().any(|c| c.is_control() || c.is_whitespace()) {
+                return Err("VLESS WebSocket Host geçersiz kontrol/boşluk karakteri içeriyor.".into());
+            }
             VlessTransport::WebSocket {
                 path,
                 host: ws_host,
@@ -207,7 +220,7 @@ fn build_tls_connector(alpn_http11_only: bool) -> Arc<TlsConnector> {
     Arc::new(TlsConnector::from(Arc::new(cfg)))
 }
 
-async fn connect_upstream_tcp(host: &str, port: u16, doh: &DohClient) -> Option<TcpStream> {
+pub(crate) async fn connect_upstream_tcp(host: &str, port: u16, doh: &DohClient) -> Option<TcpStream> {
     if let Ok(ip) = host.parse::<IpAddr>() {
         let s = connect_with_timeout(ip, port, TUNNEL_TIMEOUT).await.ok()?;
         let _ = s.set_nodelay(true);
@@ -243,15 +256,24 @@ async fn connect_upstream_tcp(host: &str, port: u16, doh: &DohClient) -> Option<
 }
 
 /// Connects to an upstream `https://[user:pass@]host:port` proxy (TLS + HTTP CONNECT) and relays traffic.
-pub async fn relay_via_https_proxy(
-    client: &mut TcpStream,
+pub async fn relay_via_https_proxy<S>(
+    client: &mut S,
     raw_url: &str,
     target_host: &str,
     target_port: u16,
     initial_bytes: &[u8],
     doh: &DohClient,
     self_proxy_port: u16,
-) -> bool {
+) -> bool
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send,
+{
+    if target_host
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return false;
+    }
     let Some(rest) = raw_url.trim().strip_prefix("https://") else {
         return false;
     };
@@ -259,6 +281,9 @@ pub async fn relay_via_https_proxy(
     let Ok((rhost, rport)) = parse_host_port_strict(hostport, 443) else {
         return false;
     };
+    if rhost.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
+    }
     if is_self_proxy(&rhost, rport, self_proxy_port) {
         return false;
     }
@@ -285,7 +310,9 @@ pub async fn relay_via_https_proxy(
         formatted_host, target_port, formatted_host, target_port
     );
     if let Some((user, pass)) = auth {
-        let token = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", user, pass));
+        let u = percent_decode(user);
+        let p = percent_decode(pass);
+        let token = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", u, p));
         req.push_str(&format!("Proxy-Authorization: Basic {}\r\n", token));
     }
     req.push_str("\r\n");
@@ -328,15 +355,18 @@ pub async fn relay_via_https_proxy(
 }
 
 /// Connects to an upstream `vless://` server (TLS or plain, TCP or WebSocket) and relays traffic.
-pub async fn relay_via_vless(
-    client: &mut TcpStream,
+pub async fn relay_via_vless<C>(
+    client: &mut C,
     raw_url: &str,
     target_host: &str,
     target_port: u16,
     initial_bytes: &[u8],
     doh: &DohClient,
     self_proxy_port: u16,
-) -> bool {
+) -> bool
+where
+    C: AsyncRead + AsyncWrite + Unpin + Send,
+{
     let Ok(cfg) = parse_vless_uri(raw_url) else {
         return false;
     };
@@ -383,13 +413,14 @@ pub async fn relay_via_vless(
     }
 }
 
-async fn run_vless_over_stream<S>(
-    client: &mut TcpStream,
+async fn run_vless_over_stream<C, S>(
+    client: &mut C,
     mut upstream: S,
     transport: &VlessTransport,
     first_payload: &[u8],
 ) -> bool
 where
+    C: AsyncRead + AsyncWrite + Unpin + Send,
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     match transport {
@@ -398,7 +429,7 @@ where
                 return false;
             }
             // VLESS response header is stripped lazily on the first server->client read
-            let (mut c_r, mut c_w) = client.split();
+            let (mut c_r, mut c_w) = tokio::io::split(client);
             let (mut u_r, mut u_w) = tokio::io::split(upstream);
 
             let c2u = async {
@@ -553,11 +584,14 @@ async fn ws_read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> std::io::Result<
     Ok((opcode, payload))
 }
 
-async fn ws_vless_bridge<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
-    client: &mut TcpStream,
+async fn ws_vless_bridge<C, S>(
+    client: &mut C,
     upstream: S,
-) {
-    let (mut c_r, mut c_w) = client.split();
+) where
+    C: AsyncRead + AsyncWrite + Unpin + Send,
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let (mut c_r, mut c_w) = tokio::io::split(client);
     let (mut u_r, mut u_w) = tokio::io::split(upstream);
 
     let c2u = async {
@@ -858,6 +892,19 @@ mod tests {
         )
         .is_err());
         assert!(parse_vless_uri("vless://not-a-uuid@1.2.3.4:443").is_err());
+        // Reject CRLF / HTTP header injection in WebSocket path, host, and SNI
+        assert!(parse_vless_uri(
+            "vless://11111111-2222-3333-4444-555555555555@1.2.3.4:443?type=ws&path=%2Fws%0D%0AX-Injected:%201"
+        )
+        .is_err());
+        assert!(parse_vless_uri(
+            "vless://11111111-2222-3333-4444-555555555555@1.2.3.4:443?type=ws&host=evil.com%0D%0AX-Evil:%201"
+        )
+        .is_err());
+        assert!(parse_vless_uri(
+            "vless://11111111-2222-3333-4444-555555555555@1.2.3.4:443?sni=evil.com%0A"
+        )
+        .is_err());
     }
 
     #[test]
