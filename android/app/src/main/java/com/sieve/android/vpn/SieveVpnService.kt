@@ -102,6 +102,10 @@ class SieveVpnService : VpnService() {
         var isWifiClientConnected: Boolean = false
             private set
 
+        @Volatile
+        var connectedSinceMs: Long = 0L
+            private set
+
         /**
          * Safely reads the current Wi-Fi SSID (requires Location permission on Android 8.1+).
          * Never logs raw SSIDs to FieldTestLogger or throws on denied permissions.
@@ -321,6 +325,8 @@ class SieveVpnService : VpnService() {
     private var notificationDismissedByUser: Boolean = false
     @Volatile
     private var isInForeground: Boolean = false
+    @Volatile
+    private var lastKnownLocalDns: List<String> = emptyList()
 
     override fun onCreate() {
         super.onCreate()
@@ -444,28 +450,54 @@ class SieveVpnService : VpnService() {
     }
 
     private fun detectLocalDnsIpv4s(): List<String> {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return emptyList()
-        val candidateNet = underlyingNetwork ?: run {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return lastKnownLocalDns
+
+        fun extractDns(net: Network?): List<String> {
+            if (net == null) return emptyList()
+            return try {
+                val lp = cm.getLinkProperties(net) ?: return emptyList()
+                lp.dnsServers
+                    .filterIsInstance<Inet4Address>()
+                    .filter { !it.isLoopbackAddress && !it.isAnyLocalAddress }
+                    .mapNotNull { it.hostAddress }
+                    .filter { it != "10.10.0.1" }
+                    .distinct()
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+
+        val fromUnderlying = extractDns(underlyingNetwork)
+        if (fromUnderlying.isNotEmpty()) {
+            lastKnownLocalDns = fromUnderlying
+            return fromUnderlying
+        }
+
+        // Fallback: scan all active non-VPN internet networks (fixes dnsCnt=0 after config update)
+        val fromAnyPhys = try {
             @Suppress("DEPRECATION")
-            cm.allNetworks.firstOrNull { net ->
+            cm.allNetworks.firstNotNullOfOrNull { net ->
                 val caps = cm.getNetworkCapabilities(net)
-                caps != null &&
+                if (caps != null &&
                     !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                ) {
+                    val found = extractDns(net)
+                    if (found.isNotEmpty()) {
+                        underlyingNetwork = net
+                        found
+                    } else null
+                } else null
             }
-        } ?: return emptyList()
-
-        return try {
-            val lp = cm.getLinkProperties(candidateNet) ?: return emptyList()
-            lp.dnsServers
-                .filterIsInstance<Inet4Address>()
-                .filter { !it.isLoopbackAddress && !it.isAnyLocalAddress }
-                .mapNotNull { it.hostAddress }
-                .filter { it != "10.10.0.1" }
-                .distinct()
         } catch (_: Throwable) {
-            emptyList()
+            null
         }
+        if (!fromAnyPhys.isNullOrEmpty()) {
+            lastKnownLocalDns = fromAnyPhys
+            return fromAnyPhys
+        }
+        return lastKnownLocalDns
     }
 
     private fun resolveEffectiveConfigJson(cfg: AndroidConfigModel): String {
@@ -576,7 +608,7 @@ class SieveVpnService : VpnService() {
             autoEduroamActive = false
             autoBankingShieldActive = false
         }
-        val isEn = isEnglish()
+        val lang = currentAppLang()
         val ssidLower = currentWifiSsid?.lowercase(Locale.ROOT).orEmpty()
         activeTransportLabel = when {
             captivePortalDetected || ssidLower.contains("gsb") || ssidLower.contains("kyk") -> "KYK / GSBWiFi"
@@ -584,14 +616,14 @@ class SieveVpnService : VpnService() {
             hasWifi -> "Wi-Fi"
             hasCell -> "4.5G / 5G"
             hasEth -> "Ethernet"
-            else -> if (isEn) "Network" else "Ağ"
+            else -> lang.pick("Ağ", "Network", "الشبكة")
         }
         return true
     }
 
-    private fun isEnglish(cfg: AndroidConfigModel? = null): Boolean {
+    private fun currentAppLang(cfg: AndroidConfigModel? = null): com.sieve.android.core.AppLang {
         val c = cfg ?: cachedConfig ?: SievePrefs.load(this).also { cachedConfig = it }
-        return SieveStrings.resolve(c.language).isEn
+        return SieveStrings.resolveLang(c.language)
     }
 
     private fun startVpnInternal() {
@@ -709,6 +741,7 @@ class SieveVpnService : VpnService() {
         }
 
         isRunning = true
+        connectedSinceMs = System.currentTimeMillis()
         lastSpeedTickMs = 0L
         lastTxBytes = -1L
         lastRxBytes = -1L
@@ -737,10 +770,10 @@ class SieveVpnService : VpnService() {
     }
 
     private fun triggerBackgroundUpdateCheck(cfg: AndroidConfigModel) {
-        val isEn = isEnglish(cfg)
+        val lang = currentAppLang(cfg)
         Thread({
             try {
-                UpdateChecker.checkForUpdateAndNotifyIfNeeded(applicationContext, isEn = isEn)
+                UpdateChecker.checkForUpdateAndNotifyIfNeeded(applicationContext, lang = lang)
             } catch (_: Throwable) {
             }
         }, "sieve-bg-update").apply { isDaemon = true }.start()
@@ -858,7 +891,7 @@ class SieveVpnService : VpnService() {
                 lastPublishedAds = st.adsBlocked
                 lastSpeedTickMs = now
                 if (cfg.showStatusNotification && cfg.liveNotificationStats && !notificationDismissedByUser) {
-                    val adWord = if (isEnglish(cfg)) "Ads" else "Reklam"
+                    val adWord = currentAppLang(cfg).pick("Reklam", "Ads", "إعلان")
                     syncNotificationState(
                         liveLine = "↓ ${formatRate(downBps)} ↑ ${formatRate(upBps)} · ${st.bypassedCount} TLS · ${st.adsBlocked} $adWord",
                         cfg = cfg
@@ -897,6 +930,7 @@ class SieveVpnService : VpnService() {
         }
         tunInterface = null
         isRunning = false
+        connectedSinceMs = 0L
         liveDownloadBps = 0L
         liveUploadBps = 0L
         autoKykActive = false
@@ -1042,7 +1076,7 @@ class SieveVpnService : VpnService() {
 
     private fun showThreatAlertNotification(message: String) {
         val mgr = getSystemService(NotificationManager::class.java) ?: return
-        val isEn = isEnglish()
+        val lang = currentAppLang()
         val openIntent = PendingIntent.getActivity(
             this,
             2,
@@ -1051,7 +1085,7 @@ class SieveVpnService : VpnService() {
         )
         val alert = NotificationCompat.Builder(this, THREAT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_sieve_tile)
-            .setContentTitle(if (isEn) "Sieve Wi-Fi Security Alert" else "Sieve Wi-Fi Güvenlik Uyarısı")
+            .setContentTitle(lang.pick("Sieve Wi-Fi Güvenlik Uyarısı", "Sieve Wi-Fi Security Alert", "تنبيه أمان الواي فاي من Sieve"))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -1066,27 +1100,29 @@ class SieveVpnService : VpnService() {
 
     private fun createNotificationChannel() {
         val mgr = getSystemService(NotificationManager::class.java) ?: return
-        val isEn = isEnglish()
+        val lang = currentAppLang()
         val channel = NotificationChannel(
             CHANNEL_ID,
-            if (isEn) "Sieve Protection Status" else "Sieve Koruma Durumu",
+            lang.pick("Sieve Koruma Durumu", "Sieve Protection Status", "حالة حماية Sieve"),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = if (isEn)
-                "Shown while the local DPI & encrypted DNS gateway is active."
-            else
-                "Yerel DPI & Şifreli DNS geçidi aktifken gösterilir."
+            description = lang.pick(
+                "Yerel DPI & Şifreli DNS geçidi aktifken gösterilir.",
+                "Shown while the local DPI & encrypted DNS gateway is active.",
+                "يظهر أثناء تشغيل بوابة DPI و DNS المشفر المحلية."
+            )
             setShowBadge(false)
         }
         val threatChannel = NotificationChannel(
             THREAT_CHANNEL_ID,
-            if (isEn) "Wi-Fi Security Alerts" else "Wi-Fi Güvenlik Uyarıları",
+            lang.pick("Wi-Fi Güvenlik Uyarıları", "Wi-Fi Security Alerts", "تنبيهات أمان الواي فاي"),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = if (isEn)
-                "Alerts when MITM or certificate spoofing is detected on public Wi-Fi."
-            else
-                "Halka açık Wi-Fi ağlarında MITM / sahte sertifika algılandığında uyarır."
+            description = lang.pick(
+                "Halka açık Wi-Fi ağlarında MITM / sahte sertifika algılandığında uyarır.",
+                "Alerts when MITM or certificate spoofing is detected on public Wi-Fi.",
+                "ينبه عند اكتشاف هجوم MITM أو شهادة مزيفة على شبكات الواي فاي العامة."
+            )
         }
         mgr.createNotificationChannel(channel)
         mgr.createNotificationChannel(threatChannel)
@@ -1094,7 +1130,7 @@ class SieveVpnService : VpnService() {
 
     private fun buildNotification(liveLine: String? = null, cfg: AndroidConfigModel? = null): Notification {
         val effectiveCfg = cfg ?: cachedConfig ?: SievePrefs.load(this).also { cachedConfig = it }
-        val isEn = isEnglish(effectiveCfg)
+        val lang = currentAppLang(effectiveCfg)
         val openIntent = PendingIntent.getActivity(
             this,
             0,
@@ -1122,15 +1158,19 @@ class SieveVpnService : VpnService() {
                     else -> "DPI + DoH"
                 }
             )
-            if (autoBankingShieldActive) add(if (isEn) "Bank Shield" else "Banka Kalkanı")
+            if (autoBankingShieldActive) add(lang.pick("Banka Kalkanı", "Bank Shield", "درع البنوك"))
             if (effectiveCfg.ipv6Enabled) add("IPv6")
-            if (effectiveCfg.adBlockEnabled) add(if (isEn) "AdBlock" else "Reklam Engel")
+            if (effectiveCfg.adBlockEnabled) add(lang.pick("Reklam Engel", "AdBlock", "مانع الإعلانات"))
             if (effectiveCfg.hotspotProxyEnabled && lastHotspotSignature.isNotBlank()) {
                 add("Hotspot:${effectiveCfg.hotspotProxyPort}")
             }
         }.joinToString(" • ")
 
-        val activeTitle = if (isEn) "Sieve Active · $activeTransportLabel" else "Sieve Aktif · $activeTransportLabel"
+        val activeTitle = lang.pick(
+            "Sieve Aktif · $activeTransportLabel",
+            "Sieve Active · $activeTransportLabel",
+            "Sieve نشط · $activeTransportLabel"
+        )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_sieve_tile)
@@ -1141,7 +1181,7 @@ class SieveVpnService : VpnService() {
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
             .setDeleteIntent(dismissIntent)
-            .addAction(0, if (isEn) "Stop" else "Durdur", stopIntent)
+            .addAction(0, lang.pick("Durdur", "Stop", "إيقاف"), stopIntent)
             .build()
     }
 

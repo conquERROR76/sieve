@@ -13,8 +13,8 @@ android {
         applicationId = "com.sieve.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.1.2"
+        versionCode = 5
+        versionName = "1.1.3"
         buildConfigField("boolean", "FIELD_TEST_LOGS", "false")
         manifestPlaceholders["appLabel"] = "Sieve NetTools"
 
@@ -35,7 +35,6 @@ android {
         create("fieldTest") {
             initWith(getByName("release"))
             applicationIdSuffix = ".beta"
-            versionNameSuffix = "-fieldtest"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release", "debug")
             buildConfigField("boolean", "FIELD_TEST_LOGS", "true")

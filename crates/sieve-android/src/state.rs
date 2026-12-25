@@ -250,8 +250,7 @@ pub struct AndroidEngine {
     pub threats_blocked: AtomicU64,
     pub dns_queries: AtomicU64,
     pub active_connections: AtomicUsize,
-    pub latency_sum_ms: AtomicU64,
-    pub latency_count: AtomicU64,
+    recent_latencies: Mutex<VecDeque<u64>>,
     pub tx_bytes: AtomicU64,
     pub rx_bytes: AtomicU64,
 
@@ -307,8 +306,7 @@ impl AndroidEngine {
             threats_blocked: AtomicU64::new(0),
             dns_queries: AtomicU64::new(0),
             active_connections: AtomicUsize::new(0),
-            latency_sum_ms: AtomicU64::new(0),
-            latency_count: AtomicU64::new(0),
+            recent_latencies: Mutex::new(VecDeque::with_capacity(20)),
             tx_bytes: AtomicU64::new(0),
             rx_bytes: AtomicU64::new(0),
             direct_cache: RwLock::new(HashMap::new()),
@@ -721,8 +719,14 @@ impl AndroidEngine {
         if action == "bypass" {
             self.bypassed_count.fetch_add(1, Ordering::Relaxed);
             if latency_ms > 0 {
-                self.latency_sum_ms.fetch_add(latency_ms, Ordering::Relaxed);
-                self.latency_count.fetch_add(1, Ordering::Relaxed);
+                let mut lat = self
+                    .recent_latencies
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if lat.len() >= 20 {
+                    lat.pop_front();
+                }
+                lat.push_back(latency_ms);
             }
         }
         let seq = self.traffic_seq.fetch_add(1, Ordering::Relaxed);
@@ -796,12 +800,18 @@ impl AndroidEngine {
     }
 
     pub fn compact_stats(&self) -> CompactStats {
-        let l_cnt = self.latency_count.load(Ordering::Relaxed);
-        let avg_latency_ms = self
-            .latency_sum_ms
-            .load(Ordering::Relaxed)
-            .checked_div(l_cnt)
-            .unwrap_or(0);
+        let avg_latency_ms = {
+            let lat = self
+                .recent_latencies
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if lat.is_empty() {
+                0
+            } else {
+                let sum: u64 = lat.iter().copied().sum();
+                sum / (lat.len() as u64)
+            }
+        };
         CompactStats {
             running: self.running.load(Ordering::SeqCst),
             bypassed_count: self.bypassed_count.load(Ordering::Relaxed),
