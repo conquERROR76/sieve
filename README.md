@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.exe">
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.1.exe">
     <img src="https://img.shields.io/badge/Windows%20%C4%B0%C3%A7in%20%C4%B0ndir-Sieve%20v1.1-facc15?style=for-the-badge&logo=windows&logoColor=black" alt="Windows İçin İndir" />
   </a>
   <img src="https://img.shields.io/badge/Yaz%C4%B1l%C4%B1m-Rust%20%2B%20Win32-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
@@ -31,7 +31,7 @@
 ## Sieve Neler Vaat Ediyor?
 
 - **Sıfır Kernel Sürücüsü & Anti-Cheat Dostu:** `WinDivert` veya ağ sürücüsü yüklemez. **Riot Vanguard, Easy Anti-Cheat, Faceit, Steam**, e-Devlet ve Türk bankaları sabit **Hariç Tutma Kalkanı** ile her zaman doğrudan bağlanır.
-- **Gerçek Kurulumlu & Ultra Hafif Masaüstü Deneyimi:** `SieveSetup-v1.exe` ile tek seferde kurulur. Arka planda yalnızca hafif Rust (`tokio`) servisi ve native Win32 tepsi simgesi (~2–6 MB RAM) çalışır; kontrol paneli kapatıldığında WebView2 arayüzü bellekten **tamamen çıkar (0 MB UI RAM)**.
+- **Gerçek Kurulumlu & Ultra Hafif Masaüstü Deneyimi:** `SieveSetup-v1.1.exe` ile tek seferde kurulur. Arka planda yalnızca hafif Rust (`tokio`) servisi ve native Win32 tepsi simgesi (~2–6 MB RAM) çalışır; kontrol paneli kapatıldığında WebView2 arayüzü bellekten **tamamen çıkar (0 MB UI RAM)**.
 - **3 Katmanlı Hibrit Motor:**
   - **Akıllı Otomatik Mod (Fail-Open PAC + HTTP CONNECT/SOCKS5):** DPI reset/timeout algılandığı anda otomatik strateji yarışı devreye girer; listeye tek tek eklemeden SNI engelli web sitelerini açar.
   - **Güçlendirilmiş Yerel DNS (`:53` IPv4 + `[::1]:53` IPv6):** Wildcard (`*.site.com`), Firefox DoH canary koruması, sistem geneli şifreli **DoH / DoT** ve DNS zehirlenmesi algılama.
@@ -106,7 +106,7 @@ Sanal ağ sürücüsü kurmadan (Vanguard/EAC güvenli) tek tıkla şifreli oyun
 Sieve, antivirüs yanlış alarmlarını (false positive) en aza indirmek için sıfır child shell süreci, packer/obfuscator kullanmama ve tam PE kimlik bilgileri ilkeleriyle derlenir. Kurulum dosyasının bütünlüğünü her sürümde yayınlanan `SHA256SUMS.txt` ile doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\SieveSetup-v1.exe -Algorithm SHA256
+Get-FileHash .\SieveSetup-v1.1.exe -Algorithm SHA256
 ```
 
 | Tarama Platformu | Kapsam | Durum |
@@ -152,7 +152,7 @@ Bana teknik olmayan, net ve dürüst bir dille şu 7 sorunun cevabını kanıtla
 ```
 
 > **İpucu — İndirdiğiniz `.exe` gerçekten bu koddan mı üretildi?**
-> GitHub Releases sayfasından indirdiğiniz `SieveSetup-v1.exe` dosyasının bu kaynak kodla birebir aynı olduğundan emin olmak için:
+> GitHub Releases sayfasından indirdiğiniz `SieveSetup-v1.1.exe` dosyasının bu kaynak kodla birebir aynı olduğundan emin olmak için:
 > - **Actions** sekmesinden ilgili sürümün derleme kaydını kontrol edebilir,
 > - `SHA256SUMS.txt` dosyasındaki hash değerini `Get-FileHash` komutuyla karşılaştırabilir,
 > - Veya aşağıda anlatıldığı gibi `cargo build --release --workspace` komutuyla **kendi bilgisayarınızda sıfırdan derleyebilirsiniz.**
@@ -192,7 +192,7 @@ Sieve tamamen ücretsiz ve açık kaynaklıdır. İşine yaradıysa bir kahve ı
 
 Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
-- **Build & Signing Pipeline:** Official release binaries (`sieve-service.exe`, `sieve-ui.exe`, and `SieveSetup-v1.exe`) are built exclusively via GitHub Actions ([.github/workflows/build-release.yml](.github/workflows/build-release.yml)) directly from this public repository.
+- **Build & Signing Pipeline:** Official release binaries (`sieve-service.exe`, `sieve-ui.exe`, and `SieveSetup-v1.1.exe`) are built exclusively via GitHub Actions ([.github/workflows/build-release.yml](.github/workflows/build-release.yml)) directly from this public repository.
 - **Roles:** Committers, Reviewers, and Approvers: [@conquERROR76](https://github.com/conquERROR76) (project maintainer).
 - **Privacy Policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. No telemetry, analytics, or crash reports are collected. TLS traffic is never decrypted (no MITM / Root CA).
 

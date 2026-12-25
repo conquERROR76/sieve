@@ -140,6 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let mut release = Release {
             build,
+            filename: Some(update_format::default_setup_filename()),
             bytes: 0,
             sha256: String::new(),
             signature: String::new(),
