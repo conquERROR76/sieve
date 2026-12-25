@@ -1,19 +1,25 @@
 <p align="center">
-  <img src="docs/images/sieve-hero.jpg" alt="Sieve — Sürücüsüz Yerel DPI & DNS Geçidi" width="100%" />
+  <img src="docs/images/sieve-hero.jpg" alt="Sieve NetTools — Sürücüsüz Yerel DPI & DNS Geçidi, Reklam Engelleyici, Sanal LAN ve Mobil Ağ Araçları" width="100%" />
 </p>
 
-<h1 align="center">Sieve v1.1</h1>
+<h1 align="center">Sieve NetTools</h1>
 
 <p align="center">
-  <strong>Sürücüsüz, anti-cheat dostu, ultra hafif Rust + Windows Servisi yerel DPI &amp; DNS geçidi, Reklam Engelleyici ve Sanal LAN Oyun Odası.</strong>
+  <strong>Windows ve Android için ortak Rust çekirdekli, sürücüsüz, anti-cheat dostu yerel DPI &amp; DNS geçidi, Reklam Engelleyici, Sanal LAN Oyun Odası ve Mobil Ağ Araçları.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.1.exe">
-    <img src="https://img.shields.io/badge/Windows%20%C4%B0%C3%A7in%20%C4%B0ndir-Sieve%20v1.1-facc15?style=for-the-badge&logo=windows&logoColor=black" alt="Windows İçin İndir" />
+    <img src="https://img.shields.io/badge/Windows%20%C4%B0%C3%A7in%20%C4%B0ndir-v1.1%20EXE-facc15?style=for-the-badge&logo=windows&logoColor=black" alt="Windows İçin İndir" />
   </a>
-  <img src="https://img.shields.io/badge/Yaz%C4%B1l%C4%B1m-Rust%20%2B%20Win32-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
-  <img src="https://img.shields.io/badge/Kernel%20S%C3%BCr%C3%BCc%C3%BCs%C3%BC-Yok%20(WinDivert%20Yok)-22c55e?style=for-the-badge" alt="Sürücüsüz" />
+  <a href="https://github.com/conquERROR76/sieve/releases/download/android-v1.1.1-beta/Sieve-Android-v1.1.1-fieldtest-beta.apk">
+    <img src="https://img.shields.io/badge/Android%20%C4%B0%C3%A7in%20%C4%B0ndir-v1.1.1%20Beta%20APK-22c55e?style=for-the-badge&logo=android&logoColor=white" alt="Android İçin İndir (Beta APK)" />
+  </a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Yaz%C4%B1l%C4%B1m-Rust%20%2B%20Win32%20%2B%20Kotlin-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
+  <img src="https://img.shields.io/badge/S%C3%BCr%C3%BCc%C3%BCs%C3%BCz%20%26%20Rootsuz-WinDivert%20Yok-22c55e?style=for-the-badge" alt="Sürücüsüz ve Rootsuz" />
   <img src="https://img.shields.io/badge/Lisans-MIT-3b82f6?style=for-the-badge" alt="MIT Lisans" />
   <a href="https://buymeacoffee.com/bykyo">
     <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Destek%20Ol-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
@@ -22,13 +28,13 @@
 
 ---
 
-**Sieve bir VPN değildir.** Trafiğinizi başka bir sunucuya yönlendirmez, çekirdek sürücüsü (`WinDivert`) kurmaz, oyun pingini bozmaz ve çalışma zamanında `netsh.exe` / `powershell.exe` / `cmd.exe` / `sc.exe` gibi kabuk (shell) süreçleri **kesinlikle çalıştırmaz**. Tüm işlemler doğrudan yerleşik Windows API'leri ile yerel makinenizde gerçekleşir.
+**Sieve NetTools bir VPN değildir.** Trafiğinizi başka bir sunucuya yönlendirmez, çekirdek sürücüsü (`WinDivert`) veya root yetkisi gerektirmez, oyun pingini bozmaz ve Windows çalışma zamanında `netsh.exe` / `powershell.exe` / `cmd.exe` / `sc.exe` gibi kabuk (shell) süreçleri **kesinlikle çalıştırmaz**. Tüm işlemler doğrudan cihazınızın kendi içinde, ortak açık kaynaklı Rust motoruyla gerçekleşir.
 
 <p align="center">
-  <img src="docs/images/sieve-features.jpg" alt="Sieve Mimarisi — Yerel DPI Süzgeci, Hotspot Paylaşımı ve Anti-Cheat Kalkanı" width="100%" />
+  <img src="docs/images/sieve-features.jpg" alt="Sieve NetTools Ekosistemi — Windows Masaüstü ve Android Mobil Özellikleri" width="100%" />
 </p>
 
-## Sieve Neler Vaat Ediyor?
+## Sieve NetTools (Windows) Neler Vaat Ediyor?
 
 - **Sıfır Kernel Sürücüsü & Anti-Cheat Dostu:** `WinDivert` veya ağ sürücüsü yüklemez. **Riot Vanguard, Easy Anti-Cheat, Faceit, Steam**, e-Devlet ve Türk bankaları sabit **Hariç Tutma Kalkanı** ile her zaman doğrudan bağlanır.
 - **Gerçek Kurulumlu & Ultra Hafif Masaüstü Deneyimi:** `SieveSetup-v1.1.exe` ile tek seferde kurulur. Arka planda yalnızca hafif Rust (`tokio`) servisi ve native Win32 tepsi simgesi (~2–6 MB RAM) çalışır; kontrol paneli kapatıldığında WebView2 arayüzü bellekten **tamamen çıkar (0 MB UI RAM)**.
@@ -48,7 +54,52 @@
 
 ---
 
-## Uygulama Nasıl Kullanılır?
+## Sieve NetTools Mobile (Android v1.1.1 Beta)
+
+Sieve NetTools artık **Android 8.0 ve üzeri** cihazlarda da çalışır. Masaüstü sürümüyle **aynı Rust çekirdeğini** (`crates/sieve-core` + `crates/sieve-android`) paylaşır; root gerektirmez, trafiğinizi uzak bir VPN sunucusuna göndermez ve tüm DPI / şifreli DNS işlemlerini telefonunuzun içinde yapar.
+
+<p align="center">
+  <a href="https://github.com/conquERROR76/sieve/releases/download/android-v1.1.1-beta/Sieve-Android-v1.1.1-fieldtest-beta.apk">
+    <img src="https://img.shields.io/badge/APK%20%C4%B0ndir-Sieve%20Android%20v1.1.1%20Beta-22c55e?style=for-the-badge&logo=android&logoColor=white" alt="Sieve Android v1.1.1 Beta APK İndir" />
+  </a>
+  <a href="https://github.com/conquERROR76/sieve/releases/tag/android-v1.1.1-beta">
+    <img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm%20Notlar%C4%B1-android--v1.1.1--beta-18181b?style=for-the-badge&logo=github&logoColor=white" alt="Android Beta Sürüm Notları" />
+  </a>
+</p>
+
+<p align="center">
+  <img src="docs/images/mobile-showcase.jpg" alt="Sieve NetTools Mobile — Ana Sayfa, Site Paketleri ve Ağ Araçları" width="100%" />
+</p>
+
+### Mobil Sürüm Öne Çıkan Özellikler
+
+- **Sunucusuz & Rootsuz Yerel Tünel (`IPv4 + IPv6`):** Android `VpnService` üzerinden yalnızca cihaz içinde çalışan Dual-Stack tünel. Uzak sunucu yoktur; normal siteler ve oyunlar ek gecikme yaşamaz.
+- **Ortak Rust DPI Motoru:** 9 güvenli TLS stratejisi, çok kayıtlı ML-KEM ClientHello desteği, QUIC koruması (TCP:443 zorunlu) ve Akıllı Otomatik mod.
+- **DNS Reklam Engelleyici & Site Paketleri:** Tek tıkla reklam/izleyici engelleme, özel izin/engel listesi ve Discord, Roblox, MediaFire, GoFile gibi hazır paketler.
+- **Banka & e-Devlet Kalkanı (Uygulama Bazlı Hariç Tutma):** Türk bankaları, e-Devlet ve seçtiğiniz oyunlar sıfır gecikmeyle Sieve tüneli dışında kalır; isteğe bağlı ters mod (*Sadece Seçililer*) desteklenir.
+- **KYK / GSBWiFi & Ağ Geçiş Koruması:** Wi-Fi ve mobil veri (4.5G/5G) geçişlerinde kopmasız profil değişimi ve yurt ağı modu.
+- **Hızlı Erişim:** Hızlı Ayarlar Kutucuğu (Quick Settings Tile), Ana Ekran Widget'ı ve Hotspot LAN Proxy + QR paylaşımı.
+
+### Uygulama İçi Yeni Ağ Araçları (v1.1.1 Beta)
+
+<p align="center">
+  <img src="docs/images/mobile-nettools.jpg" alt="Sieve NetTools Mobile — 27 DNS Hız Testi, Özel DNS, Hız Testi ve Terimler Sözlüğü" width="100%" />
+</p>
+
+- **27 DNS Hız Testi & Tek Tıkla Özel DNS (DoT):** Cloudflare, Google, Quad9, AdGuard, NextDNS, Mullvad ve daha fazlası dahil **27 DNS profilini** TLS üzerinden yarıştırır. En hızlı sağlayıcının resmi Android Özel DNS (`one.one.one.one`, `dns.google` vb.) adresini tek tıkla kopyalar ve doğrudan Android **Ağ ve İnternet → Özel/Gizli DNS** ayar ekranını açar *(Android 9+)*.
+- **Yerel DNS Sızıntı Testi:** Standart (6 sorgu) ve Geniş (36 sorgu) modlarıyla dışarıdan görünen DNS çözümleyicilerini uygulama içinde test eder.
+- **Uygulama İçi İnternet Hız Testi:** Ayrı tarayıcı penceresi açmadan **Ookla Speedtest**, **FAST.com** ve **Cloudflare Speed Test** araçlarını doğrudan uygulama içinde çalıştırır.
+- **Tek Tıkla Aranabilir Terimler Sözlüğü (TR / EN):** Ana ekranın sağ üst köşesinden erişilebilen sözlük ile *DPI, SNI, DoH, DoT, ClientHello, QUIC, Captive Portal* gibi tüm teknik terimlerin sade açıklamalarını anında görün.
+- **Gizlilik Maskeli Günlük Beta Kayıtları:** Tarih, saat, kurulum günü ve cihaz modeliyle düzenlenmiş günlük tanılama arşivi (`25.12.2026-10.16-1.gün-CihazModeli`). Alan adları ve kişisel bilgiler otomatik maskelenir; dilerseniz tek tıkla rapor paylaşabilirsiniz.
+
+> **Android Beta Kurulum & Doğrulama:**
+> - Sadece [Sieve-Android-v1.1.1-fieldtest-beta.apk](https://github.com/conquERROR76/sieve/releases/download/android-v1.1.1-beta/Sieve-Android-v1.1.1-fieldtest-beta.apk) dosyasını indirip kurmanız yeterlidir (`v1.1.0 Beta` kullanıcıları kaldırmadan üzerine güncelleyebilir).
+> - **SHA-256:** `17f00a5b00c690fc06adc805bc04913dbe3b0561b0d63fbe08ea53c8d43e1101`
+> - Kaynak kodları ve derleme adımları için [android/README.md](android/README.md) sayfasına bakabilirsiniz.
+
+---
+
+## Windows Masaüstü Uygulaması Nasıl Kullanılır?
 
 ### 1. Ana Sayfa — Tek Tıkla Bağlan & Sağlık Taraması
 Uygulamayı açtıktan sonra **Bağlan** butonuna basmanız yeterlidir. Arka plan servisi hazırlanır, hattınıza uygun DoH ve DPI stratejisi seçilir. Dilerseniz **Şimdi Tara** ile 3 saniyede hattınızı test edebilir veya **GSBWiFi'yi kur** çubuğuyla KYK yurt ağı profilini etkinleştirebilirsiniz.
