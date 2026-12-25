@@ -780,6 +780,7 @@ mod tests {
         let public = key.public_key().as_ref();
         let mut r = Release {
             build: 4,
+            filename: Some(crate::update_format::default_setup_filename()),
             bytes: 3,
             sha256: crate::update_format::sha256(b"abc"),
             signature: String::new(),
@@ -809,6 +810,7 @@ mod tests {
         let good = b"valid-installer-bytes";
         let mut item = Release {
             build: 4,
+            filename: Some(crate::update_format::default_setup_filename()),
             bytes: good.len() as u64,
             sha256: crate::update_format::sha256(good),
             signature: String::new(),

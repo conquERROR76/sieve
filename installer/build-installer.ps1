@@ -10,7 +10,9 @@ if (-not $verMatch.Success) {
     throw "Cargo.toml icinden surum okunamadi."
 }
 $buildNumber = [uint16](Get-Content (Join-Path $repoRoot "BUILD_NUMBER") -Raw).Trim()
-$ver = "v1"
+$rawVer = $verMatch.Groups[1].Value.Trim()
+$shortVer = if ($rawVer.EndsWith(".0")) { $rawVer.Substring(0, $rawVer.Length - 2) } else { $rawVer }
+$ver = "v$shortVer"
 
 # Strip local user/repo paths from panic/debug strings and link MSVC CRT statically for clean Win10/11 launches
 $prevEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
@@ -113,12 +115,12 @@ if (-not $iscc) {
 }
 
 Write-Host "[Sieve $ver] Inno Setup derleniyor: $iscc" -ForegroundColor Cyan
-& $iscc "/DMyAppVersion=v1" "/DBuildNumber=$buildNumber" (Join-Path $repoRoot "installer\Sieve.iss")
+& $iscc "/DMyAppVersion=$ver" "/DBuildNumber=$buildNumber" (Join-Path $repoRoot "installer\Sieve.iss")
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup derlemesi basarisiz oldu (kod $LASTEXITCODE)."
 }
 
-$setupPath = Join-Path $repoRoot "dist\SieveSetup-v1.exe"
+$setupPath = Join-Path $repoRoot "dist\SieveSetup-$ver.exe"
 if (-not (Test-Path $setupPath)) {
     throw "Beklenen kurulum dosyasi uretilmedi: $setupPath"
 }
