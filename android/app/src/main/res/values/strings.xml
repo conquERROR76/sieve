@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Sieve</string>
+    <string name="shortcut_toggle_short">Bağlan / Durdur</string>
+    <string name="shortcut_toggle_long">Sieve Korumasını Aç / Kapat</string>
+    <string name="shortcut_scan_short">Hat Taraması</string>
+    <string name="shortcut_scan_long">3 sn Hat Sağlık Taraması</string>
+    <string name="widget_label">Sieve Hızlı Kontrol</string>
+    <string name="widget_status_idle">Sieve Hazır</string>
+    <string name="widget_status_active">Sieve Aktif</string>
+    <string name="widget_subtitle_idle">Tek dokunuşla başlat</string>
+    <string name="widget_btn_connect">BAĞLAN</string>
+    <string name="widget_btn_stop">DURDUR</string>
+</resources>

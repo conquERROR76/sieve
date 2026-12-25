@@ -1,0 +1,159 @@
+package com.sieve.android
+
+import com.sieve.android.core.AndroidConfigModel
+import com.sieve.android.core.FieldTestLogger
+import com.sieve.android.core.SievePrefs
+import com.sieve.android.core.UpdateChecker
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SieveCoreUnitTest {
+
+    @Test
+    fun backupJsonRedactsSecretsAndRoundTripsSafeFields() {
+        val cfg = AndroidConfigModel(
+            operationMode = "whitelist_only",
+            dohProvider = "custom",
+            customDohUrl = "https://dns.nextdns.io/secret123",
+            upstreamTunnelEnabled = true,
+            upstreamTunnelUrl = "vless://11111111-2222-3333-4444-555555555555@relay.example.com:443?security=tls",
+            enabledPackIds = listOf("discord"),
+            hotspotProxyPort = 9090,
+        )
+        val exported = SievePrefs.toBackupJson(cfg, includeSecrets = false)
+        assertFalse(exported.contains("11111111-2222-3333-4444-555555555555"))
+        assertFalse(exported.contains("secret123"))
+        assertTrue(exported.contains("vless://***@relay.example.com:443"))
+
+        val imported = SievePrefs.fromBackupJson(exported)
+        assertNotNull(imported)
+        // Redacted secrets must NOT leave tunnel enabled or custom DoH blank
+        assertFalse(imported!!.upstreamTunnelEnabled)
+        assertEquals("", imported.upstreamTunnelUrl)
+        assertEquals("auto", imported.dohProvider)
+        assertEquals("whitelist_only", imported.operationMode)
+        assertEquals(listOf("discord"), imported.enabledPackIds)
+        assertEquals(9090, imported.hotspotProxyPort)
+    }
+
+    @Test
+    fun fromBackupJsonPreservesExplicitEmptyPackListAndSanitizesEnums() {
+        val json = """
+            {
+              "schema": "sieve-backup-v1",
+              "operation_mode": "bogus_mode",
+              "isp_preset": "unknown_isp",
+              "bypass_mode": "extreme",
+              "doh_provider": "custom",
+              "custom_doh_url": "https://127.0.0.1/dns-query",
+              "enabled_pack_ids": []
+            }
+        """.trimIndent()
+        val cfg = SievePrefs.fromBackupJson(json, listOf("discord", "roblox"))!!
+        assertEquals("smart_auto", cfg.operationMode)
+        assertEquals("auto", cfg.ispPreset)
+        assertEquals("balanced", cfg.bypassMode)
+        assertEquals("auto", cfg.dohProvider)
+        assertEquals("", cfg.customDohUrl)
+        assertTrue(cfg.enabledPackIds.isEmpty())
+    }
+
+    @Test
+    fun fromBackupJsonSupportsWindowsSieveConfigSchema() {
+        val winJson = """
+            {
+              "operation_mode": "smart_auto",
+              "isp_preset": "superonline",
+              "bypass_mode": "balanced",
+              "ad_block_enabled": true,
+              "strip_quic_https_records": true,
+              "enable_ipv6_dns": false,
+              "profiles": [
+                {"id": "discord", "enabled": true},
+                {"id": "roblox", "enabled": false}
+              ],
+              "custom_groups": [
+                {"enabled": true, "domains": ["example.org"]}
+              ],
+              "hotspot_sharing": {"proxy_port": 8181}
+            }
+        """.trimIndent()
+        val cfg = SievePrefs.fromBackupJson(winJson)!!
+        assertEquals("superonline", cfg.ispPreset)
+        assertFalse(cfg.ipv6Enabled)
+        assertEquals(listOf("discord"), cfg.enabledPackIds)
+        assertEquals(listOf("example.org"), cfg.customDomains)
+        assertEquals(8181, cfg.hotspotProxyPort)
+    }
+
+    @Test
+    fun semverPreReleaseAndReleaseUrlSanitization() {
+        assertTrue(UpdateChecker.compareSemver("1.1.0-beta.2", "1.1.0") < 0)
+        assertTrue(UpdateChecker.compareSemver("1.1.0-alpha.1", "1.1.0-beta.1") < 0)
+        assertTrue(UpdateChecker.compareSemver("1.2.0", "1.1.9") > 0)
+        assertEquals(0, UpdateChecker.compareSemver("v1.1.0", "1.1.0"))
+
+        assertEquals(
+            "https://github.com/conquERROR76/sieve/releases/tag/v1.2.0",
+            UpdateChecker.sanitizeReleaseUrl("https://github.com/conquERROR76/sieve/releases/tag/v1.2.0")
+        )
+        assertEquals(
+            "https://github.com/conquERROR76/sieve/releases",
+            UpdateChecker.sanitizeReleaseUrl("https://evil.example.com/fake.apk")
+        )
+    }
+
+    @Test
+    fun redactAndValidateHelpersWork() {
+        assertEquals(
+            "socks5://user:***@1.2.3.4:1080",
+            SievePrefs.redactUrlCredentials("socks5://user:pass@1.2.3.4:1080")
+        )
+        assertTrue(SievePrefs.isValidCustomDohUrl("https://dns.quad9.net/dns-query"))
+        assertTrue(SievePrefs.isValidCustomDohUrl("tls://1.1.1.1:853"))
+        assertFalse(SievePrefs.isValidCustomDohUrl("https://127.0.0.1/dns-query"))
+        assertFalse(SievePrefs.isValidCustomDohUrl("https://192.168.1.1/dns-query"))
+        assertFalse(SievePrefs.isValidCustomDohUrl("https://[fd00::1]/dns-query"))
+        assertFalse(SievePrefs.isValidCustomDohUrl("https://[::ffff:127.0.0.1]/dns-query"))
+        assertFalse(SievePrefs.isValidCustomDohUrl("http://dns.quad9.net/dns-query"))
+        assertFalse(SievePrefs.isValidCustomDohUrl("https://dns.quad9.net/dns-query\r\nX-Bad: 1"))
+    }
+
+    @Test
+    fun fieldTestLoggerRedactsSecrets() {
+        val raw = "vless://11111111-2222-3333-4444-555555555555@relay.example.com:443 socks5://ali:sifre123@1.2.3.4:1080 https://dns.nextdns.io/secret99"
+        val clean = FieldTestLogger.sanitizeLine(raw)
+        assertFalse(clean.contains("11111111-2222-3333-4444-555555555555"))
+        assertFalse(clean.contains("sifre123"))
+        assertFalse(clean.contains("secret99"))
+        assertFalse(clean.contains("relay.example.com"))
+        assertFalse(clean.contains("ali"))
+        assertFalse(clean.contains("1.2.3.4"))
+        assertFalse(clean.contains("nextdns"))
+    }
+
+    @Test
+    fun trustedWifiSsidSanitizationAndBackupRedaction() {
+        assertEquals("Ev_WiFi", SievePrefs.sanitizeSsid("\"Ev_WiFi\""))
+        assertEquals("Ofis 5G", SievePrefs.sanitizeSsid("  Ofis 5G  "))
+        assertEquals(null, SievePrefs.sanitizeSsid("<unknown ssid>"))
+        assertEquals(null, SievePrefs.sanitizeSsid("0x"))
+        assertEquals(null, SievePrefs.sanitizeSsid("Bad\r\nSSID"))
+        assertEquals(null, SievePrefs.sanitizeSsid("a".repeat(33)))
+
+        val dedup = SievePrefs.sanitizeSsidList(listOf("\"EvWiFi\"", "evwifi", "Is_Net", "  "))
+        assertEquals(listOf("EvWiFi", "Is_Net"), dedup)
+
+        val cfg = AndroidConfigModel(trustedWifiSsids = listOf("EvWiFi", "Is_Net"))
+        val exported = SievePrefs.toBackupJson(cfg, includeSecrets = false)
+        assertFalse(exported.contains("EvWiFi"))
+        assertFalse(exported.contains("Is_Net"))
+
+        val stored = SievePrefs.toBackupJson(cfg, includeSecrets = true)
+        val restored = SievePrefs.fromBackupJson(stored)!!
+        assertEquals(listOf("EvWiFi", "Is_Net"), restored.trustedWifiSsids)
+    }
+}

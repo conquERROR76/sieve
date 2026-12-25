@@ -1,0 +1,4 @@
+Beta 1.1.1
+• Aranabilir terimler sözlüğü ve geliştirici bağlantıları
+• DNS sızıntı kontrolü, üç uygulama içi internet hız testi ve 27 Özel DNS profili
+• Tarihe göre aranan, hassas alanları gizlenmiş günlük arşivi

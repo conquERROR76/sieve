@@ -1,0 +1,10 @@
+Sieve is a 100% on-device local DPI bypass and Encrypted DNS (DoH) gateway with zero remote VPN servers.
+
+Features:
+• Shared Rust engine with 9 safe TLS DPI strategies and multi-record ML-KEM ClientHello support
+• Dual-Stack IPv4 + IPv6 local VPN tunnel (no root required)
+• One-tap DNS-level Ad Blocker with custom whitelist & blocklist
+• Per-App Split Tunneling (Exclude Mode & Include-Only Mode)
+• Automatic Wi-Fi / Cellular ISP profile switching & captive portal detection
+• 3-second Line Health Scan, per-domain DPI strategy tester, and live traffic feed
+• Quick Settings Tile, Home Screen Widget, App Shortcuts, and Hotspot LAN Proxy with QR sharing

@@ -4,7 +4,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{watch, Semaphore};
 
@@ -1457,15 +1457,18 @@ impl ConnectProxy {
 
 /// Shared hardened fallback relay (supports HTTP Basic auth, SOCKS5 RFC 1928/1929 auth,
 /// self-loop guard, DNS-rebinding public-IP check, variable-length ATYP replies, strict timeouts).
-pub async fn relay_via_fallback(
-    client: &mut TcpStream,
+pub async fn relay_via_fallback<S>(
+    client: &mut S,
     relay: &FallbackRelayConfig,
     target_host: &str,
     target_port: u16,
     initial_bytes: &[u8],
     doh: &DohClient,
     self_proxy_port: u16,
-) -> bool {
+) -> bool
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send,
+{
     if !is_safe_hostname_syntax(target_host) || is_ssrf_target(target_host) || target_port == 0 {
         return false;
     }
@@ -1509,14 +1512,12 @@ pub async fn relay_via_fallback(
         let Some((rhost, rport)) = parse_host_port(hostport, 8080) else {
             return false;
         };
-        if is_self_proxy_target(&rhost, rport, self_proxy_port) {
+        if rhost.chars().any(|c| c.is_control() || c.is_whitespace())
+            || is_self_proxy_target(&rhost, rport, self_proxy_port)
+        {
             return false;
         }
-        let Ok(Ok(mut up)) = tokio::time::timeout(
-            HANDSHAKE_TIMEOUT,
-            TcpStream::connect((rhost.as_str(), rport)),
-        )
-        .await
+        let Some(mut up) = crate::upstream_tunnel::connect_upstream_tcp(&rhost, rport, doh).await
         else {
             return false;
         };
@@ -1530,8 +1531,9 @@ pub async fn relay_via_fallback(
             formatted_host, target_port, formatted_host, target_port
         );
         if let Some((user, pass)) = auth {
-            let token =
-                base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", user, pass));
+            let u = percent_decode_simple(user);
+            let p = percent_decode_simple(pass);
+            let token = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", u, p));
             req.push_str(&format!("Proxy-Authorization: Basic {}\r\n", token));
         }
         req.push_str("\r\n");
@@ -1575,14 +1577,12 @@ pub async fn relay_via_fallback(
         let Some((rhost, rport)) = parse_host_port(hostport, 1080) else {
             return false;
         };
-        if is_self_proxy_target(&rhost, rport, self_proxy_port) {
+        if rhost.chars().any(|c| c.is_control() || c.is_whitespace())
+            || is_self_proxy_target(&rhost, rport, self_proxy_port)
+        {
             return false;
         }
-        let Ok(Ok(mut up)) = tokio::time::timeout(
-            HANDSHAKE_TIMEOUT,
-            TcpStream::connect((rhost.as_str(), rport)),
-        )
-        .await
+        let Some(mut up) = crate::upstream_tunnel::connect_upstream_tcp(&rhost, rport, doh).await
         else {
             return false;
         };
@@ -1607,8 +1607,10 @@ pub async fn relay_via_fallback(
             let Some((user, pass)) = auth else {
                 return false;
             };
-            let ub = user.as_bytes();
-            let pb = pass.as_bytes();
+            let u = percent_decode_simple(user);
+            let p = percent_decode_simple(pass);
+            let ub = u.as_bytes();
+            let pb = p.as_bytes();
             if ub.len() > 255 || pb.len() > 255 {
                 return false;
             }
@@ -1708,6 +1710,30 @@ fn split_user_pass(authority: &str) -> (Option<(&str, &str)>, &str) {
         }
     }
     (None, authority)
+}
+
+fn percent_decode_simple(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = |b: u8| match b {
+                b'0'..=b'9' => Some(b - b'0'),
+                b'a'..=b'f' => Some(b - b'a' + 10),
+                b'A'..=b'F' => Some(b - b'A' + 10),
+                _ => None,
+            };
+            if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push((h << 4) | l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 async fn try_direct_tls(
@@ -1886,7 +1912,7 @@ fn is_safe_hostname_syntax(host: &str) -> bool {
     is_strict_rfc_domain(&h.to_ascii_lowercase())
 }
 
-fn is_ssrf_target(host: &str) -> bool {
+pub fn is_ssrf_target(host: &str) -> bool {
     let h = host.trim().trim_end_matches('.').to_ascii_lowercase();
     if h.is_empty()
         || h.contains('[')

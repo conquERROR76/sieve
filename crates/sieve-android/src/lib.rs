@@ -1,0 +1,251 @@
+mod field_events;
+mod state;
+mod tun_engine;
+
+use jni::objects::{JClass, JString};
+use jni::sys::{jboolean, jint, jstring, JNI_FALSE, JNI_TRUE};
+use jni::JNIEnv;
+use sieve_core::log_bus::{log_line, LogBus};
+use state::{AndroidConfig, AndroidEngine};
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
+use tokio::runtime::Runtime;
+
+static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+static ENGINE: OnceLock<Arc<AndroidEngine>> = OnceLock::new();
+static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+fn runtime() -> &'static Runtime {
+    RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(4)
+            .enable_all()
+            .build()
+            .expect("tokio runtime")
+    })
+}
+
+fn engine() -> &'static Arc<AndroidEngine> {
+    ENGINE.get_or_init(|| AndroidEngine::new(DATA_DIR.get().cloned()))
+}
+
+fn jstr_to_string(env: &mut JNIEnv, s: JString) -> String {
+    if s.is_null() {
+        return String::new();
+    }
+    match env.get_string(&s) {
+        Ok(js) => js.to_string_lossy().into_owned(),
+        Err(_) => {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            String::new()
+        }
+    }
+}
+
+fn to_jstring(env: &JNIEnv, val: &str) -> jstring {
+    env.new_string(val)
+        .or_else(|_| env.new_string(""))
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeEnableFieldEvents(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    field_events::enable();
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeDrainFieldEvents(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    to_jstring(&env, &field_events::drain())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeInit(
+    mut env: JNIEnv,
+    _class: JClass,
+    data_dir: JString,
+) {
+    android_logger::init_once(
+        android_logger::Config::default()
+            .with_max_level(log::LevelFilter::Info)
+            .with_tag("SieveRust"),
+    );
+
+    // Never persist plaintext browsing logs on Android storage
+    LogBus::global().set_file_enabled(false);
+
+    let dir = jstr_to_string(&mut env, data_dir);
+    if !dir.is_empty() {
+        let _ = DATA_DIR.set(PathBuf::from(dir));
+    }
+    let _ = runtime();
+    let _ = engine();
+    log_line("[ANDROID] Sieve Rust çekirdeği hazır.");
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeStartVpn(
+    mut env: JNIEnv,
+    _class: JClass,
+    tun_fd: jint,
+    config_json: JString,
+) -> jboolean {
+    let cfg_str = jstr_to_string(&mut env, config_json);
+    let eng = Arc::clone(engine());
+    if !cfg_str.trim().is_empty() {
+        match serde_json::from_str::<AndroidConfig>(&cfg_str) {
+            Ok(cfg) => eng.apply_config(cfg),
+            Err(e) => {
+                log_line(format!("[ANDROID] VPN başlatma JSON hatası: {e}"));
+                return JNI_FALSE;
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        match tun_engine::start_tun_engine(eng, tun_fd, runtime().handle().clone()) {
+            Ok(()) => JNI_TRUE,
+            Err(e) => {
+                log_line(format!("[ANDROID] VPN başlatma hatası: {e}"));
+                JNI_FALSE
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tun_fd;
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeStopVpn(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    engine().stop();
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeUpdateConfig(
+    mut env: JNIEnv,
+    _class: JClass,
+    config_json: JString,
+) -> jboolean {
+    let cfg_str = jstr_to_string(&mut env, config_json);
+    match serde_json::from_str::<AndroidConfig>(&cfg_str) {
+        Ok(cfg) => {
+            let eng = engine();
+            eng.apply_config(cfg);
+            eng.sync_hotspot_proxy(runtime().handle());
+            JNI_TRUE
+        }
+        Err(e) => {
+            log_line(format!("[ANDROID] Geçersiz yapılandırma JSON: {e}"));
+            JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeOnNetworkChanged(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    engine().on_network_changed();
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeGetStatusJson(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let status = engine().status();
+    let json = serde_json::to_string(&status).unwrap_or_else(|_| "{}".into());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeGetCompactStatsJson(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let stats = engine().compact_stats();
+    let json = serde_json::to_string(&stats).unwrap_or_else(|_| "{}".into());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeRunHealthScanJson(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let eng = Arc::clone(engine());
+    let result = runtime().block_on(async move { eng.run_health_scan().await });
+    let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeAuditWifiSecurityJson(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let eng = Arc::clone(engine());
+    let result = runtime().block_on(async move { eng.audit_wifi_security().await });
+    let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeTestUpstreamTunnelJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    url: JString,
+) -> jstring {
+    let u = jstr_to_string(&mut env, url);
+    let eng = Arc::clone(engine());
+    let result = runtime().block_on(async move { eng.test_upstream_tunnel(&u).await });
+    let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeTestDomainJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    domain: JString,
+) -> jstring {
+    let d = jstr_to_string(&mut env, domain);
+    let eng = Arc::clone(engine());
+    let result = runtime().block_on(async move { eng.test_domain(&d).await });
+    let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeGetDefaultPacksJson(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let packs = AndroidEngine::default_packs();
+    let json = serde_json::to_string(&packs).unwrap_or_else(|_| "[]".into());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeClearLogs(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    engine().clear_logs();
+}

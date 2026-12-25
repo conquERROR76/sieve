@@ -956,7 +956,7 @@ pub fn preserve_redacted_relay_secret(old: &SieveConfig, new: &mut SieveConfig) 
     }
 }
 
-fn validate_custom_dns_target(raw: &str) -> Result<(), String> {
+pub fn validate_custom_dns_target(raw: &str) -> Result<(), String> {
     let normalized = if raw.starts_with("tls://") || raw.starts_with("dot://") {
         let stripped = raw
             .strip_prefix("tls://")
@@ -991,7 +991,7 @@ fn validate_custom_dns_target(raw: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_relay_target(raw: &str, sieve_proxy_port: u16) -> Result<(), String> {
+pub fn validate_relay_target(raw: &str, sieve_proxy_port: u16) -> Result<(), String> {
     if raw.starts_with("vless://") {
         let parsed = crate::upstream_tunnel::parse_vless_uri(raw)?;
         let host = parsed.host.to_ascii_lowercase();

@@ -1665,7 +1665,27 @@ async fn send_with_oob(sock: &mut TcpStream, data: &[u8], split: usize) -> std::
     sock.write_all(&data[split..]).await
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+async fn send_with_oob(sock: &mut TcpStream, data: &[u8], split: usize) -> std::io::Result<()> {
+    use std::os::unix::io::AsRawFd;
+
+    sock.write_all(&data[..split]).await?;
+    sock.flush().await?;
+    let _ = sock.writable().await;
+    unsafe {
+        let fd = sock.as_raw_fd();
+        let oob_byte: [u8; 1] = [0x00];
+        let _ = libc::send(
+            fd,
+            oob_byte.as_ptr() as *const libc::c_void,
+            1,
+            libc::MSG_OOB,
+        );
+    }
+    sock.write_all(&data[split..]).await
+}
+
+#[cfg(not(any(windows, unix)))]
 async fn send_with_oob(sock: &mut TcpStream, data: &[u8], split: usize) -> std::io::Result<()> {
     sock.write_all(&data[..split]).await?;
     tokio::task::yield_now().await;

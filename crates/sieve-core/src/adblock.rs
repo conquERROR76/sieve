@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::RwLock;
 
 /// Built-in, zero-false-positive ad, tracker, telemetry and mobile/Smart-TV ad domain list.
 /// Matches exact domains and all subdomains (e.g. `doubleclick.net` blocks `ad.doubleclick.net`).
@@ -125,6 +126,8 @@ pub struct AdBlocker {
     enabled: AtomicBool,
     blocked_count: AtomicU64,
     rules: HashSet<&'static str>,
+    custom_whitelist: RwLock<Vec<String>>,
+    custom_blocklist: RwLock<Vec<String>>,
 }
 
 impl Default for AdBlocker {
@@ -140,7 +143,20 @@ impl AdBlocker {
             enabled: AtomicBool::new(enabled),
             blocked_count: AtomicU64::new(0),
             rules,
+            custom_whitelist: RwLock::new(Vec::new()),
+            custom_blocklist: RwLock::new(Vec::new()),
         }
+    }
+
+    pub fn set_custom_rules(&self, whitelist: Vec<String>, blocklist: Vec<String>) {
+        let clean = |list: Vec<String>| -> Vec<String> {
+            list.into_iter()
+                .map(|s| s.trim().trim_end_matches('.').to_ascii_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect()
+        };
+        *self.custom_whitelist.write().unwrap_or_else(|e| e.into_inner()) = clean(whitelist);
+        *self.custom_blocklist.write().unwrap_or_else(|e| e.into_inner()) = clean(blocklist);
     }
 
     pub fn set_enabled(&self, enabled: bool) {
@@ -177,6 +193,34 @@ impl AdBlocker {
         if clean.is_empty() {
             return false;
         }
+        // Never block captive portal probes, Eduroam/GSBWiFi auth, gov/edu domains, or OCSP/CRL checks
+        if crate::matcher::is_captive_portal_domain(&clean)
+            || crate::matcher::matches_domain_or_subdomain(&clean, "gov.tr")
+            || crate::matcher::matches_domain_or_subdomain(&clean, "edu.tr")
+            || clean.starts_with("ocsp.")
+            || clean.starts_with("ocsp2.")
+            || clean.starts_with("crl.")
+        {
+            return false;
+        }
+        {
+            let wl = self.custom_whitelist.read().unwrap_or_else(|e| e.into_inner());
+            if wl
+                .iter()
+                .any(|rule| crate::matcher::matches_domain_or_subdomain(&clean, rule))
+            {
+                return false;
+            }
+        }
+        {
+            let bl = self.custom_blocklist.read().unwrap_or_else(|e| e.into_inner());
+            if bl
+                .iter()
+                .any(|rule| crate::matcher::matches_domain_or_subdomain(&clean, rule))
+            {
+                return true;
+            }
+        }
         if self.rules.contains(clean.as_str()) {
             return true;
         }
@@ -211,5 +255,51 @@ mod tests {
 
         ab.set_enabled(false);
         assert!(!ab.check_and_count("doubleclick.net"));
+    }
+
+    #[test]
+    fn adblocker_custom_whitelist_and_blocklist_work() {
+        let ab = AdBlocker::new(true);
+        ab.set_custom_rules(
+            vec!["doubleclick.net".into(), "tracker.custom.test".into()],
+            vec!["custom.test".into()],
+        );
+        // Whitelist overrides both built-in and custom block rules
+        assert!(!ab.check_and_count("ad.doubleclick.net"));
+        assert!(!ab.check_and_count("tracker.custom.test"));
+        // Custom blocklist matches exact and subdomains
+        assert!(ab.check_and_count("custom.test"));
+        assert!(ab.check_and_count("sub.custom.test."));
+        assert_eq!(ab.blocked_count(), 2);
+    }
+
+    #[test]
+    fn adblocker_never_blocks_captive_portal_eduroam_or_gov_domains() {
+        let ab = AdBlocker::new(true);
+        ab.set_custom_rules(
+            vec![],
+            vec![
+                "wifi.gsb.gov.tr".into(),
+                "eduroam.org.tr".into(),
+                "obs.itu.edu.tr".into(),
+                "connectivitycheck.android.com".into(),
+                "ocsp.digicert.com".into(),
+                "crl.globalsign.com".into(),
+                "turkiye.gov.tr".into(),
+            ],
+        );
+        assert!(!ab.check_and_count("wifi.gsb.gov.tr"));
+        assert!(!ab.check_and_count("giris.gsb.gov.tr"));
+        assert!(!ab.check_and_count("eduroam.org"));
+        assert!(!ab.check_and_count("eduroam.org.tr"));
+        assert!(!ab.check_and_count("ulakbim.gov.tr"));
+        assert!(!ab.check_and_count("obs.itu.edu.tr"));
+        assert!(!ab.check_and_count("connectivitycheck.gstatic.com"));
+        assert!(!ab.check_and_count("connectivitycheck.android.com"));
+        assert!(!ab.check_and_count("ocsp.digicert.com"));
+        assert!(!ab.check_and_count("crl.globalsign.com"));
+        assert!(!ab.check_and_count("turkiye.gov.tr"));
+        // Normal ads still blocked
+        assert!(ab.check_and_count("ads.tiktok.com"));
     }
 }
