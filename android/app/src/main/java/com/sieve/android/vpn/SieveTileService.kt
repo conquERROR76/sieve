@@ -52,19 +52,18 @@ class SieveTileService : TileService() {
     private fun refreshTile(forceState: Boolean? = null) {
         val tile = qsTile ?: return
         val active = forceState ?: SieveVpnService.isRunning
-        val isEn = try {
-            SieveStrings.resolve(SievePrefs.load(this).language).isEn
+        val lang = try {
+            SieveStrings.resolveLang(SievePrefs.load(this).language)
         } catch (_: Throwable) {
-            false
+            com.sieve.android.core.AppLang.TR
         }
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "Sieve NetTools"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = when {
-                active && isEn -> "Protection On"
-                active -> "Koruma Açık"
-                isEn -> "Off"
-                else -> "Kapalı"
+            tile.subtitle = if (active) {
+                lang.pick("Koruma Açık", "Protection On", "الحماية مفعّلة")
+            } else {
+                lang.pick("Kapalı", "Off", "متوقف")
             }
         }
         tile.updateTile()

@@ -48,7 +48,7 @@ object DailyStatsStore {
         prefs.edit { putString(KEY_MAP, root.toString()) }
     }
 
-    fun loadLast7Days(context: Context, isEnglish: Boolean): List<DailyStatPoint> {
+    fun loadLast7Days(context: Context, lang: AppLang): List<DailyStatPoint> {
         val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         val root = try {
             JSONObject(prefs.getString(KEY_MAP, "{}") ?: "{}")
@@ -56,14 +56,20 @@ object DailyStatsStore {
             JSONObject()
         }
         val keyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val dayFmt = SimpleDateFormat("EE", if (isEnglish) Locale.US else Locale.forLanguageTag("tr-TR"))
+        val locale = when (lang) {
+            AppLang.EN -> Locale.US
+            AppLang.AR -> Locale.forLanguageTag("ar")
+            AppLang.TR -> Locale.forLanguageTag("tr-TR")
+        }
+        val dayFmt = SimpleDateFormat("EE", locale)
         val cal = Calendar.getInstance()
         cal.add(Calendar.DAY_OF_YEAR, -6)
 
         return buildList {
             for (i in 0 until 7) {
                 val key = keyFmt.format(cal.time)
-                val lbl = dayFmt.format(cal.time).take(3)
+                val rawLbl = dayFmt.format(cal.time)
+                val lbl = if (lang == AppLang.AR) rawLbl.take(5) else rawLbl.take(3)
                 val obj = root.optJSONObject(key)
                 add(
                     DailyStatPoint(
@@ -77,6 +83,9 @@ object DailyStatsStore {
             }
         }
     }
+
+    fun loadLast7Days(context: Context, isEnglish: Boolean): List<DailyStatPoint> =
+        loadLast7Days(context, if (isEnglish) AppLang.EN else AppLang.TR)
 
     private fun todayKey(): String {
         return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().time)

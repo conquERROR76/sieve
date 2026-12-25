@@ -162,15 +162,26 @@ internal fun observations(json: String): List<Observation> {
     }.distinctBy { it.dns to it.address }.also { check(it.any(Observation::dns)) }
 }
 
-suspend fun leakTest(count: Int) = withContext(Dispatchers.IO) {
-    val id = observe("id")
-    check(id.matches(Regex("[a-zA-Z0-9]{1,64}")))
-    (1..count).chunked(6).forEach { batch ->
-        ensureActive()
-        batch.map { n -> async {
-            try { InetAddress.getAllByName("$n.$id.bash.ws") } catch (_: UnknownHostException) { }
-        } }.awaitAll()
+suspend fun leakTest(count: Int): List<Observation> = withContext(Dispatchers.IO) {
+    var lastErr: Throwable? = null
+    for (attempt in 1..2) {
+        try {
+            val id = observe("id")
+            check(id.matches(Regex("[a-zA-Z0-9]{1,64}")))
+            (1..count).chunked(6).forEach { batch ->
+                ensureActive()
+                batch.map { n -> async {
+                    try { InetAddress.getAllByName("$n.$id.bash.ws") } catch (_: UnknownHostException) { }
+                } }.awaitAll()
+            }
+            delay(1500)
+            return@withContext observations(observe("dnsleak/test/$id?json=2"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            lastErr = t
+            if (attempt == 1) delay(600)
+        }
     }
-    delay(1500)
-    observations(observe("dnsleak/test/$id?json=2"))
+    throw (lastErr ?: IOException("DNS leak test failed"))
 }

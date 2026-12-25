@@ -1,8 +1,10 @@
 package com.sieve.android
 
 import com.sieve.android.core.AndroidConfigModel
+import com.sieve.android.core.AppLang
 import com.sieve.android.core.FieldTestLogger
 import com.sieve.android.core.SievePrefs
+import com.sieve.android.core.SieveStrings
 import com.sieve.android.core.UpdateChecker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -175,5 +177,26 @@ class SieveCoreUnitTest {
         assertFalse(parsed.customDomains.any { it.contains("\r") || it.contains("\n") })
 
         assertTrue(UpdateChecker.compareSemver("1.1.2", "1.1.1") > 0)
+    }
+
+    @Test
+    fun arabicLanguageRtlAndSelfVersionUpdateNormalization() {
+        val arStrings = SieveStrings.resolve("ar")
+        assertEquals(AppLang.AR, arStrings.lang)
+        assertTrue(arStrings.isRtl)
+        assertFalse(arStrings.isEn)
+        assertEquals("اتصال", arStrings.connect)
+
+        val cfg = AndroidConfigModel(language = "ar")
+        val restored = SievePrefs.fromBackupJson(SievePrefs.toBackupJson(cfg))!!
+        assertEquals("ar", restored.language)
+
+        // Installed 1.1.2-fieldtest or 1.1.2 must NEVER falsely treat v1.1.2 as a newer update!
+        val normFieldTest = UpdateChecker.normalizeInstalledVersion("1.1.2-fieldtest")
+        assertEquals("1.1.2", normFieldTest)
+        assertEquals(0, UpdateChecker.compareSemver("1.1.2", normFieldTest))
+        assertEquals(0, UpdateChecker.compareSemver("v1.1.2", UpdateChecker.normalizeInstalledVersion("1.1.2")))
+        assertTrue(UpdateChecker.compareSemver("1.1.3", normFieldTest) > 0)
+        assertEquals("1.2.0-beta.1", UpdateChecker.normalizeInstalledVersion("1.2.0-beta.1"))
     }
 }

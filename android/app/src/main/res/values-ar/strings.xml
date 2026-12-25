@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Sieve NetTools</string>
+    <string name="shortcut_toggle_short">اتصال / إيقاف</string>
+    <string name="shortcut_toggle_long">تشغيل أو إيقاف حماية Sieve</string>
+    <string name="shortcut_scan_short">فحص الخط</string>
+    <string name="shortcut_scan_long">فحص صحة الشبكة في 3 ثوانٍ</string>
+    <string name="widget_label">تحكم سريع Sieve</string>
+    <string name="widget_status_idle">Sieve جاهز</string>
+    <string name="widget_status_active">Sieve نشط</string>
+    <string name="widget_subtitle_idle">اضغط للاتصال</string>
+    <string name="widget_btn_connect">اتصال</string>
+    <string name="widget_btn_stop">إيقاف</string>
+</resources>

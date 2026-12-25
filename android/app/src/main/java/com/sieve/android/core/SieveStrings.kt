@@ -2,7 +2,24 @@ package com.sieve.android.core
 
 import java.util.Locale
 
+enum class AppLang {
+    TR,
+    EN,
+    AR;
+
+    val isEn: Boolean get() = this == EN
+    val isAr: Boolean get() = this == AR
+    val isRtl: Boolean get() = this == AR
+
+    fun pick(tr: String, en: String, ar: String): String = when (this) {
+        TR -> tr
+        EN -> en
+        AR -> ar
+    }
+}
+
 data class SieveStrings(
+    val lang: AppLang,
     val isEn: Boolean,
     val tabHome: String,
     val tabPacks: String,
@@ -67,17 +84,36 @@ data class SieveStrings(
     val hotspotPortLabel: String,
     val close: String,
 ) {
+    val isAr: Boolean get() = lang == AppLang.AR
+    val isRtl: Boolean get() = lang.isRtl
+
+    fun pick(tr: String, en: String, ar: String): String = lang.pick(tr, en, ar)
+
     companion object {
-        fun resolve(langPref: String): SieveStrings {
-            val useEn = when (langPref) {
-                "en" -> true
-                "tr" -> false
-                else -> !Locale.getDefault().language.equals("tr", ignoreCase = true)
+        fun resolveLang(langPref: String): AppLang = when (langPref) {
+            "tr" -> AppLang.TR
+            "en" -> AppLang.EN
+            "ar" -> AppLang.AR
+            else -> {
+                val sys = Locale.getDefault().language.lowercase(Locale.ROOT)
+                when {
+                    sys == "tr" -> AppLang.TR
+                    sys == "ar" -> AppLang.AR
+                    else -> AppLang.EN
+                }
             }
-            return if (useEn) en() else tr()
+        }
+
+        fun resolve(langPref: String): SieveStrings {
+            return when (resolveLang(langPref)) {
+                AppLang.TR -> tr()
+                AppLang.EN -> en()
+                AppLang.AR -> ar()
+            }
         }
 
         private fun tr() = SieveStrings(
+            lang = AppLang.TR,
             isEn = false,
             tabHome = "Ana Sayfa",
             tabPacks = "Paketler",
@@ -107,7 +143,7 @@ data class SieveStrings(
             smartAutoOnSub = "Önce direkt, sonra DPI",
             smartAutoOffSub = "Sadece liste",
             off = "Kapalı",
-            last7DaysTitle = "Son 7 Gün İstatistiği (TLS & Reklam)",
+            last7DaysTitle = "Son 7 Gün İstatistiği",
             wifiShieldTitle = "Wi-Fi & Banka Kalkanı",
             wifiShieldAuditBtn = "Bu Wi-Fi Ağını Kontrol Et",
             wifiShieldAuditing = "Ağ kontrol ediliyor...",
@@ -144,6 +180,7 @@ data class SieveStrings(
         )
 
         private fun en() = SieveStrings(
+            lang = AppLang.EN,
             isEn = true,
             tabHome = "Home",
             tabPacks = "Packs",
@@ -173,7 +210,7 @@ data class SieveStrings(
             smartAutoOnSub = "Direct first, then DPI",
             smartAutoOffSub = "List only",
             off = "Off",
-            last7DaysTitle = "Last 7 Days Stats (TLS & Ads)",
+            last7DaysTitle = "Last 7 Days Stats",
             wifiShieldTitle = "Wi-Fi & Bank Shield",
             wifiShieldAuditBtn = "Check This Wi-Fi",
             wifiShieldAuditing = "Checking Wi-Fi...",
@@ -207,6 +244,73 @@ data class SieveStrings(
             hotspotNoIface = "No active Hotspot found. Proxy never binds to normal Wi-Fi.",
             hotspotPortLabel = "Proxy Port (1024–65535)",
             close = "Close",
+        )
+
+        private fun ar() = SieveStrings(
+            lang = AppLang.AR,
+            isEn = false,
+            tabHome = "الرئيسية",
+            tabPacks = "الحزم",
+            tabApps = "التطبيقات",
+            tabLive = "مباشر",
+            tabSettings = "الإعدادات",
+            connect = "اتصال",
+            stop = "إيقاف",
+            statusActive = "الحماية مفعّلة",
+            statusReady = "جاهز",
+            heroSubIdle = "لا يوجد خادم بعيد، تبقى بياناتك على هاتفك",
+            netGuardBadge = "حماية تبديل الشبكة مفعّلة",
+            autoKykBadge = "وضع السكن / GSBWiFi مفعّل",
+            metricTls = "تجاوز TLS",
+            metricAds = "حظر الإعلانات",
+            metricLatency = "زمن الاستجابة",
+            quickControls = "عناصر التحكم السريع",
+            adBlock = "مانع الإعلانات",
+            adBlockOnSub = "فلتر DNS نشط",
+            kykMode = "وضع السكن / KYK",
+            kykModeOnSub = "وضع السكن نشط",
+            kykModeOffSub = "خط قياسي",
+            quicGuard = "حماية QUIC",
+            quicOnSub = "إجبار TCP:443",
+            quicOffSub = "السماح بـ HTTP/3",
+            smartAuto = "تلقائي ذكي",
+            smartAutoOnSub = "مباشر أولاً ثم DPI",
+            smartAutoOffSub = "القائمة فقط",
+            off = "متوقف",
+            last7DaysTitle = "إحصائيات آخر 7 أيام",
+            wifiShieldTitle = "درع الواي فاي والبنوك",
+            wifiShieldAuditBtn = "فحص شبكة الواي فاي هذه",
+            wifiShieldAuditing = "جارٍ فحص الشبكة...",
+            batteryTitle = "تحسين البطارية مفعّل",
+            batterySub = "استثنِ Sieve ليبقى يعمل في الخلفية دون انقطاع.",
+            batteryBtn = "استثناء",
+            packsTitle = "حزم المواقع وقواعد الإعلانات",
+            packsSub = "إدارة المواقع المخصصة والحزم وقوائم السماح/الحظر.",
+            appsTitle = "التطبيقات",
+            appsExcludeChip = "استثناء",
+            appsIncludeChip = "المحددة فقط",
+            appsSearchHint = "ابحث عن تطبيق...",
+            appsSystemChip = "تطبيقات النظام",
+            liveHealthTitle = "فحص سريع للخط",
+            liveScanBtn = "فحص",
+            liveDomainTestTitle = "اختبار اتصال موقع",
+            liveTestBtn = "اختبار",
+            liveTrafficTab = "الحركة",
+            liveLogsTab = "السجلات",
+            liveEmptyIdle = "اتصل من الرئيسية لعرض الحركة المباشرة.",
+            liveEmptyRunning = "بانتظار الحركة. افتح موقعاً أو تطبيقاً ليظهر هنا.",
+            liveLogsEmpty = "لا توجد سجلات بعد.",
+            themeTitle = "المظهر",
+            languageTitle = "اللغة",
+            customDohHint = "رابط DoH / DoT مخصص (مثال: https://dns.nextdns.io/xxxx)",
+            save = "حفظ",
+            updateTitle = "التحديثات",
+            checkUpdates = "تحقق",
+            updateSub = "يتحقق من توفر إصدار أحدث حسب مصدر التثبيت.",
+            qrTooLarge = "النسخة الاحتياطية أكبر من حد QR. استخدم مشاركة أو نسخ JSON.",
+            hotspotNoIface = "لم يتم العثور على نقطة اتصال نشطة. لا يُفتح البروكسي على الواي فاي العام.",
+            hotspotPortLabel = "منفذ البروكسي (1024–65535)",
+            close = "إغلاق",
         )
     }
 }

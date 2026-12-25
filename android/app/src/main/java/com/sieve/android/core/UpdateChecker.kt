@@ -14,14 +14,15 @@ import org.json.JSONObject
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-enum class InstallSource(val labelTr: String, val labelEn: String) {
-    GOOGLE_PLAY("Google Play", "Google Play"),
-    FDROID("F-Droid / IzzyOnDroid", "F-Droid / IzzyOnDroid"),
-    HUAWEI_APPGALLERY("Huawei AppGallery", "Huawei AppGallery"),
-    SAMSUNG_GALAXY_STORE("Samsung Galaxy Store", "Samsung Galaxy Store"),
-    GITHUB_OR_DIRECT("GitHub / Doğrudan APK", "GitHub / Direct APK");
+enum class InstallSource(val labelTr: String, val labelEn: String, val labelAr: String) {
+    GOOGLE_PLAY("Google Play", "Google Play", "Google Play"),
+    FDROID("F-Droid / IzzyOnDroid", "F-Droid / IzzyOnDroid", "F-Droid / IzzyOnDroid"),
+    HUAWEI_APPGALLERY("Huawei AppGallery", "Huawei AppGallery", "Huawei AppGallery"),
+    SAMSUNG_GALAXY_STORE("Samsung Galaxy Store", "Samsung Galaxy Store", "Samsung Galaxy Store"),
+    GITHUB_OR_DIRECT("GitHub / Doğrudan APK", "GitHub / Direct APK", "GitHub / APK مباشر");
 
     val label: String get() = labelTr
+    fun label(lang: AppLang): String = lang.pick(labelTr, labelEn, labelAr)
     fun label(isEn: Boolean): String = if (isEn) labelEn else labelTr
 }
 
@@ -82,16 +83,30 @@ object UpdateChecker {
         }
     }
 
+    /**
+     * Returns the clean installed version name (strips internal build suffixes like "-fieldtest"
+     * so an installed v1.1.2 build never falsely treats GitHub's v1.1.2 as a newer release!).
+     */
     fun currentVersionName(context: Context): String {
-        return try {
+        val raw = try {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            info.versionName ?: "1.1.2"
+            info.versionName ?: "1.1.3"
         } catch (_: Throwable) {
-            "1.1.2"
+            "1.1.3"
         }
+        return normalizeInstalledVersion(raw)
     }
 
-    fun checkForUpdate(context: Context, isEn: Boolean = false): UpdateCheckResult {
+    internal fun normalizeInstalledVersion(raw: String): String {
+        return raw.trim()
+            .removePrefix("v")
+            .removePrefix("V")
+            .removeSuffix("-fieldtest")
+            .removeSuffix("-debug")
+            .ifBlank { "1.1.3" }
+    }
+
+    fun checkForUpdate(context: Context, lang: AppLang = AppLang.TR): UpdateCheckResult {
         val source = detectInstallSource(context)
         val current = currentVersionName(context)
 
@@ -102,10 +117,11 @@ object UpdateChecker {
                 latestVersion = current,
                 hasUpdate = false,
                 downloadUrl = PLAY_STORE_URL,
-                message = if (isEn)
-                    "Installed via Google Play. Updates are managed automatically by the Play Store."
-                else
-                    "Uygulama Google Play üzerinden kurulmuş. Güncellemeler Google Play Store tarafından otomatik yönetilir."
+                message = lang.pick(
+                    "Uygulama Google Play üzerinden kurulmuş. Güncellemeler Google Play Store tarafından otomatik yönetilir.",
+                    "Installed via Google Play. Updates are managed automatically by the Play Store.",
+                    "تم التثبيت عبر Google Play. تتم إدارة التحديثات تلقائياً من متجر Play."
+                )
             )
             InstallSource.HUAWEI_APPGALLERY -> UpdateCheckResult(
                 source = source,
@@ -113,10 +129,11 @@ object UpdateChecker {
                 latestVersion = current,
                 hasUpdate = false,
                 downloadUrl = "https://appgallery.huawei.com/",
-                message = if (isEn)
-                    "Installed via Huawei AppGallery. Updates are managed by AppGallery."
-                else
-                    "Uygulama Huawei AppGallery üzerinden kurulmuş. Güncellemeler AppGallery tarafından yönetilir."
+                message = lang.pick(
+                    "Uygulama Huawei AppGallery üzerinden kurulmuş. Güncellemeler AppGallery tarafından yönetilir.",
+                    "Installed via Huawei AppGallery. Updates are managed by AppGallery.",
+                    "تم التثبيت عبر Huawei AppGallery. تتم إدارة التحديثات من AppGallery."
+                )
             )
             InstallSource.SAMSUNG_GALAXY_STORE -> UpdateCheckResult(
                 source = source,
@@ -124,23 +141,28 @@ object UpdateChecker {
                 latestVersion = current,
                 hasUpdate = false,
                 downloadUrl = "https://galaxystore.samsung.com/",
-                message = if (isEn)
-                    "Installed via Samsung Galaxy Store. Updates are managed by Galaxy Store."
-                else
-                    "Uygulama Samsung Galaxy Store üzerinden kurulmuş. Güncellemeler Galaxy Store tarafından yönetilir."
+                message = lang.pick(
+                    "Uygulama Samsung Galaxy Store üzerinden kurulmuş. Güncellemeler Galaxy Store tarafından yönetilir.",
+                    "Installed via Samsung Galaxy Store. Updates are managed by Galaxy Store.",
+                    "تم التثبيت عبر Samsung Galaxy Store. تتم إدارة التحديثات من Galaxy Store."
+                )
             )
-            InstallSource.FDROID -> checkFdroid(current, isEn)
-            InstallSource.GITHUB_OR_DIRECT -> checkGithub(current, isEn)
+            InstallSource.FDROID -> checkFdroid(current, lang)
+            InstallSource.GITHUB_OR_DIRECT -> checkGithub(current, lang)
         }
     }
 
+    fun checkForUpdate(context: Context, isEn: Boolean): UpdateCheckResult =
+        checkForUpdate(context, if (isEn) AppLang.EN else AppLang.TR)
+
     /**
      * Checks GitHub/F-Droid in the background (throttled to once every 6 hours unless [force] is true)
-     * and shows a clickable update notification once per newly detected version.
+     * and shows a clickable update notification ONLY when latestVersion is strictly newer than the
+     * installed version.
      */
     fun checkForUpdateAndNotifyIfNeeded(
         context: Context,
-        isEn: Boolean,
+        lang: AppLang,
         force: Boolean = false,
     ): UpdateCheckResult? {
         val prefs = context.getSharedPreferences(PREF_UPDATE, Context.MODE_PRIVATE)
@@ -151,29 +173,30 @@ object UpdateChecker {
         }
         prefs.edit { putLong(KEY_LAST_CHECK_MS, now) }
 
-        val result = checkForUpdate(context, isEn)
+        val result = checkForUpdate(context, lang)
         val latest = result.latestVersion
-        if (result.hasUpdate && !latest.isNullOrBlank()) {
+        if (result.hasUpdate && !latest.isNullOrBlank() && compareSemver(latest, result.currentVersion) > 0) {
             val lastNotified = prefs.getString(KEY_LAST_NOTIFIED_VER, null)
             if (force || lastNotified != latest) {
                 prefs.edit { putString(KEY_LAST_NOTIFIED_VER, latest) }
-                showUpdateNotification(context, result, isEn)
+                showUpdateNotification(context, result, lang)
             }
         }
         return result
     }
 
-    fun showUpdateNotification(context: Context, result: UpdateCheckResult, isEn: Boolean) {
+    fun showUpdateNotification(context: Context, result: UpdateCheckResult, lang: AppLang) {
         val mgr = context.getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             UPDATE_CHANNEL_ID,
-            if (isEn) "App Updates" else "Uygulama Güncellemeleri",
+            lang.pick("Uygulama Güncellemeleri", "App Updates", "تحديثات التطبيق"),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = if (isEn)
-                "Notifies when a new Sieve NetTools release is published on GitHub."
-            else
-                "GitHub'da yeni bir Sieve NetTools sürümü yayınlandığında bildirir."
+            description = lang.pick(
+                "GitHub'da yeni bir Sieve NetTools sürümü yayınlandığında bildirir.",
+                "Notifies when a new Sieve NetTools release is published on GitHub.",
+                "يُرسل إشعاراً عند نشر إصدار جديد من Sieve NetTools على GitHub."
+            )
         }
         mgr.createNotificationChannel(channel)
 
@@ -189,11 +212,16 @@ object UpdateChecker {
         )
 
         val ver = result.latestVersion ?: ""
-        val title = if (isEn) "Sieve Update Available (v$ver)" else "Sieve Güncellemesi Hazır (v$ver)"
-        val body = if (isEn)
-            "A new version (v$ver) is available on GitHub. Tap to open Releases."
-        else
-            "GitHub'da yeni sürüm (v$ver) yayınlandı. İndirmek için dokun."
+        val title = lang.pick(
+            "Sieve Güncellemesi Hazır (v$ver)",
+            "Sieve Update Available (v$ver)",
+            "يتوفر تحديث Sieve (v$ver)"
+        )
+        val body = lang.pick(
+            "GitHub'da yeni sürüm (v$ver) yayınlandı. İndirmek için dokun.",
+            "A new version (v$ver) is available on GitHub. Tap to open Releases.",
+            "تم نشر إصدار جديد (v$ver) على GitHub. اضغط للتنزيل."
+        )
 
         val notif = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_sieve_tile)
@@ -222,16 +250,17 @@ object UpdateChecker {
         }
     }
 
-    private fun checkGithub(current: String, isEn: Boolean): UpdateCheckResult {
+    private fun checkGithub(current: String, lang: AppLang): UpdateCheckResult {
         val body = httpGet(GITHUB_API)
             ?: return UpdateCheckResult(
                 source = InstallSource.GITHUB_OR_DIRECT,
                 currentVersion = current,
                 downloadUrl = GITHUB_RELEASES_URL,
-                message = if (isEn)
-                    "Could not reach GitHub release info. Check your connection or open Releases."
-                else
-                    "GitHub sürüm bilgisine ulaşılamadı. İnternet bağlantını kontrol et veya Releases sayfasını aç."
+                message = lang.pick(
+                    "GitHub sürüm bilgisine ulaşılamadı. İnternet bağlantını kontrol et veya Releases sayfasını aç.",
+                    "Could not reach GitHub release info. Check your connection or open Releases.",
+                    "تعذر الوصول إلى معلومات الإصدار على GitHub. تحقق من الاتصال أو افتح صفحة الإصدارات."
+                )
             )
         return try {
             val o = JSONObject(body)
@@ -242,10 +271,11 @@ object UpdateChecker {
                     source = InstallSource.GITHUB_OR_DIRECT,
                     currentVersion = current,
                     downloadUrl = GITHUB_RELEASES_URL,
-                    message = if (isEn)
-                        "No published GitHub release found yet."
-                    else
-                        "Henüz yayınlanmış bir GitHub sürümü bulunamadı."
+                    message = lang.pick(
+                        "Henüz yayınlanmış bir GitHub sürümü bulunamadı.",
+                        "No published GitHub release found yet.",
+                        "لم يتم العثور على إصدار منشور على GitHub بعد."
+                    )
                 )
             } else {
                 val newer = compareSemver(tag, current) > 0
@@ -255,12 +285,15 @@ object UpdateChecker {
                     latestVersion = tag,
                     hasUpdate = newer,
                     downloadUrl = htmlUrl,
-                    message = when {
-                        newer && isEn -> "New version available: v$tag (current: v$current). Download from GitHub Releases."
-                        newer -> "Yeni sürüm hazır: v$tag (mevcut: v$current). GitHub Releases sayfasından indirebilirsin."
-                        isEn -> "You're up to date! Latest GitHub release: v$tag."
-                        else -> "Güncelsin! GitHub üzerindeki son sürüm: v$tag."
-                    }
+                    message = if (newer) lang.pick(
+                        "Yeni sürüm hazır: v$tag (mevcut: v$current). GitHub Releases sayfasından indirebilirsin.",
+                        "New version available: v$tag (current: v$current). Download from GitHub Releases.",
+                        "يتوفر إصدار جديد: v$tag (الحالي: v$current). يمكنك تنزيله من GitHub Releases."
+                    ) else lang.pick(
+                        "Güncelsin! GitHub üzerindeki son sürüm: v$tag.",
+                        "You're up to date! Latest GitHub release: v$tag.",
+                        "أنت على أحدث إصدار! آخر إصدار على GitHub: v$tag."
+                    )
                 )
             }
         } catch (_: Throwable) {
@@ -268,24 +301,26 @@ object UpdateChecker {
                 source = InstallSource.GITHUB_OR_DIRECT,
                 currentVersion = current,
                 downloadUrl = GITHUB_RELEASES_URL,
-                message = if (isEn)
-                    "Could not parse GitHub release response."
-                else
-                    "GitHub sürüm yanıtı ayrıştırılamadı."
+                message = lang.pick(
+                    "GitHub sürüm yanıtı ayrıştırılamadı.",
+                    "Could not parse GitHub release response.",
+                    "تعذر تحليل استجابة إصدار GitHub."
+                )
             )
         }
     }
 
-    private fun checkFdroid(current: String, isEn: Boolean): UpdateCheckResult {
+    private fun checkFdroid(current: String, lang: AppLang): UpdateCheckResult {
         val body = httpGet(FDROID_API)
             ?: return UpdateCheckResult(
                 source = InstallSource.FDROID,
                 currentVersion = current,
                 downloadUrl = FDROID_URL,
-                message = if (isEn)
-                    "Could not reach F-Droid version info. You can check inside the F-Droid app."
-                else
-                    "F-Droid sürüm bilgisine ulaşılamadı. F-Droid uygulamasından kontrol edebilirsin."
+                message = lang.pick(
+                    "F-Droid sürüm bilgisine ulaşılamadı. F-Droid uygulamasından kontrol edebilirsin.",
+                    "Could not reach F-Droid version info. You can check inside the F-Droid app.",
+                    "تعذر الوصول إلى معلومات F-Droid. يمكنك التحقق من داخل تطبيق F-Droid."
+                )
             )
         return try {
             val o = JSONObject(body)
@@ -299,7 +334,11 @@ object UpdateChecker {
                     source = InstallSource.FDROID,
                     currentVersion = current,
                     downloadUrl = FDROID_URL,
-                    message = if (isEn) "F-Droid entry not found yet." else "F-Droid kaydı henüz bulunamadı."
+                    message = lang.pick(
+                        "F-Droid kaydı henüz bulunamadı.",
+                        "F-Droid entry not found yet.",
+                        "لم يتم العثور على سجل F-Droid بعد."
+                    )
                 )
             } else {
                 val newer = compareSemver(latestName, current) > 0
@@ -309,12 +348,15 @@ object UpdateChecker {
                     latestVersion = latestName,
                     hasUpdate = newer,
                     downloadUrl = FDROID_URL,
-                    message = when {
-                        newer && isEn -> "New version on F-Droid: v$latestName (current: v$current)."
-                        newer -> "F-Droid'de yeni sürüm var: v$latestName (mevcut: v$current)."
-                        isEn -> "You're up to date! Latest F-Droid version: v$latestName."
-                        else -> "Güncelsin! F-Droid üzerindeki son sürüm: v$latestName."
-                    }
+                    message = if (newer) lang.pick(
+                        "F-Droid'de yeni sürüm var: v$latestName (mevcut: v$current).",
+                        "New version on F-Droid: v$latestName (current: v$current).",
+                        "يتوفر إصدار جديد على F-Droid: v$latestName (الحالي: v$current)."
+                    ) else lang.pick(
+                        "Güncelsin! F-Droid üzerindeki son sürüm: v$latestName.",
+                        "You're up to date! Latest F-Droid version: v$latestName.",
+                        "أنت على أحدث إصدار! آخر إصدار على F-Droid: v$latestName."
+                    )
                 )
             }
         } catch (_: Throwable) {
@@ -322,7 +364,11 @@ object UpdateChecker {
                 source = InstallSource.FDROID,
                 currentVersion = current,
                 downloadUrl = FDROID_URL,
-                message = if (isEn) "Could not read F-Droid version response." else "F-Droid sürüm yanıtı okunamadı."
+                message = lang.pick(
+                    "F-Droid sürüm yanıtı okunamadı.",
+                    "Could not read F-Droid version response.",
+                    "تعذرت قراءة استجابة F-Droid."
+                )
             )
         }
     }

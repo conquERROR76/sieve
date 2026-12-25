@@ -83,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +98,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sieve.android.core.AndroidConfigModel
+import com.sieve.android.core.AppLang
 import com.sieve.android.core.DailyLogFileInfo
 import com.sieve.android.core.DailyStatPoint
 import com.sieve.android.core.DiagnoseResultModel
@@ -143,13 +145,15 @@ fun HomeTab(
     isCurrentWifiTrusted: Boolean = false,
     liveDownloadBps: Long = 0L,
     liveUploadBps: Long = 0L,
+    connectedSinceMs: Long = 0L,
+    onApplyCustomDns: (String) -> Unit = {},
     showFieldTest: Boolean = false,
     fieldLogSizeKb: Long = 0L,
     onOpenMarkerDialog: () -> Unit = {},
     onShareFieldLogsWhatsApp: () -> Unit = {},
     onOpenFieldLogsDialog: () -> Unit = {},
 ) {
-    val en = strings.isEn
+    val lang = strings.lang
     val active = status.running
     val isBykyo = config.themeMode == "bykyo"
     val primaryAccent = MaterialTheme.colorScheme.primary
@@ -165,13 +169,13 @@ fun HomeTab(
         label = "haloScale"
     )
     val dohDisplayLabel = when (config.dohProvider) {
-        "auto" -> if (en) "Auto DoH" else "Otomatik DoH"
+        "auto" -> lang.pick("Otomatik DoH", "Auto DoH", "DoH تلقائي")
         "cloudflare" -> "Cloudflare"
         "google" -> "Google"
         "ad_guard" -> "AdGuard"
-        "ad_guard_ad_block" -> if (en) "AdGuard AdBlock" else "AdGuard Reklam Engel"
+        "ad_guard_ad_block" -> lang.pick("AdGuard Reklam Engel", "AdGuard AdBlock", "AdGuard مانع الإعلانات")
         "open_dns" -> "OpenDNS"
-        "custom" -> if (en) "Custom DoH" else "Özel DoH"
+        "custom" -> lang.pick("Özel DoH", "Custom DoH", "DoH مخصص")
         else -> status.dohProvider
     }
 
@@ -292,10 +296,21 @@ fun HomeTab(
                             Text(
                                 text = when {
                                     autoKykActive || autoKykActiveOverride -> strings.autoKykBadge
-                                    autoEduroamActive -> if (strings.isEn) "Eduroam mode · Local AdBlock on" else "Eduroam modu · Yerel reklam engel açık"
-                                    autoBankingShieldActive -> if (strings.isEn) "Untrusted Wi-Fi · Bank Shield on" else "Bilinmeyen Wi-Fi · Banka modu açık"
-                                    isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() ->
-                                        if (strings.isEn) "Trusted Wi-Fi: $currentWifiSsid" else "Güvenli Wi-Fi: $currentWifiSsid"
+                                    autoEduroamActive -> lang.pick(
+                                        "Eduroam modu · Yerel reklam engel açık",
+                                        "Eduroam mode · Local AdBlock on",
+                                        "وضع Eduroam · مانع الإعلانات المحلي نشط"
+                                    )
+                                    autoBankingShieldActive -> lang.pick(
+                                        "Bilinmeyen Wi-Fi · Banka modu açık",
+                                        "Untrusted Wi-Fi · Bank Shield on",
+                                        "واي فاي غير موثوق · درع البنوك نشط"
+                                    )
+                                    isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() -> lang.pick(
+                                        "Güvenli Wi-Fi: $currentWifiSsid",
+                                        "Trusted Wi-Fi: $currentWifiSsid",
+                                        "واي فاي موثوق: $currentWifiSsid"
+                                    )
                                     else -> strings.netGuardBadge
                                 },
                                 fontSize = 11.sp,
@@ -335,7 +350,7 @@ fun HomeTab(
             }
         }
 
-        // Session Download & Upload Indicator
+        // Session Download & Upload Indicator + Uptime
         item {
             SessionTrafficCard(
                 active = active,
@@ -343,7 +358,8 @@ fun HomeTab(
                 uploadBytes = status.txBytes,
                 downloadBps = liveDownloadBps,
                 uploadBps = liveUploadBps,
-                isEn = en,
+                connectedSinceMs = connectedSinceMs,
+                lang = lang,
             )
         }
 
@@ -358,10 +374,11 @@ fun HomeTab(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = if (en)
-                    "Note: The 4 quick controls below and Wi-Fi / Bank Shield only take effect when Sieve is connected above."
-                else
+                text = lang.pick(
                     "Not: Aşağıdaki 4 hızlı kontrol ve Wi-Fi / Banka Kalkanı, yalnızca yukarıdaki BAĞLAN tuşuyla Sieve açıldığında aktif olur.",
+                    "Note: The 4 quick controls below and Wi-Fi / Bank Shield only take effect when Sieve is connected above.",
+                    "ملاحظة: عناصر التحكم الأربعة أدناه ودرع الواي فاي / البنوك تعمل فقط عند تشغيل Sieve من زر الاتصال أعلاه."
+                ),
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
                 color = if (active) MaterialTheme.colorScheme.onSurfaceVariant else SieveAmber,
@@ -427,12 +444,12 @@ fun HomeTab(
             }
         }
 
-        item { NetworkTools(strings.isEn) }
+        item { NetworkTools(lang, onApplyCustomDns) }
         // Field-Test (Beta) Diagnostic & 1-Tap WhatsApp Log Card (hidden in release/debug)
         if (showFieldTest) {
             item {
                 FieldTestBetaCard(
-                    isEn = en,
+                    lang = lang,
                     logSizeKb = fieldLogSizeKb,
                     onMarkIssue = onOpenMarkerDialog,
                     onShareWhatsApp = onShareFieldLogsWhatsApp,
@@ -465,7 +482,7 @@ fun HomeTab(
             SevenDayStatsCard(
                 title = strings.last7DaysTitle,
                 points = dailyStats,
-                isEn = en,
+                lang = lang,
             )
         }
 
@@ -511,7 +528,7 @@ fun HomeTab(
                 }
             }
         }
-        item { DeveloperLinks(strings.isEn) }
+        item { DeveloperLinks(lang) }
     }
 }
 
@@ -522,8 +539,27 @@ private fun SessionTrafficCard(
     uploadBytes: Long,
     downloadBps: Long,
     uploadBps: Long,
-    isEn: Boolean,
+    connectedSinceMs: Long = 0L,
+    lang: AppLang = AppLang.TR,
 ) {
+    var elapsedSec by remember(active, connectedSinceMs) { mutableStateOf(0L) }
+    LaunchedEffect(active, connectedSinceMs) {
+        if (!active || connectedSinceMs <= 0L) {
+            elapsedSec = 0L
+            return@LaunchedEffect
+        }
+        while (true) {
+            elapsedSec = ((System.currentTimeMillis() - connectedSinceMs) / 1000L).coerceAtLeast(0L)
+            delay(1000L)
+        }
+    }
+    val uptimeText = if (active && connectedSinceMs > 0L) {
+        val h = elapsedSec / 3600L
+        val m = (elapsedSec % 3600L) / 60L
+        val s = elapsedSec % 60L
+        String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, s)
+    } else "00:00:00"
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -533,57 +569,78 @@ private fun SessionTrafficCard(
             if (active) SieveGreen.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline
         )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isEn) "↓ Download" else "↓ İndirme",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = lang.pick("↓ İndirme", "↓ Download", "↓ التنزيل"),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = formatBytesUi(downloadBytes),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SieveGreen
+                    )
+                    Text(
+                        text = if (active) formatRateUi(downloadBps) else lang.pick("Beklemede", "Idle", "خامل"),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(38.dp)
+                        .background(MaterialTheme.colorScheme.outline)
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = formatBytesUi(downloadBytes),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SieveGreen
-                )
-                Text(
-                    text = if (active) formatRateUi(downloadBps) else if (isEn) "Idle" else "Beklemede",
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = lang.pick("↑ Yükleme", "↑ Upload", "↑ الرفع"),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = formatBytesUi(uploadBytes),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = if (active) formatRateUi(uploadBps) else lang.pick("Beklemede", "Idle", "خامل"),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(38.dp)
-                    .background(MaterialTheme.colorScheme.outline)
-            )
-            Column(modifier = Modifier.weight(1f)) {
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = if (isEn) "↑ Upload" else "↑ Yükleme",
+                    text = lang.pick("Bağlantı Süresi", "Session Uptime", "مدة الاتصال"),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = formatBytesUi(uploadBytes),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = if (active) formatRateUi(uploadBps) else if (isEn) "Idle" else "Beklemede",
-                    fontSize = 10.sp,
+                    text = uptimeText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (active) SieveGreen else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -708,7 +765,7 @@ fun PacksTab(
     strings: SieveStrings,
     onUpdateConfig: (AndroidConfigModel) -> Unit,
 ) {
-    val en = strings.isEn
+    val lang = strings.lang
     var newDomain by remember { mutableStateOf("") }
     var newAdRule by remember { mutableStateOf("") }
     var adRuleIsWhitelist by remember { mutableStateOf(true) }
@@ -744,7 +801,11 @@ fun PacksTab(
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     placeholder = {
-                        Text(if (en) "Add custom DPI domain (e.g. discord.com)" else "Özel DPI sitesi ekle (ör. discord.com)")
+                        Text(lang.pick(
+                            "Özel DPI sitesi ekle (ör. discord.com)",
+                            "Add custom DPI domain (e.g. discord.com)",
+                            "أضف نطاق DPI مخصص (مثلاً discord.com)"
+                        ))
                     },
                     shape = RoundedCornerShape(14.dp)
                 )
@@ -759,7 +820,7 @@ fun PacksTab(
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = if (en) "Add" else "Ekle")
+                    Icon(Icons.Rounded.Add, contentDescription = lang.pick("Ekle", "Add", "إضافة"))
                 }
             }
         }
@@ -767,10 +828,14 @@ fun PacksTab(
         if (config.customDomains.isNotEmpty()) {
             item {
                 DomainListCard(
-                    title = if (en) "Custom DPI Sites (${config.customDomains.size})" else "Özel DPI Siteleri (${config.customDomains.size})",
+                    title = lang.pick(
+                        "Özel DPI Siteleri (${config.customDomains.size})",
+                        "Custom DPI Sites (${config.customDomains.size})",
+                        "مواقع DPI المخصصة (${config.customDomains.size})"
+                    ),
                     domains = config.customDomains,
                     accent = SieveBlue,
-                    isEn = en,
+                    lang = lang,
                     onRemove = { d ->
                         onUpdateConfig(config.copy(customDomains = config.customDomains - d))
                     }
@@ -787,7 +852,11 @@ fun PacksTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = if (en) "Ad Blocker Allowlist & Custom Blocklist" else "Reklam Engelleyici İzin & Özel Engel Listesi",
+                        text = lang.pick(
+                            "Reklam Engelleyici İzin & Özel Engel Listesi",
+                            "Ad Blocker Allowlist & Custom Blocklist",
+                            "قائمة السماح والحظر المخصص للإعلانات"
+                        ),
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
                     )
@@ -798,7 +867,11 @@ fun PacksTab(
                             onClick = { adRuleIsWhitelist = true },
                             label = {
                                 Text(
-                                    if (en) "Allow (${config.adblockWhitelist.size})" else "İzin Ver (${config.adblockWhitelist.size})",
+                                    lang.pick(
+                                        "İzin Ver (${config.adblockWhitelist.size})",
+                                        "Allow (${config.adblockWhitelist.size})",
+                                        "سماح (${config.adblockWhitelist.size})"
+                                    ),
                                     fontSize = 12.sp
                                 )
                             }
@@ -808,7 +881,11 @@ fun PacksTab(
                             onClick = { adRuleIsWhitelist = false },
                             label = {
                                 Text(
-                                    if (en) "Block (${config.adblockCustomBlock.size})" else "Engelle (${config.adblockCustomBlock.size})",
+                                    lang.pick(
+                                        "Engelle (${config.adblockCustomBlock.size})",
+                                        "Block (${config.adblockCustomBlock.size})",
+                                        "حظر (${config.adblockCustomBlock.size})"
+                                    ),
                                     fontSize = 12.sp
                                 )
                             }
@@ -827,12 +904,15 @@ fun PacksTab(
                             singleLine = true,
                             placeholder = {
                                 Text(
-                                    when {
-                                        adRuleIsWhitelist && en -> "Exempt from AdBlock (e.g. ads.example.com)"
-                                        adRuleIsWhitelist -> "Reklam engelinden muaf tut (ör. ads.example.com)"
-                                        en -> "Block custom ad/tracker (e.g. tracker.site.com)"
-                                        else -> "Özel reklam/takipçi engelle (ör. tracker.site.com)"
-                                    }
+                                    if (adRuleIsWhitelist) lang.pick(
+                                        "Reklam engelinden muaf tut (ör. ads.example.com)",
+                                        "Exempt from AdBlock (e.g. ads.example.com)",
+                                        "استثناء من مانع الإعلانات (مثلاً ads.example.com)"
+                                    ) else lang.pick(
+                                        "Özel reklam/takipçi engelle (ör. tracker.site.com)",
+                                        "Block custom ad/tracker (e.g. tracker.site.com)",
+                                        "حظر إعلان/متتبع مخصص (مثلاً tracker.site.com)"
+                                    )
                                 )
                             },
                             shape = RoundedCornerShape(12.dp)
@@ -853,7 +933,7 @@ fun PacksTab(
                             },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = if (en) "Add" else "Ekle")
+                            Icon(Icons.Rounded.Add, contentDescription = lang.pick("Ekle", "Add", "إضافة"))
                         }
                     }
 
@@ -884,7 +964,7 @@ fun PacksTab(
                                     },
                                     modifier = Modifier.size(28.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = if (en) "Remove" else "Sil", tint = SieveRed, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Remove", "حذف"), tint = SieveRed, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -916,7 +996,7 @@ fun PacksTab(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(pack.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         Text(
-                            text = "${pack.category} · ${pack.domains.size} ${if (en) "domains" else "alan adı"}",
+                            text = "${pack.category} · ${pack.domains.size} ${lang.pick("alan adı", "domains", "نطاق")}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -939,7 +1019,7 @@ private fun DomainListCard(
     title: String,
     domains: List<String>,
     accent: Color,
-    isEn: Boolean = false,
+    lang: AppLang = AppLang.TR,
     onRemove: (String) -> Unit,
 ) {
     Card(
@@ -963,7 +1043,7 @@ private fun DomainListCard(
                         onClick = { onRemove(domain) },
                         modifier = Modifier.size(28.dp)
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = if (isEn) "Remove" else "Sil", tint = SieveRed, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Remove", "حذف"), tint = SieveRed, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -1023,14 +1103,17 @@ fun AppsTab(
                 )
             }
             Spacer(Modifier.height(4.dp))
-            val en = strings.isEn
+            val lang = strings.lang
             Text(
-                text = when {
-                    isIncludeOnly && en -> "Include-Only Mode: Only selected apps (e.g. Discord, Roblox, Chrome) go through Sieve; all other apps remain untouched."
-                    isIncludeOnly -> "Ters Mod: Yalnızca işaretlediğin uygulamalar (ör. Discord, Roblox, Chrome) Sieve üzerinden geçer; diğer tüm uygulamalar dokunulmadan çalışır."
-                    en -> "Exclude Mode: Selected apps (banks, e-Gov, games) bypass the Sieve tunnel with zero latency."
-                    else -> "Hariç Tutma Modu: İşaretli uygulamalar (Türk bankaları, e-Devlet, oyunlar) sıfır gecikmeyle Sieve tüneli dışında kalır."
-                },
+                text = if (isIncludeOnly) lang.pick(
+                    "Ters Mod: Yalnızca işaretlediğin uygulamalar (ör. Discord, Roblox, Chrome) Sieve üzerinden geçer; diğer tüm uygulamalar dokunulmadan çalışır.",
+                    "Include-Only Mode: Only selected apps (e.g. Discord, Roblox, Chrome) go through Sieve; all other apps remain untouched.",
+                    "وضع التضمين فقط: التطبيقات المحددة فقط (مثل Discord و Roblox و Chrome) تمر عبر Sieve؛ وتبقى باقي التطبيقات دون تغيير."
+                ) else lang.pick(
+                    "Hariç Tutma Modu: İşaretli uygulamalar (Türk bankaları, e-Devlet, oyunlar) sıfır gecikmeyle Sieve tüneli dışında kalır.",
+                    "Exclude Mode: Selected apps (banks, e-Gov, games) bypass the Sieve tunnel with zero latency.",
+                    "وضع الاستثناء: التطبيقات المحددة (البنوك، الحكومة الإلكترونية، الألعاب) تتجاوز نفق Sieve بدون أي تأخير."
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1051,12 +1134,15 @@ fun AppsTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = when {
-                        isIncludeOnly && en -> "Included in Sieve: ${activeSelection.size} apps"
-                        isIncludeOnly -> "Sieve'e dahil: ${activeSelection.size} uygulama"
-                        en -> "Excluded: ${activeSelection.size} apps"
-                        else -> "Hariç tutulan: ${activeSelection.size} paket"
-                    },
+                    text = if (isIncludeOnly) lang.pick(
+                        "Sieve'e dahil: ${activeSelection.size} uygulama",
+                        "Included in Sieve: ${activeSelection.size} apps",
+                        "مُضمّن في Sieve: ${activeSelection.size} تطبيق"
+                    ) else lang.pick(
+                        "Hariç tutulan: ${activeSelection.size} paket",
+                        "Excluded: ${activeSelection.size} apps",
+                        "مستثنى: ${activeSelection.size} تطبيق"
+                    ),
                     fontSize = 12.sp,
                     color = if (isIncludeOnly) SieveBlue else SieveGreen,
                     fontWeight = FontWeight.Medium
@@ -1103,7 +1189,7 @@ fun AppsTab(
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = if (strings.isEn) "Shield" else "Kalkan",
+                                        text = strings.lang.pick("Kalkan", "Shield", "درع"),
                                         color = SieveGreen,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1145,7 +1231,7 @@ fun LiveTab(
     onBlockAdDomain: (String) -> Unit,
     onClearLogs: () -> Unit,
 ) {
-    val en = strings.isEn
+    val lang = strings.lang
     var testInput by remember { mutableStateOf("discord.com") }
     var selectedItem by remember { mutableStateOf<LiveTrafficItem?>(null) }
     var showLogsMode by remember { mutableStateOf(false) }
@@ -1166,7 +1252,11 @@ fun LiveTab(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = if (en) "Last action: ${item.strategy} (${item.time})" else "Son işlem: ${item.strategy} (${item.time})",
+                        text = lang.pick(
+                            "Son işlem: ${item.strategy} (${item.time})",
+                            "Last action: ${item.strategy} (${item.time})",
+                            "آخر إجراء: ${item.strategy} (${item.time})"
+                        ),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1178,7 +1268,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (en) "Test DPI Strategy" else "DPI Stratejisini Test Et")
+                        Text(lang.pick("DPI Stratejisini Test Et", "Test DPI Strategy", "اختبار استراتيجية DPI"))
                     }
                     OutlinedButton(
                         onClick = {
@@ -1187,7 +1277,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (en) "Add to Custom DPI List" else "Özel DPI Listesine Ekle")
+                        Text(lang.pick("Özel DPI Listesine Ekle", "Add to Custom DPI List", "إضافة إلى قائمة DPI المخصصة"))
                     }
                     OutlinedButton(
                         onClick = {
@@ -1196,7 +1286,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (en) "Exempt from AdBlock (Allow)" else "Reklam Engelinden Muaf Tut (İzin Ver)")
+                        Text(lang.pick("Reklam Engelinden Muaf Tut (İzin Ver)", "Exempt from AdBlock (Allow)", "استثناء من مانع الإعلانات (سماح)"))
                     }
                     OutlinedButton(
                         onClick = {
@@ -1205,7 +1295,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (en) "Add to Custom AdBlock List" else "Özel Reklam Engeline Ekle", color = SieveAmber)
+                        Text(lang.pick("Özel Reklam Engeline Ekle", "Add to Custom AdBlock List", "إضافة إلى حظر الإعلانات المخصص"), color = SieveAmber)
                     }
                 }
             },
@@ -1263,16 +1353,21 @@ fun LiveTab(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = if (en) "Fastest DoH: ${healthScan.fastestDoh ?: "Unreachable"}" else "En Hızlı DoH: ${healthScan.fastestDoh ?: "Ölçülemedi"}",
+                            text = lang.pick(
+                                "En Hızlı DoH: ${healthScan.fastestDoh ?: "Ölçülemedi"}",
+                                "Fastest DoH: ${healthScan.fastestDoh ?: "Unreachable"}",
+                                "أسرع DoH: ${healthScan.fastestDoh ?: "غير متاح"}"
+                            ),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = SieveGreen
                         )
                         Text(
-                            text = if (en)
-                                "Recommended Strategy: ${healthScan.recommendedStrategy ?: "Auto"} (${healthScan.elapsedMs} ms)"
-                            else
+                            text = lang.pick(
                                 "Önerilen Strateji: ${healthScan.recommendedStrategy ?: "Otomatik"} (${healthScan.elapsedMs} ms)",
+                                "Recommended Strategy: ${healthScan.recommendedStrategy ?: "Auto"} (${healthScan.elapsedMs} ms)",
+                                "الاستراتيجية الموصى بها: ${healthScan.recommendedStrategy ?: "تلقائي"} (${healthScan.elapsedMs} ms)"
+                            ),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -1290,7 +1385,7 @@ fun LiveTab(
                                 ) {
                                     Text(ping.name, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
-                                        text = if (ping.ok) "${ping.latencyMs} ms" else if (en) "Timeout" else "Zaman aşımı",
+                                        text = if (ping.ok) "${ping.latencyMs} ms" else lang.pick("Zaman aşımı", "Timeout", "انتهت المهلة"),
                                         fontSize = 11.sp,
                                         fontFamily = FontFamily.Monospace,
                                         color = if (ping.ok) SieveGreen else SieveRed
@@ -1368,8 +1463,11 @@ fun LiveTab(
                                     )
                                     if (!testResult.strategy.isNullOrBlank()) {
                                         Text(
-                                            text = if (en) "Strategy: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}"
-                                            else "Strateji: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}",
+                                            text = lang.pick(
+                                                "Strateji: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}",
+                                                "Strategy: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}",
+                                                "الاستراتيجية: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}"
+                                            ),
                                             fontSize = 11.sp,
                                             fontFamily = FontFamily.Monospace
                                         )
@@ -1402,7 +1500,7 @@ fun LiveTab(
                     )
                 }
                 IconButton(onClick = onClearLogs) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = if (en) "Clear" else "Temizle")
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = lang.pick("Temizle", "Clear", "مسح"))
                 }
             }
         }
@@ -1470,11 +1568,11 @@ fun LiveTab(
                 val tagLabel = when (item.action) {
                     "bypass" -> "TLS"
                     "adblock" -> "AD"
-                    "bank_safe" -> if (en) "BANK" else "BANKA"
-                    "tunnel" -> if (en) "TUNNEL" else "TÜNEL"
-                    "shield_http" -> if (en) "SHIELD" else "KALKAN"
-                    "fail" -> if (en) "ERR" else "HATA"
-                    else -> if (en) "DIRECT" else "DİREKT"
+                    "bank_safe" -> lang.pick("BANKA", "BANK", "بنك")
+                    "tunnel" -> lang.pick("TÜNEL", "TUNNEL", "نفق")
+                    "shield_http" -> lang.pick("KALKAN", "SHIELD", "درع")
+                    "fail" -> lang.pick("HATA", "ERR", "خطأ")
+                    else -> lang.pick("DİREKT", "DIRECT", "مباشر")
                 }
                 Row(
                     modifier = Modifier
@@ -1560,7 +1658,7 @@ fun SettingsTab(
     onReplayOnboarding: () -> Unit = {},
     currentWifiSsid: String? = null,
 ) {
-    val en = strings.isEn
+    val lang = strings.lang
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
@@ -1569,7 +1667,7 @@ fun SettingsTab(
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
-            title = { Text(if (en) "Import Settings Backup" else "Ayar Yedeğini İçe Aktar") },
+            title = { Text(lang.pick("Ayar Yedeğini İçe Aktar", "Import Settings Backup", "استيراد نسخة الإعدادات الاحتياطية")) },
             text = {
                 Column {
                     OutlinedTextField(
@@ -1582,7 +1680,7 @@ fun SettingsTab(
                             .fillMaxWidth()
                             .height(140.dp),
                         placeholder = {
-                            Text(if (en) "Paste Sieve JSON backup here..." else "Sieve JSON yedeğini buraya yapıştır...")
+                            Text(lang.pick("Sieve JSON yedeğini buraya yapıştır...", "Paste Sieve JSON backup here...", "الصق نسخة Sieve JSON الاحتياطية هنا..."))
                         }
                     )
                     if (importError != null) {
@@ -1597,15 +1695,15 @@ fun SettingsTab(
                         showImportDialog = false
                         importText = ""
                     } else {
-                        importError = if (en) "Invalid Sieve JSON format." else "Geçersiz Sieve JSON formatı."
+                        importError = lang.pick("Geçersiz Sieve JSON formatı.", "Invalid Sieve JSON format.", "تنسيق Sieve JSON غير صالح.")
                     }
                 }) {
-                    Text(if (en) "Restore" else "Geri Yükle")
+                    Text(lang.pick("Geri Yükle", "Restore", "استعادة"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showImportDialog = false }) {
-                    Text(if (en) "Cancel" else "İptal")
+                    Text(lang.pick("İptal", "Cancel", "إلغاء"))
                 }
             }
         )
@@ -1623,14 +1721,14 @@ fun SettingsTab(
         }
         AlertDialog(
             onDismissRequest = { showBackupQr = false },
-            title = { Text(if (en) "Settings Sync QR Code" else "Ayar Senkronizasyon QR Kodu") },
+            title = { Text(lang.pick("Ayar Senkronizasyon QR Kodu", "Settings Sync QR Code", "رمز QR لمزامنة الإعدادات")) },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     when {
                         !qrReady -> CircularProgressIndicator(modifier = Modifier.size(32.dp))
                         qrBmp != null -> Image(
                             bitmap = qrBmp!!,
-                            contentDescription = if (en) "Settings QR" else "Ayar QR",
+                            contentDescription = lang.pick("Ayar QR", "Settings QR", "رمز QR للإعدادات"),
                             modifier = Modifier
                                 .size(220.dp)
                                 .clip(RoundedCornerShape(12.dp))
@@ -1645,10 +1743,11 @@ fun SettingsTab(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = if (en)
-                            "Secrets-redacted backup QR code. Scan this QR or share JSON to transfer your settings to another phone or Windows Sieve."
-                        else
+                        text = lang.pick(
                             "Sırlar gizlenmiş yedek QR kodu. Bu QR kodu veya JSON paylaşımını kullanarak ayarlarını başka bir telefona ya da Windows Sieve'e aktarabilirsin.",
+                            "Secrets-redacted backup QR code. Scan this QR or share JSON to transfer your settings to another phone or Windows Sieve.",
+                            "رمز QR احتياطي مع إخفاء الأسرار. امسح هذا الرمز أو شارك JSON لنقل إعداداتك إلى هاتف آخر أو Windows Sieve."
+                        ),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1669,15 +1768,15 @@ fun SettingsTab(
         item {
             SettingsSectionCard(title = strings.themeTitle, icon = Icons.Rounded.Tune) {
                 val themes = listOf(
-                    "bykyo" to if (en) "Black & Gold" else "Siyah Altın",
-                    "dark" to if (en) "Dark Blue" else "Koyu Mavi",
+                    "bykyo" to lang.pick("Siyah Altın", "Black & Gold", "أسود وذهبي"),
+                    "dark" to lang.pick("Koyu Mavi", "Dark Blue", "أزرق داكن"),
                     "amoled" to "AMOLED",
-                    "light" to if (en) "Light" else "Açık",
-                    "emerald" to if (en) "Emerald" else "Zümrüt",
-                    "crimson" to if (en) "Crimson" else "Kızıl",
-                    "violet" to if (en) "Violet" else "Mor Gece",
-                    "ocean" to if (en) "Ocean" else "Okyanus",
-                    "sunset" to if (en) "Sunset" else "Gün Batımı",
+                    "light" to lang.pick("Açık", "Light", "فاتح"),
+                    "emerald" to lang.pick("Zümrüt", "Emerald", "زمردي"),
+                    "crimson" to lang.pick("Kızıl", "Crimson", "قرمزي"),
+                    "violet" to lang.pick("Mor Gece", "Violet", "بنفسجي"),
+                    "ocean" to lang.pick("Okyanus", "Ocean", "محيطي"),
+                    "sunset" to lang.pick("Gün Batımı", "Sunset", "غروب"),
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1695,9 +1794,10 @@ fun SettingsTab(
                 Text(strings.languageTitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(4.dp))
                 val langs = listOf(
-                    "system" to if (en) "System" else "Sistem",
+                    "system" to lang.pick("Sistem", "System", "النظام"),
                     "tr" to "Türkçe",
-                    "en" to "English"
+                    "en" to "English",
+                    "ar" to "العربية"
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     langs.forEach { (id, label) ->
@@ -1719,16 +1819,21 @@ fun SettingsTab(
                 icon = Icons.Rounded.Security
             ) {
                 Text(
-                    text = if (en)
-                        "Bank Security Mode automatically activates on any Wi-Fi network not in your trusted list. e-Gov apps connect directly."
-                    else
+                    text = lang.pick(
                         "Güvenli listende olmayan her Wi-Fi ağında banka güvenlik modu otomatik açılır. e-Devlet doğrudan bağlanır.",
+                        "Bank Security Mode automatically activates on any Wi-Fi network not in your trusted list. e-Gov apps connect directly.",
+                        "يتم تفعيل وضع أمان البنوك تلقائياً على أي شبكة واي فاي غير موجودة في قائمتك الموثوقة. تتصل التطبيقات الحكومية مباشرة."
+                    ),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = if (en) "Trusted Wi-Fi Networks (${config.trustedWifiSsids.size})" else "Güvenli Wi-Fi Ağları (${config.trustedWifiSsids.size})",
+                    text = lang.pick(
+                        "Güvenli Wi-Fi Ağları (${config.trustedWifiSsids.size})",
+                        "Trusted Wi-Fi Networks (${config.trustedWifiSsids.size})",
+                        "شبكات الواي فاي الموثوقة (${config.trustedWifiSsids.size})"
+                    ),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
@@ -1745,7 +1850,7 @@ fun SettingsTab(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         placeholder = {
-                            Text(if (en) "Wi-Fi name (e.g. Home_WiFi)" else "Wi-Fi adı (ör. Ev_WiFi)", fontSize = 12.sp)
+                            Text(lang.pick("Wi-Fi adı (ör. Ev_WiFi)", "Wi-Fi name (e.g. Home_WiFi)", "اسم الواي فاي (مثلاً Home_WiFi)"), fontSize = 12.sp)
                         },
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -1761,7 +1866,7 @@ fun SettingsTab(
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = if (en) "Add" else "Ekle")
+                        Icon(Icons.Rounded.Add, contentDescription = lang.pick("Ekle", "Add", "إضافة"))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -1773,12 +1878,15 @@ fun SettingsTab(
                     Icon(Icons.Rounded.Wifi, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = when {
-                            !currentWifiSsid.isNullOrBlank() && en -> "Add current network: $currentWifiSsid"
-                            !currentWifiSsid.isNullOrBlank() -> "Şu anki ağı ekle: $currentWifiSsid"
-                            en -> "Add current Wi-Fi as trusted"
-                            else -> "Şu anki Wi-Fi'yı güvenli ekle"
-                        },
+                        text = if (!currentWifiSsid.isNullOrBlank()) lang.pick(
+                            "Şu anki ağı ekle: $currentWifiSsid",
+                            "Add current network: $currentWifiSsid",
+                            "إضافة الشبكة الحالية: $currentWifiSsid"
+                        ) else lang.pick(
+                            "Şu anki Wi-Fi'yı güvenli ekle",
+                            "Add current Wi-Fi as trusted",
+                            "إضافة الواي فاي الحالي كموثوق"
+                        ),
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1798,7 +1906,7 @@ fun SettingsTab(
                                 },
                                 label = { Text(ssid, fontSize = 11.sp) },
                                 trailingIcon = {
-                                    Icon(Icons.Rounded.Close, contentDescription = if (en) "Remove" else "Sil", modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Remove", "حذف"), modifier = Modifier.size(14.dp))
                                 }
                             )
                         }
@@ -1806,10 +1914,11 @@ fun SettingsTab(
                 } else {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = if (en)
-                            "No trusted Wi-Fi added yet. Bank Security Mode stays active on all Wi-Fi networks."
-                        else
+                        text = lang.pick(
                             "Henüz güvenli Wi-Fi eklenmedi. Tüm Wi-Fi ağlarında banka güvenlik modu açık çalışır.",
+                            "No trusted Wi-Fi added yet. Bank Security Mode stays active on all Wi-Fi networks.",
+                            "لم تتم إضافة واي فاي موثوق بعد. يظل وضع أمان البنوك نشطاً على جميع شبكات الواي فاي."
+                        ),
                         fontSize = 11.sp,
                         color = SieveAmber
                     )
@@ -1818,20 +1927,20 @@ fun SettingsTab(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Spacer(Modifier.height(6.dp))
                 SettingsSwitchRow(
-                    title = if (en) "Public Wi-Fi Shield" else "Yabancı Wi-Fi Kalkanı",
-                    subtitle = if (en) "Checks DNS integrity and TLS certificates" else "DNS ve sertifika kontrolü yapar",
+                    title = lang.pick("Yabancı Wi-Fi Kalkanı", "Public Wi-Fi Shield", "درع الواي فاي العام"),
+                    subtitle = lang.pick("DNS ve sertifika kontrolü yapar", "Checks DNS integrity and TLS certificates", "يتحقق من سلامة DNS وشهادات TLS"),
                     checked = config.publicWifiShieldEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(publicWifiShieldEnabled = it)) }
                 )
                 SettingsSwitchRow(
-                    title = if (en) "Encrypted DNS for Banks" else "Bankalara Şifreli DNS",
-                    subtitle = if (en) "No DPI mutation on banking traffic, encrypted DNS only" else "Banka trafiğine DPI uygulamaz, sadece şifreli DNS kullanır",
+                    title = lang.pick("Bankalara Şifreli DNS", "Encrypted DNS for Banks", "DNS مشفّر للبنوك"),
+                    subtitle = lang.pick("Banka trafiğine DPI uygulamaz, sadece şifreli DNS kullanır", "No DPI mutation on banking traffic, encrypted DNS only", "بدون تعديل DPI لحركة البنوك، DNS مشفّر فقط"),
                     checked = config.bankSafeDnsEnabled,
                     onCheckedChange = { onUpdateConfigAndRebuildTun(config.copy(bankSafeDnsEnabled = it)) }
                 )
                 SettingsSwitchRow(
-                    title = if (en) "Block Unencrypted HTTP:80" else "Şifresiz HTTP:80 Engeli",
-                    subtitle = if (en) "Blocks plaintext HTTP on untrusted public Wi-Fi" else "Yabancı Wi-Fi'da şifresiz HTTP bağlantılarını keser",
+                    title = lang.pick("Şifresiz HTTP:80 Engeli", "Block Unencrypted HTTP:80", "حظر HTTP:80 غير المشفّر"),
+                    subtitle = lang.pick("Yabancı Wi-Fi'da şifresiz HTTP bağlantılarını keser", "Blocks plaintext HTTP on untrusted public Wi-Fi", "يحظر اتصالات HTTP غير المشفّرة على الواي فاي العام"),
                     checked = config.strictHttpsPublicWifi,
                     onCheckedChange = { onUpdateConfig(config.copy(strictHttpsPublicWifi = it)) }
                 )
@@ -1842,26 +1951,30 @@ fun SettingsTab(
         item {
             var tunnelInput by remember(config.upstreamTunnelUrl) { mutableStateOf(config.upstreamTunnelUrl) }
             SettingsSectionCard(
-                title = if (en) "Custom Tunnel (Optional)" else "Özel Tünel (İsteğe Bağlı)",
+                title = lang.pick("Özel Tünel (İsteğe Bağlı)", "Custom Tunnel (Optional)", "نفق مخصص (اختياري)"),
                 icon = Icons.Rounded.VpnLock
             ) {
                 Text(
-                    text = if (en)
-                        "Connect your own vless://, https://, http:// or socks5:// server. e-Gov apps bypass directly."
-                    else
+                    text = lang.pick(
                         "Kendi vless://, https://, http:// veya socks5:// sunucunu bağlayabilirsin. e-Devlet doğrudan çıkar.",
+                        "Connect your own vless://, https://, http:// or socks5:// server. e-Gov apps bypass directly.",
+                        "اربط خادمك الخاص عبر vless:// أو https:// أو http:// أو socks5://. التطبيقات الحكومية تتصل مباشرة."
+                    ),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
                 SettingsSwitchRow(
-                    title = if (en) "Enable BYO Privacy Tunnel" else "BYO Gizlilik Tünelini Etkinleştir",
-                    subtitle = when {
-                        config.upstreamTunnelEnabled && config.upstreamTunnelUrl.isNotBlank() && en -> "Active · Encrypted tunnel (e-Gov excluded)"
-                        config.upstreamTunnelEnabled && config.upstreamTunnelUrl.isNotBlank() -> "Aktif · e-Devlet hariç şifreli tünel"
-                        en -> "Off (local DPI + DoH mode)"
-                        else -> "Kapalı (yerel DPI + DoH modu)"
-                    },
+                    title = lang.pick("BYO Gizlilik Tünelini Etkinleştir", "Enable BYO Privacy Tunnel", "تفعيل نفق الخصوصية المخصص"),
+                    subtitle = if (config.upstreamTunnelEnabled && config.upstreamTunnelUrl.isNotBlank()) lang.pick(
+                        "Aktif · e-Devlet hariç şifreli tünel",
+                        "Active · Encrypted tunnel (e-Gov excluded)",
+                        "نشط · نفق مشفّر (باستثناء التطبيقات الحكومية)"
+                    ) else lang.pick(
+                        "Kapalı (yerel DPI + DoH modu)",
+                        "Off (local DPI + DoH mode)",
+                        "متوقف (وضع DPI + DoH المحلي)"
+                    ),
                     checked = config.upstreamTunnelEnabled,
                     onCheckedChange = { enabled ->
                         onUpdateConfigAndRebuildTun(config.copy(upstreamTunnelEnabled = enabled))
@@ -1869,16 +1982,16 @@ fun SettingsTab(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    if (en) "Tunnel Routing Mode" else "Tünel Yönlendirme Modu",
+                    lang.pick("Tünel Yönlendirme Modu", "Tunnel Routing Mode", "وضع توجيه النفق"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(4.dp))
                 val modes = listOf(
-                    "all_except_gov" to if (en) "All Except e-Gov" else "e-Devlet Hariç Tümü",
-                    "banks_only" to if (en) "Banks Only" else "Sadece Bankalar",
-                    "fallback_only" to if (en) "DPI Fallback Only" else "Sadece DPI Yetmezse"
+                    "all_except_gov" to lang.pick("e-Devlet Hariç Tümü", "All Except e-Gov", "الكل عدا الحكومية"),
+                    "banks_only" to lang.pick("Sadece Bankalar", "Banks Only", "البنوك فقط"),
+                    "fallback_only" to lang.pick("Sadece DPI Yetmezse", "DPI Fallback Only", "بديل DPI فقط")
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1934,7 +2047,7 @@ fun SettingsTab(
                                 color = Color.White
                             )
                         } else {
-                            Text(if (en) "Test Tunnel" else "Tüneli Test Et", fontSize = 12.sp)
+                            Text(lang.pick("Tüneli Test Et", "Test Tunnel", "اختبار النفق"), fontSize = 12.sp)
                         }
                     }
                 }
@@ -1959,40 +2072,41 @@ fun SettingsTab(
         // Automation, Notifications & Always-On VPN & IPv6
         item {
             SettingsSectionCard(
-                title = if (en) "Automation, Notifications & Tunnel" else "Otomasyon, Bildirim & Tünel",
+                title = lang.pick("Otomasyon, Bildirim & Tünel", "Automation, Notifications & Tunnel", "الأتمتة والإشعارات والنفق"),
                 icon = Icons.Rounded.VpnLock
             ) {
                 SettingsSwitchRow(
-                    title = if (en) "Auto-Start on Boot" else "Açılışta Otomatik Başlat",
-                    subtitle = if (en) "Starts Sieve automatically after device restart" else "Telefon yeniden başladığında Sieve otomatik devreye girer",
+                    title = lang.pick("Açılışta Otomatik Başlat", "Auto-Start on Boot", "التشغيل التلقائي عند الإقلاع"),
+                    subtitle = lang.pick("Telefon yeniden başladığında Sieve otomatik devreye girer", "Starts Sieve automatically after device restart", "يبدأ Sieve تلقائياً بعد إعادة تشغيل الجهاز"),
                     checked = config.bootAutoStart,
                     onCheckedChange = { onUpdateConfig(config.copy(bootAutoStart = it)) }
                 )
                 SettingsSwitchRow(
-                    title = if (en) "Auto KYK / Captive Portal Detection" else "Otomatik KYK / Captive Portal Algılama",
-                    subtitle = if (en) "Automatically enables dorm mode on campus/dorm Wi-Fi" else "Yurt/okul ağına bağlanınca otomatik KYK moduna geçer",
+                    title = lang.pick("Otomatik KYK / Captive Portal Algılama", "Auto KYK / Captive Portal Detection", "اكتشاف KYK / بوابة الدخول تلقائياً"),
+                    subtitle = lang.pick("Yurt/okul ağına bağlanınca otomatik KYK moduna geçer", "Automatically enables dorm mode on campus/dorm Wi-Fi", "يفعّل وضع السكن تلقائياً على شبكات الجامعات والسكن"),
                     checked = config.autoKykDetect,
                     onCheckedChange = { onUpdateConfig(config.copy(autoKykDetect = it)) }
                 )
                 SettingsSwitchRow(
-                    title = if (en) "Dual-Stack IPv6 Support" else "Dual-Stack IPv6 Desteği",
-                    subtitle = if (en) "Full IPv4 + IPv6 tunnel (prevents carrier IPv6 leaks)" else "IPv4 + IPv6 tam tünel (operatör IPv6 sızıntısını önler)",
+                    title = lang.pick("Dual-Stack IPv6 Desteği", "Dual-Stack IPv6 Support", "دعم Dual-Stack IPv6"),
+                    subtitle = lang.pick("IPv4 + IPv6 tam tünel (operatör IPv6 sızıntısını önler)", "Full IPv4 + IPv6 tunnel (prevents carrier IPv6 leaks)", "نفق IPv4 + IPv6 كامل (يمنع تسرب IPv6 للمزود)"),
                     checked = config.ipv6Enabled,
                     onCheckedChange = onToggleIpv6
                 )
                 SettingsSwitchRow(
-                    title = if (en) "Show Status Notification" else "Üst Durum Bildirimini Göster",
-                    subtitle = if (en)
-                        "Show Sieve card in notification bar while active (internet stays on even if off or swiped away)"
-                    else
+                    title = lang.pick("Üst Durum Bildirimini Göster", "Show Status Notification", "إظهار إشعار الحالة"),
+                    subtitle = lang.pick(
                         "Sieve açıkken üst bildirim çubuğunda durum kartı göster (kapatılsa da internet kesilmez)",
+                        "Show Sieve card in notification bar while active (internet stays on even if off or swiped away)",
+                        "عرض بطاقة Sieve في شريط الإشعارات أثناء التشغيل (لا ينقطع الإنترنت حتى لو تم إيقافه أو مسحه)"
+                    ),
                     checked = config.showStatusNotification,
                     onCheckedChange = { onUpdateConfig(config.copy(showStatusNotification = it)) }
                 )
                 if (config.showStatusNotification) {
                     SettingsSwitchRow(
-                        title = if (en) "Live Speed & Counters in Notification" else "Bildirimde Canlı Hız & Sayaç",
-                        subtitle = if (en) "Show ↓↑ KB/s speed, bypassed TLS and ad count in notification" else "↓↑ KB/s hızı, aşılan TLS ve reklam sayacını bildirimde göster",
+                        title = lang.pick("Bildirimde Canlı Hız & Sayaç", "Live Speed & Counters in Notification", "السرعة المباشرة والعدادات في الإشعار"),
+                        subtitle = lang.pick("↓↑ KB/s hızı, aşılan TLS ve reklam sayacını bildirimde göster", "Show ↓↑ KB/s speed, bypassed TLS and ad count in notification", "عرض سرعة ↓↑ وعدد تجاوز TLS والإعلانات في الإشعار"),
                         checked = config.liveNotificationStats,
                         onCheckedChange = { onUpdateConfig(config.copy(liveNotificationStats = it)) }
                     )
@@ -2004,7 +2118,7 @@ fun SettingsTab(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        if (en) "Open Always-On VPN Settings" else "Her Zaman Açık VPN (Always-On) Ayarını Aç",
+                        lang.pick("Her Zaman Açık VPN (Always-On) Ayarını Aç", "Open Always-On VPN Settings", "فتح إعدادات VPN الدائم"),
                         fontSize = 12.sp
                     )
                 }
@@ -2014,7 +2128,7 @@ fun SettingsTab(
         // Per-Network ISP Profiles (Wi-Fi vs Mobile 4.5G/5G)
         item {
             val isps = listOf(
-                "auto" to if (en) "Auto" else "Otomatik",
+                "auto" to lang.pick("Otomatik", "Auto", "تلقائي"),
                 "superonline" to "Superonline",
                 "turk_telecom" to "Türk Telekom",
                 "vodafone" to "Vodafone",
@@ -2023,11 +2137,11 @@ fun SettingsTab(
                 "gsb_wifi" to "GSBWIFI"
             )
             SettingsSectionCard(
-                title = if (en) "Per-Network ISP Profile" else "Ağ Profiline Göre Otomatik ISS",
+                title = lang.pick("Ağ Profiline Göre Otomatik ISS", "Per-Network ISP Profile", "ملف المزود حسب الشبكة"),
                 icon = Icons.Rounded.Wifi
             ) {
                 Text(
-                    if (en) "Wi-Fi Network ISP Profile" else "Wi-Fi Ağı ISS Profili",
+                    lang.pick("Wi-Fi Ağı ISS Profili", "Wi-Fi Network ISP Profile", "ملف مزود شبكة الواي فاي"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = SieveBlue
@@ -2047,7 +2161,7 @@ fun SettingsTab(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    if (en) "4.5G / 5G Mobile Data ISP Profile" else "4.5G / 5G Mobil Veri ISS Profili",
+                    lang.pick("4.5G / 5G Mobil Veri ISS Profili", "4.5G / 5G Mobile Data ISP Profile", "ملف مزود بيانات الجوال 4.5G / 5G"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = SieveGreen
@@ -2072,15 +2186,16 @@ fun SettingsTab(
         item {
             var portInput by remember(config.hotspotProxyPort) { mutableStateOf(config.hotspotProxyPort.toString()) }
             SettingsSectionCard(
-                title = if (en) "Hotspot Sharing (Cellular & Wi-Fi → Hotspot)" else "Hotspot Paylaşımı (Mobil & Wi-Fi → Hotspot)",
+                title = lang.pick("Hotspot Paylaşımı (Mobil & Wi-Fi → Hotspot)", "Hotspot Sharing (Cellular & Wi-Fi → Hotspot)", "مشاركة نقطة الاتصال (الجوال والواي فاي → Hotspot)"),
                 icon = Icons.Rounded.Router
             ) {
                 SettingsSwitchRow(
-                    title = if (en) "Share Uncensored Sieve Over Hotspot" else "Hotspot Üzerinden Sansürsüz Sieve Paylaş",
-                    subtitle = if (en)
-                        "Works for both Cellular → Hotspot and Wi-Fi → Hotspot. Automatically binds to your active Hotspot interface only (never public Wi-Fi)."
-                    else
+                    title = lang.pick("Hotspot Üzerinden Sansürsüz Sieve Paylaş", "Share Uncensored Sieve Over Hotspot", "مشاركة Sieve بلا قيود عبر نقطة الاتصال"),
+                    subtitle = lang.pick(
                         "Hem Mobil Veri → Hotspot hem Wi-Fi → Hotspot için çalışır. Yalnızca aktif Hotspot arayüzünde açılır; halka açık Wi-Fi'da açılmaz.",
+                        "Works for both Cellular → Hotspot and Wi-Fi → Hotspot. Automatically binds to your active Hotspot interface only (never public Wi-Fi).",
+                        "يعمل لبيانات الجوال → نقطة الاتصال وكذلك الواي فاي → نقطة الاتصال. يرتبط بواجهة نقطة الاتصال النشطة فقط."
+                    ),
                     checked = config.hotspotProxyEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(hotspotProxyEnabled = it)) }
                 )
@@ -2127,11 +2242,8 @@ fun SettingsTab(
                     } else {
                         val pacUrl = "http://$localLanIp:${config.hotspotProxyPort}/sieve.pac"
                         val setupUrl = "http://$localLanIp:${config.hotspotProxyPort}/setup"
-                        val modeTag = when {
-                            isWifiClientConnected -> "Wi-Fi → Hotspot"
-                            en -> "Cellular → Hotspot"
-                            else -> "Mobil Veri → Hotspot"
-                        }
+                        val modeTag = if (isWifiClientConnected) "Wi-Fi → Hotspot"
+                        else lang.pick("Mobil Veri → Hotspot", "Cellular → Hotspot", "بيانات الجوال → Hotspot")
                         var qrBmp by remember(pacUrl) { mutableStateOf<ImageBitmap?>(null) }
                         LaunchedEffect(pacUrl) {
                             qrBmp = withContext(Dispatchers.Default) { generateQrBitmap(setupUrl, 400) }
@@ -2146,12 +2258,15 @@ fun SettingsTab(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = when {
-                                        status.hotspotProxyRunning && en -> "Hotspot Proxy Active · $modeTag"
-                                        status.hotspotProxyRunning -> "Hotspot Proxy Aktif · $modeTag"
-                                        en -> "Activates when Sieve connects · $modeTag"
-                                        else -> "Sieve açılınca aktifleşir · $modeTag"
-                                    },
+                                    text = if (status.hotspotProxyRunning) lang.pick(
+                                        "Hotspot Proxy Aktif · $modeTag",
+                                        "Hotspot Proxy Active · $modeTag",
+                                        "وكيل نقطة الاتصال نشط · $modeTag"
+                                    ) else lang.pick(
+                                        "Sieve açılınca aktifleşir · $modeTag",
+                                        "Activates when Sieve connects · $modeTag",
+                                        "يتفعل عند اتصال Sieve · $modeTag"
+                                    ),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (status.hotspotProxyRunning) SieveGreen else SieveAmber
@@ -2164,10 +2279,11 @@ fun SettingsTab(
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = if (en)
-                                        "On the connected device, set Wi-Fi Proxy to $localLanIp:${config.hotspotProxyPort} (or Auto-Proxy PAC URL above) to route through Sieve."
-                                    else
+                                    text = lang.pick(
                                         "Bağlanan cihazda Wi-Fi Proxy ayarını $localLanIp:${config.hotspotProxyPort} (veya yukarıdaki Otomatik PAC adresini) girince sansürsüz Sieve çalışır.",
+                                        "On the connected device, set Wi-Fi Proxy to $localLanIp:${config.hotspotProxyPort} (or Auto-Proxy PAC URL above) to route through Sieve.",
+                                        "على الجهاز المتصل، اضبط وكيل الواي فاي على $localLanIp:${config.hotspotProxyPort} (أو رابط PAC التلقائي أعلاه) للمرور عبر Sieve."
+                                    ),
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -2179,12 +2295,12 @@ fun SettingsTab(
                                     OutlinedButton(onClick = { onCopyText("Proxy", "$localLanIp:${config.hotspotProxyPort}") }) {
                                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(if (en) "Copy IP:Port" else "IP:Port Kopyala", fontSize = 11.sp)
+                                        Text(lang.pick("IP:Port Kopyala", "Copy IP:Port", "نسخ IP:Port"), fontSize = 11.sp)
                                     }
                                     OutlinedButton(onClick = { onCopyText("PAC URL", pacUrl) }) {
                                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(if (en) "Copy PAC" else "PAC Kopyala", fontSize = 11.sp)
+                                        Text(lang.pick("PAC Kopyala", "Copy PAC", "نسخ PAC"), fontSize = 11.sp)
                                     }
                                 }
                                 if (qrBmp != null) {
@@ -2209,13 +2325,13 @@ fun SettingsTab(
         // Bypass Mode & DoH
         item {
             SettingsSectionCard(
-                title = if (en) "DPI Bypass Mode" else "DPI Bypass Modu",
+                title = lang.pick("DPI Bypass Modu", "DPI Bypass Mode", "وضع تجاوز DPI"),
                 icon = Icons.Rounded.Speed
             ) {
                 val modes = listOf(
-                    "turbo" to if (en) "Turbo (Fast)" else "Turbo (Hızlı)",
-                    "balanced" to if (en) "Balanced (Recommended)" else "Dengeli (Önerilen)",
-                    "strong" to if (en) "Strong (OOB)" else "Güçlü (OOB)"
+                    "turbo" to lang.pick("Turbo (Hızlı)", "Turbo (Fast)", "تيربو (سريع)"),
+                    "balanced" to lang.pick("Dengeli (Önerilen)", "Balanced (Recommended)", "متوازن (موصى به)"),
+                    "strong" to lang.pick("Güçlü (OOB)", "Strong (OOB)", "قوي (OOB)")
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     modes.forEach { (id, label) ->
@@ -2234,17 +2350,17 @@ fun SettingsTab(
             var showCustomDohField by remember(config.dohProvider) { mutableStateOf(config.dohProvider == "custom") }
             var customDohError by remember { mutableStateOf<String?>(null) }
             SettingsSectionCard(
-                title = if (en) "Encrypted DNS (DoH)" else "Şifreli DNS (DoH)",
+                title = lang.pick("Şifreli DNS (DoH)", "Encrypted DNS (DoH)", "DNS مشفّر (DoH)"),
                 icon = Icons.Rounded.Dns
             ) {
                 val providers = listOf(
-                    "auto" to if (en) "Auto" else "Otomatik",
+                    "auto" to lang.pick("Otomatik", "Auto", "تلقائي"),
                     "cloudflare" to "Cloudflare 1.1.1.1",
                     "google" to "Google 8.8.8.8",
                     "ad_guard" to "AdGuard",
-                    "ad_guard_ad_block" to if (en) "AdGuard AdBlock" else "AdGuard Reklam Engel",
+                    "ad_guard_ad_block" to lang.pick("AdGuard Reklam Engel", "AdGuard AdBlock", "AdGuard مانع الإعلانات"),
                     "open_dns" to "OpenDNS",
-                    "custom" to if (en) "Custom DoH / DoT" else "Özel DoH / DoT"
+                    "custom" to lang.pick("Özel DoH / DoT", "Custom DoH / DoT", "DoH / DoT مخصص")
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2295,10 +2411,11 @@ fun SettingsTab(
                                     customDohError = null
                                     onUpdateConfig(config.copy(dohProvider = "custom", customDohUrl = trimmed))
                                 } else {
-                                    customDohError = if (en)
-                                        "Enter a valid public https://, tls:// or dot:// URL."
-                                    else
-                                        "Geçerli bir herkese açık https://, tls:// veya dot:// URL girin."
+                                    customDohError = lang.pick(
+                                        "Geçerli bir herkese açık https://, tls:// veya dot:// URL girin.",
+                                        "Enter a valid public https://, tls:// or dot:// URL.",
+                                        "أدخل رابط https:// أو tls:// أو dot:// عاماً وصالحاً."
+                                    )
                                 }
                             },
                             shape = RoundedCornerShape(12.dp)
@@ -2317,14 +2434,15 @@ fun SettingsTab(
         // Backup & Sync (Windows <-> Android)
         item {
             SettingsSectionCard(
-                title = if (en) "Backup & Sync" else "Ayar Yedekleme & Senkronizasyon",
+                title = lang.pick("Ayar Yedekleme & Senkronizasyon", "Backup & Sync", "النسخ الاحتياطي والمزامنة"),
                 icon = Icons.Rounded.Backup
             ) {
                 Text(
-                    text = if (en)
-                        "Transfer your custom sites, packs, ad rules and DoH settings to another phone or Windows Sieve via JSON or QR code."
-                    else
+                    text = lang.pick(
                         "Özel site listeni, paketlerini, reklam kurallarını ve DoH ayarlarını JSON veya QR kod ile başka cihaza / Windows Sieve'e taşı.",
+                        "Transfer your custom sites, packs, ad rules and DoH settings to another phone or Windows Sieve via JSON or QR code.",
+                        "انقل مواقعك المخصصة وحزمك وقواعد الإعلانات وإعدادات DoH إلى هاتف آخر أو Windows Sieve عبر JSON أو رمز QR."
+                    ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2336,20 +2454,20 @@ fun SettingsTab(
                     OutlinedButton(onClick = onExportConfigShare) {
                         Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (en) "Share" else "Paylaş", fontSize = 12.sp)
+                        Text(lang.pick("Paylaş", "Share", "مشاركة"), fontSize = 12.sp)
                     }
                     OutlinedButton(onClick = onCopyConfigJson) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (en) "Copy" else "Kopyala", fontSize = 12.sp)
+                        Text(lang.pick("Kopyala", "Copy", "نسخ"), fontSize = 12.sp)
                     }
                     OutlinedButton(onClick = { showBackupQr = true }) {
                         Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (en) "QR Code" else "QR Kod", fontSize = 12.sp)
+                        Text(lang.pick("QR Kod", "QR Code", "رمز QR"), fontSize = 12.sp)
                     }
                     Button(onClick = { showImportDialog = true }) {
-                        Text(if (en) "Import" else "İçe Aktar", fontSize = 12.sp)
+                        Text(lang.pick("İçe Aktar", "Import", "استيراد"), fontSize = 12.sp)
                     }
                 }
             }
@@ -2397,12 +2515,8 @@ fun SettingsTab(
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(
-                                text = when {
-                                    updateResult.hasUpdate && en -> "Update"
-                                    updateResult.hasUpdate -> "Güncelle"
-                                    en -> "Open Page"
-                                    else -> "Sayfayı Aç"
-                                },
+                                text = if (updateResult.hasUpdate) lang.pick("Güncelle", "Update", "تحديث")
+                                else lang.pick("Sayfayı Aç", "Open Page", "فتح الصفحة"),
                                 fontSize = 12.sp
                             )
                         }
@@ -2429,14 +2543,15 @@ fun SettingsTab(
         // System, Battery & Tour
         item {
             SettingsSectionCard(
-                title = if (en) "System" else "Sistem",
+                title = lang.pick("Sistem", "System", "النظام"),
                 icon = Icons.Rounded.Security
             ) {
                 Text(
-                    text = if (en)
-                        "• Quick Settings tile & Home Screen widget supported.\n• Ad blocker works locally on Eduroam and GSBWiFi."
-                    else
+                    text = lang.pick(
                         "• Hızlı Ayarlar ve Ana Ekran widget'ı desteklenir.\n• Eduroam ve GSBWiFi'da reklam engelleyici yerel çalışır.",
+                        "• Quick Settings tile & Home Screen widget supported.\n• Ad blocker works locally on Eduroam and GSBWiFi.",
+                        "• يدعم زر الإعدادات السريعة وودجت الشاشة الرئيسية.\n• يعمل مانع الإعلانات محلياً على Eduroam و GSBWiFi."
+                    ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2454,12 +2569,8 @@ fun SettingsTab(
                         )
                     ) {
                         Text(
-                            text = when {
-                                isBatteryOptimized && en -> "Disable Battery Restriction"
-                                isBatteryOptimized -> "Pil Kısıtlamasını Kapat"
-                                en -> "Battery Exempt Active"
-                                else -> "Pil Muafiyeti Açık"
-                            },
+                            text = if (isBatteryOptimized) lang.pick("Pil Kısıtlamasını Kapat", "Disable Battery Restriction", "إيقاف قيود البطارية")
+                            else lang.pick("Pil Muafiyeti Açık", "Battery Exempt Active", "استثناء البطارية نشط"),
                             color = Color.Black,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp
@@ -2469,7 +2580,7 @@ fun SettingsTab(
                         onClick = onReplayOnboarding,
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(if (en) "App Tour" else "Uygulama Turu", fontSize = 12.sp)
+                        Text(lang.pick("Uygulama Turu", "App Tour", "جولة التطبيق"), fontSize = 12.sp)
                     }
                 }
             }
@@ -2528,7 +2639,7 @@ private fun SettingsSectionCard(
 private fun SevenDayStatsCard(
     title: String,
     points: List<DailyStatPoint>,
-    isEn: Boolean = false,
+    lang: AppLang = AppLang.TR,
 ) {
     val maxVal = (points.maxOfOrNull { maxOf(it.tlsBypassed, it.adsBlocked) } ?: 1L).coerceAtLeast(1L)
     Card(
@@ -2540,13 +2651,37 @@ private fun SevenDayStatsCard(
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("● TLS", fontSize = 10.sp, color = SieveGreen, fontWeight = FontWeight.Bold)
-                    Text(if (isEn) "● Ads" else "● Reklam", fontSize = 10.sp, color = SieveAmber, fontWeight = FontWeight.Bold)
+                Text(
+                    text = title,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "● TLS",
+                        fontSize = 10.sp,
+                        color = SieveGreen,
+                        fontWeight = FontWeight.Bold,
+                        softWrap = false,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = lang.pick("● Reklam", "● Ads", "● إعلانات"),
+                        fontSize = 10.sp,
+                        color = SieveAmber,
+                        fontWeight = FontWeight.Bold,
+                        softWrap = false,
+                        maxLines = 1
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -2611,7 +2746,7 @@ private fun PublicWifiBankShieldCard(
     onAuditClick: () -> Unit,
     onToggleShield: (Boolean) -> Unit,
 ) {
-    val en = strings.isEn
+    val lang = strings.lang
     val riskColor = when {
         wifiAudit?.riskLevel == "danger" -> SieveRed
         wifiAudit?.riskLevel == "caution" || autoBankingActive -> SieveAmber
@@ -2623,20 +2758,41 @@ private fun PublicWifiBankShieldCard(
         else -> SieveGreenDim
     }
     val subtitleText = when {
-        !status.running && en -> "Connect Sieve above to activate shield"
-        !status.running -> "Etkinleşmesi için yukarıdan Sieve'i bağla"
-        autoBankingActive && currentWifiSsid == null && en -> "Unknown Wi-Fi · Bank mode auto-enabled"
-        autoBankingActive && currentWifiSsid == null -> "Bilinmeyen Wi-Fi · Banka modu otomatik açık"
-        autoBankingActive && en -> "Untrusted Wi-Fi · Bank mode auto-enabled"
-        autoBankingActive -> "Güvenli liste dışı Wi-Fi · Banka modu otomatik açık"
-        isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() && en -> "Trusted Wi-Fi ($currentWifiSsid) · e-Gov direct"
-        isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() -> "Güvenli Wi-Fi ($currentWifiSsid) · e-Devlet doğrudan"
-        autoEduroamActive && en -> "Eduroam mode · Local AdBlock on"
-        autoEduroamActive -> "Eduroam modu · Yerel reklam engel açık"
-        status.upstreamTunnelActive && en -> "e-Gov direct · Custom tunnel on"
-        status.upstreamTunnelActive -> "e-Devlet doğrudan · Özel tünel açık"
-        en -> "e-Gov direct · Encrypted DNS for banks"
-        else -> "e-Devlet doğrudan · Bankalara şifreli DNS"
+        !status.running -> lang.pick(
+            "Etkinleşmesi için yukarıdan Sieve'i bağla",
+            "Connect Sieve above to activate shield",
+            "قم بتشغيل Sieve أعلاه لتفعيل الدرع"
+        )
+        autoBankingActive && currentWifiSsid == null -> lang.pick(
+            "Bilinmeyen Wi-Fi · Banka modu otomatik açık",
+            "Unknown Wi-Fi · Bank mode auto-enabled",
+            "واي فاي غير معروف · وضع البنوك نشط تلقائياً"
+        )
+        autoBankingActive -> lang.pick(
+            "Güvenli liste dışı Wi-Fi · Banka modu otomatik açık",
+            "Untrusted Wi-Fi · Bank mode auto-enabled",
+            "واي فاي غير موثوق · وضع البنوك نشط تلقائياً"
+        )
+        isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() -> lang.pick(
+            "Güvenli Wi-Fi ($currentWifiSsid) · e-Devlet doğrudan",
+            "Trusted Wi-Fi ($currentWifiSsid) · e-Gov direct",
+            "واي فاي موثوق ($currentWifiSsid) · الحكومية مباشرة"
+        )
+        autoEduroamActive -> lang.pick(
+            "Eduroam modu · Yerel reklam engel açık",
+            "Eduroam mode · Local AdBlock on",
+            "وضع Eduroam · مانع الإعلانات المحلي نشط"
+        )
+        status.upstreamTunnelActive -> lang.pick(
+            "e-Devlet doğrudan · Özel tünel açık",
+            "e-Gov direct · Custom tunnel on",
+            "الحكومية مباشرة · النفق المخصص نشط"
+        )
+        else -> lang.pick(
+            "e-Devlet doğrudan · Bankalara şifreli DNS",
+            "e-Gov direct · Encrypted DNS for banks",
+            "الحكومية مباشرة · DNS مشفّر للبنوك"
+        )
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -2676,7 +2832,7 @@ private fun PublicWifiBankShieldCard(
                             text = buildString {
                                 append(subtitleText)
                                 if (status.threatsBlocked > 0) {
-                                    append(if (en) " • ${status.threatsBlocked} blocked" else " • ${status.threatsBlocked} engel")
+                                    append(lang.pick(" • ${status.threatsBlocked} engel", " • ${status.threatsBlocked} blocked", " • ${status.threatsBlocked} محظور"))
                                 }
                             },
                             fontSize = 11.sp,
@@ -2700,9 +2856,21 @@ private fun PublicWifiBankShieldCard(
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text(
                             text = when (wifiAudit.riskLevel) {
-                                "danger" -> if (en) "THREAT DETECTED (${wifiAudit.elapsedMs} ms)" else "TEHLİKE ALGILANDI (${wifiAudit.elapsedMs} ms)"
-                                "caution" -> if (en) "CAUTION · PROTECTED BY SIEVE (${wifiAudit.elapsedMs} ms)" else "DİKKAT · SIEVE KORUYOR (${wifiAudit.elapsedMs} ms)"
-                                else -> if (en) "WI-FI NETWORK CLEAN (${wifiAudit.elapsedMs} ms)" else "WI-FI AĞI TEMİZ (${wifiAudit.elapsedMs} ms)"
+                                "danger" -> lang.pick(
+                                    "TEHLİKE ALGILANDI (${wifiAudit.elapsedMs} ms)",
+                                    "THREAT DETECTED (${wifiAudit.elapsedMs} ms)",
+                                    "تم اكتشاف تهديد (${wifiAudit.elapsedMs} ms)"
+                                )
+                                "caution" -> lang.pick(
+                                    "DİKKAT · SIEVE KORUYOR (${wifiAudit.elapsedMs} ms)",
+                                    "CAUTION · PROTECTED BY SIEVE (${wifiAudit.elapsedMs} ms)",
+                                    "تنبيه · محمي بواسطة Sieve (${wifiAudit.elapsedMs} ms)"
+                                )
+                                else -> lang.pick(
+                                    "WI-FI AĞI TEMİZ (${wifiAudit.elapsedMs} ms)",
+                                    "WI-FI NETWORK CLEAN (${wifiAudit.elapsedMs} ms)",
+                                    "شبكة الواي فاي آمنة (${wifiAudit.elapsedMs} ms)"
+                                )
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -2748,10 +2916,9 @@ private fun PublicWifiBankShieldCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FieldTestBetaCard(
-    isEn: Boolean = false,
+    lang: AppLang = AppLang.TR,
     logSizeKb: Long,
     onMarkIssue: () -> Unit,
     onShareWhatsApp: () -> Unit,
@@ -2779,12 +2946,16 @@ private fun FieldTestBetaCard(
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = if (isEn) "Field Test Logs (Beta)" else "Saha Testi Kayıtları (Beta)",
+                            text = lang.pick("Saha Testi Kayıtları (Beta)", "Field Test Logs (Beta)", "سجلات الاختبار الميداني (تجريبي)"),
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
                         Text(
-                            text = if (isEn) "Daily .txt: ${logSizeKb} KB · Domains redacted" else "Günlük .txt: ${logSizeKb} KB · Alan adları gizli",
+                            text = lang.pick(
+                                "Günlük .txt: ${logSizeKb} KB · Alan adları gizli",
+                                "Daily .txt: ${logSizeKb} KB · Domains redacted",
+                                "ملف يومي: ${logSizeKb} KB · النطاقات مخفية"
+                            ),
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2792,37 +2963,58 @@ private fun FieldTestBetaCard(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
                     onClick = onMarkIssue,
+                    modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = SieveAmber),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                 ) {
-                    Text(if (isEn) "Mark Issue" else "Sorun İşaretle", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                }
-                Button(
-                    onClick = onShareWhatsApp,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = SieveGreen),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color.White)
-                    Spacer(Modifier.width(5.dp))
-                    Text(if (isEn) "Send to WhatsApp" else "WhatsApp'a Gönder", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(
+                        text = lang.pick("Sorun İşaretle", "Mark Issue", "تحديد مشكلة"),
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 OutlinedButton(
                     onClick = onViewLogs,
+                    modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                 ) {
                     Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text(if (isEn) "Daily Logs" else "Günlük Loglar", fontSize = 12.sp)
+                    Text(
+                        text = lang.pick("Günlük Loglar", "Daily Logs", "السجلات اليومية"),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onShareWhatsApp,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = SieveGreen),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(17.dp), tint = Color.White)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = lang.pick("WhatsApp'a Gönder", "Send to WhatsApp", "إرسال إلى واتساب"),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
             }
         }
     }
@@ -2831,35 +3023,46 @@ private fun FieldTestBetaCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FieldTestMarkerDialog(
-    isEn: Boolean = false,
+    lang: AppLang = AppLang.TR,
     onDismiss: () -> Unit,
     onSubmit: (category: String) -> Unit,
 ) {
-    val presets = if (isEn) listOf(
-        "Site failed to open",
-        "Internet froze",
-        "Bank / e-Gov",
-        "Voice call / Game",
-        "Closed in background",
-    ) else listOf(
-        "Site açılmadı",
-        "İnternet dondu",
-        "Banka / e-Devlet",
-        "Sesli arama / Oyun",
-        "Arka planda kapandı",
-    )
-    var selectedCategory by remember(isEn) { mutableStateOf(presets.first()) }
+    val presets = when (lang) {
+        AppLang.EN -> listOf(
+            "Site failed to open",
+            "Internet froze",
+            "Bank / e-Gov",
+            "Voice call / Game",
+            "Closed in background",
+        )
+        AppLang.AR -> listOf(
+            "لم يفتح الموقع",
+            "تجمد الإنترنت",
+            "بنك / حكومة إلكترونية",
+            "مكالمة صوتية / لعبة",
+            "أغلق في الخلفية",
+        )
+        AppLang.TR -> listOf(
+            "Site açılmadı",
+            "İnternet dondu",
+            "Banka / e-Devlet",
+            "Sesli arama / Oyun",
+            "Arka planda kapandı",
+        )
+    }
+    var selectedCategory by remember(lang) { mutableStateOf(presets.first()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isEn) "Add Issue Marker" else "Sorun İşareti Ekle", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
+        title = { Text(lang.pick("Sorun İşareti Ekle", "Add Issue Marker", "إضافة علامة مشكلة"), fontWeight = FontWeight.Bold, fontSize = 17.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = if (isEn)
-                        "Current network, TUN, memory and status snapshot will be saved with a timestamp."
-                    else
+                    text = lang.pick(
                         "O anın ağ, TUN, bellek ve durum görüntüsü zaman damgasıyla .txt dosyasına kaydedilir.",
+                        "Current network, TUN, memory and status snapshot will be saved with a timestamp.",
+                        "سيتم حفظ لقطة الشبكة وTUN والذاكرة والحالة الحالية مع الطابع الزمني."
+                    ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2879,12 +3082,12 @@ fun FieldTestMarkerDialog(
         },
         confirmButton = {
             Button(onClick = { onSubmit(selectedCategory) }) {
-                Text(if (isEn) "Save" else "Kaydet")
+                Text(lang.pick("Kaydet", "Save", "حفظ"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(if (isEn) "Cancel" else "İptal")
+                Text(lang.pick("İptal", "Cancel", "إلغاء"))
             }
         }
     )
@@ -2892,7 +3095,7 @@ fun FieldTestMarkerDialog(
 
 @Composable
 fun FieldTestLogsDialog(
-    isEn: Boolean = false,
+    lang: AppLang = AppLang.TR,
     files: List<DailyLogFileInfo>,
     selectedFile: DailyLogFileInfo?,
     onSelectFile: (DailyLogFileInfo) -> Unit,
@@ -2903,33 +3106,36 @@ fun FieldTestLogsDialog(
 ) {
     var confirm by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
-    Panel(if (isEn) "Beta logs" else "Beta günlükleri", onDismiss) {
+    Panel(lang.pick("Beta günlükleri", "Beta logs", "سجلات النسخة التجريبية"), onDismiss) {
         if (confirm) AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text(if (isEn) "Delete all logs?" else "Tüm günlükler silinsin mi?") },
-            text = { Text(if (isEn) "Older logs and reports will be permanently deleted." else "Eski kayıtlar ve raporlar da kalıcı olarak silinir.") },
-            confirmButton = { TextButton({ confirm = false; onClearAll() }) { Text(if (isEn) "Delete all" else "Tümünü sil") } },
-            dismissButton = { TextButton({ confirm = false }) { Text(if (isEn) "Cancel" else "Vazgeç") } }
+            title = { Text(lang.pick("Tüm günlükler silinsin mi?", "Delete all logs?", "حذف جميع السجلات؟")) },
+            text = { Text(lang.pick("Eski kayıtlar ve raporlar da kalıcı olarak silinir.", "Older logs and reports will be permanently deleted.", "سيتم حذف السجلات والتقارير القديمة نهائياً.")) },
+            confirmButton = { TextButton({ confirm = false; onClearAll() }) { Text(lang.pick("Tümünü sil", "Delete all", "حذف الكل")) } },
+            dismissButton = { TextButton({ confirm = false }) { Text(lang.pick("Vazgeç", "Cancel", "إلغاء")) } }
         )
         Column(Modifier.fillMaxSize()) {
             Text(
-                when {
-                    FieldTestLogger.writeFailed && isEn -> "Write failed. Check storage space."
-                    FieldTestLogger.writeFailed -> "Yazılamadı. Depolama alanını kontrol et."
-                    isEn -> "Not auto-deleted. Older version logs are viewable locally."
-                    else -> "Otomatik silinmez. Eski sürüm kayıtları sadece cihazda görüntülenir."
-                },
+                if (FieldTestLogger.writeFailed) lang.pick(
+                    "Yazılamadı. Depolama alanını kontrol et.",
+                    "Write failed. Check storage space.",
+                    "فشلت الكتابة. تحقق من مساحة التخزين."
+                ) else lang.pick(
+                    "Otomatik silinmez. Eski sürüm kayıtları sadece cihazda görüntülenir.",
+                    "Not auto-deleted. Older version logs are viewable locally.",
+                    "لا تُحذف تلقائياً. يمكن عرض سجلات الإصدارات السابقة محلياً."
+                ),
                 style = MaterialTheme.typography.bodySmall
             )
             OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(),
-                singleLine = true, label = { Text(if (isEn) "Search date, day or model" else "Tarih, gün veya model ara") })
+                singleLine = true, label = { Text(lang.pick("Tarih, gün veya model ara", "Search date, day or model", "ابحث بالتاريخ أو اليوم أو الطراز")) })
             LazyColumn(Modifier.weight(0.4f)) {
                 items(files.filter { it.fileName.contains(search.trim(), true) }, key = { it.fileName }) { info ->
                     Row(Modifier.fillMaxWidth().clickable { onSelectFile(info) }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(info.dateLabel + " · " + info.sizeKb + " KB", Modifier.weight(1f), fontSize = 13.sp,
                             color = if (info == selectedFile) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                        if (!info.fileName.startsWith("sieve-")) TextButton({ onShareFile(info) }) { Text(if (isEn) "Share" else "Paylaş") }
+                        if (!info.fileName.startsWith("sieve-")) TextButton({ onShareFile(info) }) { Text(lang.pick("Paylaş", "Share", "مشاركة")) }
                     }
                     HorizontalDivider()
                 }
@@ -2944,9 +3150,9 @@ fun FieldTestLogsDialog(
                 Text(info.dateLabel, style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ page-- }, enabled = page > 0) { Text(if (isEn) "‹ Prev" else "‹ Önceki") }
+                    TextButton({ page-- }, enabled = page > 0) { Text(lang.pick("‹ Önceki", "‹ Prev", "‹ السابق")) }
                     Text("${page + 1} / ${last + 1}")
-                    TextButton({ page++ }, enabled = page < last) { Text(if (isEn) "Next ›" else "Sonraki ›") }
+                    TextButton({ page++ }, enabled = page < last) { Text(lang.pick("Sonraki ›", "Next ›", "التالي ›")) }
                 }
                 val scroll = rememberScrollState()
                 LaunchedEffect(info, page, preview) { scroll.scrollTo(if (page == last) Int.MAX_VALUE else 0) }
@@ -2954,8 +3160,8 @@ fun FieldTestLogsDialog(
                     fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton({ confirm = true }, enabled = files.isNotEmpty()) { Text(if (isEn) "Clear" else "Temizle", color = SieveRed) }
-                Button(onShareAllWhatsApp, enabled = files.any { !it.fileName.startsWith("sieve-") }) { Text(if (isEn) "Share report" else "Raporu paylaş") }
+                TextButton({ confirm = true }, enabled = files.isNotEmpty()) { Text(lang.pick("Temizle", "Clear", "مسح"), color = SieveRed) }
+                Button(onShareAllWhatsApp, enabled = files.any { !it.fileName.startsWith("sieve-") }) { Text(lang.pick("Raporu paylaş", "Share report", "مشاركة التقرير")) }
             }
         }
     }
@@ -2964,7 +3170,7 @@ fun FieldTestLogsDialog(
 @Composable
 fun OnboardingTourScreen(
     isBetaBuild: Boolean,
-    isEn: Boolean = false,
+    lang: AppLang = AppLang.TR,
     onFinish: () -> Unit,
 ) {
     data class TourSlide(
@@ -2975,70 +3181,105 @@ fun OnboardingTourScreen(
         val extra: String? = null,
     )
 
-    val slides = remember(isBetaBuild, isEn) {
-        if (isEn) listOf(
-            TourSlide(
-                icon = Icons.Rounded.Shield,
-                accent = BykyoGold,
-                title = "Fast & Serverless",
-                body = "No remote VPN server. Your traffic stays on your phone; encrypted DNS and DPI bypass only run for restricted sites.",
-                extra = "Games and normal sites stay at full speed."
-            ),
-            TourSlide(
-                icon = Icons.Rounded.School,
-                accent = SievePurple,
-                title = "Eduroam & GSBWiFi Ready",
-                body = "Blocks ads locally on-device. Works smoothly on campus Eduroam and dorm GSBWiFi without breaking internet.",
-                extra = "Captive portal login pages always remain accessible."
-            ),
-            TourSlide(
-                icon = Icons.Rounded.Security,
-                accent = SieveGreen,
-                title = "Trusted Wi-Fi & Bank Shield",
-                body = "Add your home or work Wi-Fi as trusted in Settings. Bank Security Mode turns on automatically on unknown Wi-Fi.",
-                extra = "e-Gov apps always connect directly without interference."
-            ),
-            TourSlide(
-                icon = Icons.Rounded.Tune,
-                accent = SieveBlue,
-                title = "You're in Control",
-                body = "Add sites in Packs, exclude apps in Apps, test your line in Live. Don't forget to disable battery restriction.",
-                extra = if (isBetaBuild)
-                    "Beta test: Tap 'Mark Issue' if anything breaks, then 'Send to WhatsApp' at the end of the day."
-                else null
-            ),
-        ) else listOf(
-            TourSlide(
-                icon = Icons.Rounded.Shield,
-                accent = BykyoGold,
-                title = "Hızlı ve Sunucusuz",
-                body = "Uzak VPN sunucusu yok. Trafiğin telefonundan çıkmaz; sadece engelli sitelerde şifreli DNS ve DPI aşımı çalışır.",
-                extra = "Oyunlar ve normal siteler hız kaybetmez."
-            ),
-            TourSlide(
-                icon = Icons.Rounded.School,
-                accent = SievePurple,
-                title = "Eduroam & GSBWiFi Uyumlu",
-                body = "Reklamları cihaz içinde keser. Üniversite Eduroam ve yurt GSBWiFi ağlarında interneti bozmadan reklam engeller.",
-                extra = "Giriş ekranları (captive portal) her zaman açık kalır."
-            ),
-            TourSlide(
-                icon = Icons.Rounded.Security,
-                accent = SieveGreen,
-                title = "Güvenli Wi-Fi & Banka Kalkanı",
-                body = "Ayarlar'dan ev veya iş Wi-Fi'nı güvenliye ekle. Listede olmayan bir Wi-Fi'ya bağlandığında banka güvenlik modu otomatik açılır.",
-                extra = "e-Devlet, e-Nabız ve MHRS her zaman doğrudan bağlanır."
-            ),
-            TourSlide(
-                icon = Icons.Rounded.Tune,
-                accent = SieveBlue,
-                title = "Kontrol Sende",
-                body = "Paketler'den site ekle, Uygulamalar'dan hariç tut, Canlı'dan hattını test et. Pil kısıtlamasını kapatmayı unutma.",
-                extra = if (isBetaBuild)
-                    "Beta test: Sorun olursa 'Sorun İşaretle'ye bas, gün bitince 'WhatsApp'a Gönder' ile at."
-                else null
-            ),
-        )
+    val slides = remember(isBetaBuild, lang) {
+        when (lang) {
+            AppLang.EN -> listOf(
+                TourSlide(
+                    icon = Icons.Rounded.Shield,
+                    accent = BykyoGold,
+                    title = "Fast & Serverless",
+                    body = "No remote VPN server. Your traffic stays on your phone; encrypted DNS and DPI bypass only run for restricted sites.",
+                    extra = "Games and normal sites stay at full speed."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.School,
+                    accent = SievePurple,
+                    title = "Eduroam & GSBWiFi Ready",
+                    body = "Blocks ads locally on-device. Works smoothly on campus Eduroam and dorm GSBWiFi without breaking internet.",
+                    extra = "Captive portal login pages always remain accessible."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.Security,
+                    accent = SieveGreen,
+                    title = "Trusted Wi-Fi & Bank Shield",
+                    body = "Add your home or work Wi-Fi as trusted in Settings. Bank Security Mode turns on automatically on unknown Wi-Fi.",
+                    extra = "e-Gov apps always connect directly without interference."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.Tune,
+                    accent = SieveBlue,
+                    title = "You're in Control",
+                    body = "Add sites in Packs, exclude apps in Apps, test your line in Live. Don't forget to disable battery restriction.",
+                    extra = if (isBetaBuild)
+                        "Beta test: Tap 'Mark Issue' if anything breaks, then 'Send to WhatsApp' at the end of the day."
+                    else null
+                ),
+            )
+            AppLang.AR -> listOf(
+                TourSlide(
+                    icon = Icons.Rounded.Shield,
+                    accent = BykyoGold,
+                    title = "سريع وبلا خادم",
+                    body = "لا يوجد خادم VPN بعيد. تبقى بياناتك على هاتفك؛ يعمل DNS المشفّر وتجاوز DPI فقط للمواقع المحجوبة.",
+                    extra = "الألعاب والمواقع العادية تعمل بكامل سرعتها."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.School,
+                    accent = SievePurple,
+                    title = "جاهز لشبكات Eduroam و GSBWiFi",
+                    body = "يحظر الإعلانات محلياً على جهازك. يعمل بسلاسة على شبكات الجامعات والسكن دون قطع الإنترنت.",
+                    extra = "تظل صفحات تسجيل الدخول للشبكة متاحة دائماً."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.Security,
+                    accent = SieveGreen,
+                    title = "الواي فاي الموثوق ودرع البنوك",
+                    body = "أضف شبكة منزلك أو عملك كموثوقة في الإعدادات. يشتغل وضع أمان البنوك تلقائياً على الشبكات غير المعروفة.",
+                    extra = "تتصل التطبيقات الحكومية مباشرة دون أي تدخل."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.Tune,
+                    accent = SieveBlue,
+                    title = "التحكم بيدك",
+                    body = "أضف المواقع من الحزم، واستثنِ التطبيقات، واختبر اتصالك من مباشر. لا تنسَ إيقاف قيود البطارية.",
+                    extra = if (isBetaBuild)
+                        "اختبار تجريبي: اضغط 'تحديد مشكلة' عند حدوث أي خلل، ثم 'إرسال إلى واتساب' نهاية اليوم."
+                    else null
+                ),
+            )
+            AppLang.TR -> listOf(
+                TourSlide(
+                    icon = Icons.Rounded.Shield,
+                    accent = BykyoGold,
+                    title = "Hızlı ve Sunucusuz",
+                    body = "Uzak VPN sunucusu yok. Trafiğin telefonundan çıkmaz; sadece engelli sitelerde şifreli DNS ve DPI aşımı çalışır.",
+                    extra = "Oyunlar ve normal siteler hız kaybetmez."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.School,
+                    accent = SievePurple,
+                    title = "Eduroam & GSBWiFi Uyumlu",
+                    body = "Reklamları cihaz içinde keser. Üniversite Eduroam ve yurt GSBWiFi ağlarında interneti bozmadan reklam engeller.",
+                    extra = "Giriş ekranları (captive portal) her zaman açık kalır."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.Security,
+                    accent = SieveGreen,
+                    title = "Güvenli Wi-Fi & Banka Kalkanı",
+                    body = "Ayarlar'dan ev veya iş Wi-Fi'nı güvenliye ekle. Listede olmayan bir Wi-Fi'ya bağlandığında banka güvenlik modu otomatik açılır.",
+                    extra = "e-Devlet, e-Nabız ve MHRS her zaman doğrudan bağlanır."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.Tune,
+                    accent = SieveBlue,
+                    title = "Kontrol Sende",
+                    body = "Paketler'den site ekle, Uygulamalar'dan hariç tut, Canlı'dan hattını test et. Pil kısıtlamasını kapatmayı unutma.",
+                    extra = if (isBetaBuild)
+                        "Beta test: Sorun olursa 'Sorun İşaretle'ye bas, gün bitince 'WhatsApp'a Gönder' ile at."
+                    else null
+                ),
+            )
+        }
     }
 
     var page by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -3083,7 +3324,7 @@ fun OnboardingTourScreen(
                     }
                 }
                 TextButton(onClick = onFinish) {
-                    Text(if (isEn) "Skip" else "Atla", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(lang.pick("Atla", "Skip", "تخطي"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -3174,7 +3415,7 @@ fun OnboardingTourScreen(
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(vertical = 14.dp)
                         ) {
-                            Text(if (isEn) "Back" else "Geri")
+                            Text(lang.pick("Geri", "Back", "رجوع"))
                         }
                     }
                     Button(
@@ -3187,12 +3428,8 @@ fun OnboardingTourScreen(
                         )
                     ) {
                         Text(
-                            text = when {
-                                isLast && isEn -> "Start"
-                                isLast -> "Başla"
-                                isEn -> "Next"
-                                else -> "Devam"
-                            },
+                            text = if (isLast) lang.pick("Başla", "Start", "ابدأ")
+                            else lang.pick("Devam", "Next", "التالي"),
                             color = if (!isLast && slide.accent == BykyoGold) BykyoOnGold else Color.White,
                             fontWeight = FontWeight.Bold
                         )
