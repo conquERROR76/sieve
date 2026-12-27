@@ -247,4 +247,69 @@ class SieveCoreUnitTest {
         val restoredDisabled = SievePrefs.fromBackupJson(SievePrefs.toBackupJson(disabledCfg))!!
         assertFalse(restoredDisabled.diagnosticLogsEnabled)
     }
+
+    @Test
+    fun githubReleaseParsingExtractsApkAndSha256Safely() {
+        val json = """
+            {
+              "tag_name": "v1.0.2",
+              "html_url": "https://github.com/conquERROR76/sieve/releases/tag/v1.0.2",
+              "assets": [
+                {
+                  "name": "SieveSetup-v1.0.0.exe",
+                  "size": 6809671,
+                  "browser_download_url": "https://github.com/conquERROR76/sieve/releases/download/v1.0.2/SieveSetup-v1.0.0.exe"
+                },
+                {
+                  "name": "Sieve-NetTools-v1.0.2.apk",
+                  "size": 22450000,
+                  "browser_download_url": "https://github.com/conquERROR76/sieve/releases/download/v1.0.2/Sieve-NetTools-v1.0.2.apk"
+                },
+                {
+                  "name": "Sieve-NetTools-v1.0.2.apk.sha256",
+                  "size": 93,
+                  "browser_download_url": "https://github.com/conquERROR76/sieve/releases/download/v1.0.2/Sieve-NetTools-v1.0.2.apk.sha256"
+                }
+              ]
+            }
+        """.trimIndent()
+        val res = UpdateChecker.parseGithubReleaseJson(json, current = "1.0.1", lang = AppLang.TR)
+        assertTrue(res.hasUpdate)
+        assertEquals("1.0.2", res.latestVersion)
+        assertEquals(
+            "https://github.com/conquERROR76/sieve/releases/download/v1.0.2/Sieve-NetTools-v1.0.2.apk",
+            res.apkDownloadUrl
+        )
+        assertEquals("Sieve-NetTools-v1.0.2.apk", res.apkFileName)
+        assertEquals(22450000L, res.apkSizeBytes)
+        assertEquals(
+            "https://github.com/conquERROR76/sieve/releases/download/v1.0.2/Sieve-NetTools-v1.0.2.apk.sha256",
+            res.apkSha256Url
+        )
+
+        assertTrue(
+            UpdateChecker.isAllowedApkDownloadUrl(
+                "https://github.com/conquERROR76/sieve/releases/download/v1.0.2/Sieve-NetTools-v1.0.2.apk",
+                isInitialRequest = true
+            )
+        )
+        assertTrue(
+            UpdateChecker.isAllowedApkDownloadUrl(
+                "https://objects.githubusercontent.com/github-production-release-asset-2e65be/file.apk",
+                isInitialRequest = false
+            )
+        )
+        assertFalse(
+            UpdateChecker.isAllowedApkDownloadUrl(
+                "http://github.com/conquERROR76/sieve/releases/download/v1.0.2/Sieve-NetTools-v1.0.2.apk",
+                isInitialRequest = true
+            )
+        )
+        assertFalse(
+            UpdateChecker.isAllowedApkDownloadUrl(
+                "https://evil.example.com/Sieve-NetTools-v1.0.2.apk",
+                isInitialRequest = false
+            )
+        )
+    }
 }

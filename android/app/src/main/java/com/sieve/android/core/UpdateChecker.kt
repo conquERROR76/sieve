@@ -7,11 +7,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
-import androidx.core.net.toUri
+import com.sieve.android.MainActivity
 import com.sieve.android.R
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.URL
+import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
 enum class InstallSource(
@@ -37,10 +41,21 @@ data class UpdateCheckResult(
     val latestVersion: String? = null,
     val hasUpdate: Boolean = false,
     val downloadUrl: String? = null,
+    val apkDownloadUrl: String? = null,
+    val apkFileName: String? = null,
+    val apkSizeBytes: Long = 0L,
+    val apkSha256Url: String? = null,
     val message: String,
 )
 
+sealed class ApkDownloadResult {
+    data class Success(val file: File) : ApkDownloadResult()
+    data object Cancelled : ApkDownloadResult()
+    data class Error(val message: String) : ApkDownloadResult()
+}
+
 object UpdateChecker {
+    const val ACTION_OPEN_UPDATE = "com.sieve.android.ACTION_OPEN_UPDATE"
     private const val GITHUB_REPO = "conquERROR76/sieve"
     private const val GITHUB_API = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
     private const val GITHUB_REPO_PREFIX = "https://github.com/$GITHUB_REPO/"
@@ -54,6 +69,15 @@ object UpdateChecker {
     private const val KEY_LAST_NOTIFIED_VER = "last_notified_ver"
     private const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L // 6 hours
     private const val MAX_RESPONSE_BYTES = 512 * 1024 // 512 KB safety cap
+    private const val MAX_APK_BYTES = 100L * 1024L * 1024L // 100 MB safety cap
+    private const val MAX_REDIRECTS = 5
+
+    private val ALLOWED_APK_HOSTS = setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com",
+    )
 
     const val UPDATE_CHANNEL_ID = "sieve_update_channel"
     private const val UPDATE_NOTIFICATION_ID = 1003
@@ -209,9 +233,9 @@ object UpdateChecker {
         }
         mgr.createNotificationChannel(channel)
 
-        val safeUrl = sanitizeReleaseUrl(result.downloadUrl ?: GITHUB_RELEASES_URL)
-        val openIntent = Intent(Intent.ACTION_VIEW, safeUrl.toUri()).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN_UPDATE
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         val pi = PendingIntent.getActivity(
             context,
@@ -228,10 +252,10 @@ object UpdateChecker {
             "Доступно обновление Sieve (v$ver)"
         )
         val body = lang.pick(
-            "GitHub'da yeni sürüm (v$ver) yayınlandı. İndirmek için dokun.",
-            "A new version (v$ver) is available on GitHub. Tap to open Releases.",
-            "تم نشر إصدار جديد (v$ver) على GitHub. اضغط للتنزيل.",
-            "На GitHub вышла новая версия (v$ver). Нажмите, чтобы открыть релизы."
+            "Yeni sürüm (v$ver) yayınlandı. Uygulama içinden doğrudan indirip kurmak için dokun.",
+            "A new version (v$ver) is available. Tap to download and install directly in-app.",
+            "تم نشر إصدار جديد (v$ver). اضغط للتنزيل والتثبيت مباشرة داخل التطبيق.",
+            "Вышла новая версия (v$ver). Нажмите, чтобы скачать и установить прямо в приложении."
         )
 
         val notif = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
@@ -261,6 +285,257 @@ object UpdateChecker {
         }
     }
 
+    internal fun isAllowedApkDownloadUrl(raw: String, isInitialRequest: Boolean = false): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() || it.code < 0x20 }) return false
+        return try {
+            val url = URL(trimmed)
+            if (!url.protocol.equals("https", ignoreCase = true)) return false
+            val host = url.host?.lowercase().orEmpty()
+            if (isInitialRequest) {
+                trimmed.startsWith("${GITHUB_REPO_PREFIX}releases/download/", ignoreCase = false)
+            } else {
+                ALLOWED_APK_HOSTS.contains(host)
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun buildInstallApkIntent(context: Context, apkFile: File): Intent {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile
+        )
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun downloadApkUpdate(
+        context: Context,
+        result: UpdateCheckResult,
+        lang: AppLang,
+        isCancelled: () -> Boolean,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
+    ): ApkDownloadResult {
+        val apkUrl = result.apkDownloadUrl?.trim().orEmpty()
+        if (!isAllowedApkDownloadUrl(apkUrl, isInitialRequest = true)) {
+            return ApkDownloadResult.Error(
+                lang.pick(
+                    "Geçerli bir APK indirme bağlantısı bulunamadı.",
+                    "No valid APK download link found.",
+                    "لم يتم العثور على رابط تنزيل APK صالح.",
+                    "Не найдена корректная ссылка на APK."
+                )
+            )
+        }
+
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val safeName = sanitizeApkFileName(
+            result.apkFileName ?: "Sieve-NetTools-v${result.latestVersion ?: "update"}.apk"
+        )
+        val tmpFile = File(updatesDir, "$safeName.tmp")
+        val finalFile = File(updatesDir, safeName)
+
+        var conn: HttpsURLConnection? = null
+        try {
+            if (tmpFile.exists()) tmpFile.delete()
+            conn = openHttpsWithRedirects(apkUrl, accept = "application/octet-stream")
+                ?: return ApkDownloadResult.Error(
+                    lang.pick(
+                        "Sunucuya bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene.",
+                        "Could not connect to server. Check your connection and try again.",
+                        "تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مجدداً.",
+                        "Не удалось подключиться к серверу. Проверьте сеть и повторите."
+                    )
+                )
+
+            val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: result.apkSizeBytes
+            if (contentLength > MAX_APK_BYTES) {
+                return ApkDownloadResult.Error(
+                    lang.pick(
+                        "APK dosyası beklenen boyut sınırını aşıyor.",
+                        "APK file exceeds expected size limit.",
+                        "يتجاوز ملف APK حد الحجم المتوقع.",
+                        "Файл APK превышает допустимый размер."
+                    )
+                )
+            }
+
+            val digest = MessageDigest.getInstance("SHA-256")
+            var totalRead = 0L
+            var lastReportedMs = 0L
+            val header = ByteArray(4)
+            var headerLen = 0
+
+            conn.inputStream.use { input ->
+                FileOutputStream(tmpFile).use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        if (isCancelled()) {
+                            runCatching { tmpFile.delete() }
+                            return ApkDownloadResult.Cancelled
+                        }
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if (n == 0) continue
+                        totalRead += n
+                        if (totalRead > MAX_APK_BYTES) {
+                            runCatching { tmpFile.delete() }
+                            return ApkDownloadResult.Error(
+                                lang.pick(
+                                    "İndirme boyut sınırını aştı.",
+                                    "Download exceeded size limit.",
+                                    "تجاوز التنزيل حد الحجم المسموح.",
+                                    "Загрузка превысила лимит размера."
+                                )
+                            )
+                        }
+                        if (headerLen < 4) {
+                            val toCopy = minOf(4 - headerLen, n)
+                            System.arraycopy(buf, 0, header, headerLen, toCopy)
+                            headerLen += toCopy
+                        }
+                        output.write(buf, 0, n)
+                        digest.update(buf, 0, n)
+
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportedMs >= 100L || (contentLength > 0L && totalRead >= contentLength)) {
+                            lastReportedMs = now
+                            onProgress(totalRead, contentLength)
+                        }
+                    }
+                    output.flush()
+                }
+            }
+
+            // Verify ZIP/APK magic header (PK\x03\x04)
+            val isValidZip = headerLen == 4 &&
+                header[0] == 0x50.toByte() &&
+                header[1] == 0x4B.toByte() &&
+                header[2] == 0x03.toByte() &&
+                header[3] == 0x04.toByte()
+            if (!isValidZip || totalRead < 100_000L) {
+                runCatching { tmpFile.delete() }
+                return ApkDownloadResult.Error(
+                    lang.pick(
+                        "İndirilen dosya geçerli bir APK değil.",
+                        "Downloaded file is not a valid APK.",
+                        "الملف الذي تم تنزيله ليس ملف APK صالحاً.",
+                        "Скачанный файл не является корректным APK."
+                    )
+                )
+            }
+
+            // Optional SHA-256 verification if release provides .apk.sha256
+            val shaUrl = result.apkSha256Url
+            if (!shaUrl.isNullOrBlank() && isAllowedApkDownloadUrl(shaUrl, isInitialRequest = true)) {
+                val expectedSha = fetchExpectedSha256(shaUrl)
+                if (expectedSha != null) {
+                    val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                        runCatching { tmpFile.delete() }
+                        return ApkDownloadResult.Error(
+                            lang.pick(
+                                "APK doğrulama (SHA-256) başarısız oldu. Tekrar deneyin.",
+                                "APK integrity check (SHA-256) failed. Please try again.",
+                                "فشل التحقق من سلامة APK (SHA-256). حاول مجدداً.",
+                                "Проверка целостности APK (SHA-256) не пройдена. Повторите попытку."
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Clean old cached APKs before moving the new one into place
+            updatesDir.listFiles()?.forEach { f ->
+                if (f != tmpFile && f.name.endsWith(".apk", ignoreCase = true)) {
+                    runCatching { f.delete() }
+                }
+            }
+            if (finalFile.exists()) finalFile.delete()
+            if (!tmpFile.renameTo(finalFile)) {
+                tmpFile.copyTo(finalFile, overwrite = true)
+                runCatching { tmpFile.delete() }
+            }
+
+            onProgress(totalRead, if (contentLength > 0L) contentLength else totalRead)
+            return ApkDownloadResult.Success(finalFile)
+        } catch (_: Throwable) {
+            runCatching { tmpFile.delete() }
+            if (isCancelled()) return ApkDownloadResult.Cancelled
+            return ApkDownloadResult.Error(
+                lang.pick(
+                    "Güncelleme indirilirken bağlantı kesildi. Tekrar dene.",
+                    "Download interrupted. Please try again.",
+                    "انقطع التنزيل. يرجى المحاولة مرة أخرى.",
+                    "Загрузка прервана. Повторите попытку."
+                )
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun sanitizeApkFileName(raw: String): String {
+        val cleaned = raw.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val ensured = if (cleaned.endsWith(".apk", ignoreCase = true)) cleaned else "$cleaned.apk"
+        return ensured.take(80).ifBlank { "Sieve-Update.apk" }
+    }
+
+    private fun fetchExpectedSha256(shaUrl: String): String? {
+        var conn: HttpsURLConnection? = null
+        return try {
+            conn = openHttpsWithRedirects(shaUrl, accept = "text/plain") ?: return null
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val token = text.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
+            if (token.length == 64 && token.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+                token.lowercase()
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun openHttpsWithRedirects(startUrl: String, accept: String): HttpsURLConnection? {
+        var currentUrl = startUrl
+        for (hop in 0..MAX_REDIRECTS) {
+            if (!isAllowedApkDownloadUrl(currentUrl, isInitialRequest = hop == 0)) return null
+            val url = URL(currentUrl)
+            val conn = (url.openConnection() as HttpsURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                instanceFollowRedirects = false
+                useCaches = false
+                requestMethod = "GET"
+                setRequestProperty("Accept", accept)
+                setRequestProperty("User-Agent", "Sieve-Android")
+            }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                return conn
+            }
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val loc = conn.getHeaderField("Location")?.trim()
+                conn.disconnect()
+                if (loc.isNullOrBlank()) return null
+                currentUrl = URL(url, loc).toString()
+                continue
+            }
+            conn.disconnect()
+            return null
+        }
+        return null
+    }
+
     private fun checkGithub(current: String, lang: AppLang): UpdateCheckResult {
         val body = httpGet(GITHUB_API)
             ?: return UpdateCheckResult(
@@ -274,6 +549,10 @@ object UpdateChecker {
                     "Не удалось получить данные о релизе с GitHub. Проверьте подключение или откройте страницу релизов."
                 )
             )
+        return parseGithubReleaseJson(body, current, lang)
+    }
+
+    internal fun parseGithubReleaseJson(body: String, current: String, lang: AppLang): UpdateCheckResult {
         return try {
             val o = JSONObject(body)
             val tag = o.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
@@ -291,6 +570,33 @@ object UpdateChecker {
                     )
                 )
             } else {
+                val assets = o.optJSONArray("assets")
+                var apkUrl: String? = null
+                var apkName: String? = null
+                var apkSize = 0L
+                var apkShaUrl: String? = null
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val item = assets.optJSONObject(i) ?: continue
+                        val name = item.optString("name", "").trim()
+                        val dl = item.optString("browser_download_url", "").trim()
+                        if (name.endsWith(".apk", ignoreCase = true) &&
+                            isAllowedApkDownloadUrl(dl, isInitialRequest = true)
+                        ) {
+                            if (apkUrl == null || name.contains("NetTools", ignoreCase = true)) {
+                                apkUrl = dl
+                                apkName = name
+                                apkSize = item.optLong("size", 0L)
+                            }
+                        } else if (name.endsWith(".apk.sha256", ignoreCase = true) &&
+                            isAllowedApkDownloadUrl(dl, isInitialRequest = true)
+                        ) {
+                            if (apkShaUrl == null || name.contains("NetTools", ignoreCase = true)) {
+                                apkShaUrl = dl
+                            }
+                        }
+                    }
+                }
                 val newer = compareSemver(tag, current) > 0
                 UpdateCheckResult(
                     source = InstallSource.GITHUB_OR_DIRECT,
@@ -298,12 +604,23 @@ object UpdateChecker {
                     latestVersion = tag,
                     hasUpdate = newer,
                     downloadUrl = htmlUrl,
-                    message = if (newer) lang.pick(
-                        "Yeni sürüm hazır: v$tag (mevcut: v$current). GitHub Releases sayfasından indirebilirsin.",
-                        "New version available: v$tag (current: v$current). Download from GitHub Releases.",
-                        "يتوفر إصدار جديد: v$tag (الحالي: v$current). يمكنك تنزيله من GitHub Releases.",
-                        "Доступна новая версия: v$tag (текущая: v$current). Скачайте на странице GitHub Releases."
-                    ) else lang.pick(
+                    apkDownloadUrl = apkUrl,
+                    apkFileName = apkName,
+                    apkSizeBytes = apkSize,
+                    apkSha256Url = apkShaUrl,
+                    message = if (newer) {
+                        if (apkUrl != null) lang.pick(
+                            "Yeni sürüm hazır: v$tag (mevcut: v$current). Güncelle butonuna basarak doğrudan uygulama içinden indirip kurabilirsin.",
+                            "New version available: v$tag (current: v$current). Tap Update to download and install directly in-app.",
+                            "يتوفر إصدار جديد: v$tag (الحالي: v$current). اضغط تحديث للتنزيل والتثبيت مباشرة داخل التطبيق.",
+                            "Доступна новая версия: v$tag (текущая: v$current). Нажмите «Обновить» для скачивания и установки прямо в приложении."
+                        ) else lang.pick(
+                            "Yeni sürüm hazır: v$tag (mevcut: v$current). GitHub Releases sayfasından indirebilirsin.",
+                            "New version available: v$tag (current: v$current). Download from GitHub Releases.",
+                            "يتوفر إصدار جديد: v$tag (الحالي: v$current). يمكنك تنزيله من GitHub Releases.",
+                            "Доступна новая версия: v$tag (текущая: v$current). Скачайте на странице GitHub Releases."
+                        )
+                    } else lang.pick(
                         "Güncelsin! GitHub üzerindeki son sürüm: v$tag.",
                         "You're up to date! Latest GitHub release: v$tag.",
                         "أنت على أحدث إصدار! آخر إصدار على GitHub: v$tag.",

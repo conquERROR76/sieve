@@ -67,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.sieve.android.core.AndroidConfigModel
+import com.sieve.android.core.ApkDownloadResult
 import com.sieve.android.core.CompactStatsModel
 import com.sieve.android.core.DailyLogFileInfo
 import com.sieve.android.core.DailyStatsStore
@@ -102,6 +103,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 private val ALLOWED_EXTERNAL_HOSTS = setOf(
     "github.com",
@@ -114,6 +117,7 @@ private val ALLOWED_EXTERNAL_HOSTS = setOf(
 class MainActivity : ComponentActivity() {
 
     private var pendingStartAfterPermission = false
+    private var pendingInstallApkFile: File? = null
     private var requestedTabState = mutableIntStateOf(-1)
     private var requestedScanNonce = mutableIntStateOf(0)
     private var detectedTrustedWifiState = mutableStateOf<String?>(null)
@@ -284,6 +288,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val pending = pendingInstallApkFile
+        if (pending != null && pending.exists()) {
+            if (packageManager.canRequestPackageInstalls()) {
+                pendingInstallApkFile = null
+                launchApkInstaller(pending)
+            } else {
+                val lang = SieveStrings.resolveLang(SievePrefs.load(this).language)
+                Toast.makeText(
+                    this,
+                    lang.pick(
+                        "APK kurulumu için bu uygulamaya yükleme izni vermen gerekiyor.",
+                        "Please allow this app to install packages to apply the update.",
+                        "يرجى السماح لهذا التطبيق بتثبيت الحزم لتطبيق التحديث.",
+                        "Разрешите этому приложению установку пакетов для обновления."
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -329,6 +357,7 @@ class MainActivity : ComponentActivity() {
                 },
                 importedBackupJson = importedBackupJsonState.value,
                 importedBackupJsonNonce = importedBackupJsonNonce.intValue,
+                onInstallApkFile = { file -> installApkFile(file) },
             )
         }
     }
@@ -356,6 +385,7 @@ class MainActivity : ComponentActivity() {
                 0 to false
             }
             act == "com.sieve.android.SHORTCUT_SCAN" -> 3 to true
+            act == UpdateChecker.ACTION_OPEN_UPDATE -> 4 to false
             else -> null
         }
     }
@@ -439,6 +469,66 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun installApkFile(apkFile: File) {
+        val lang = SieveStrings.resolveLang(SievePrefs.load(this).language)
+        if (!apkFile.exists()) {
+            Toast.makeText(
+                this,
+                lang.pick(
+                    "İndirilen APK dosyası bulunamadı.",
+                    "Downloaded APK file not found.",
+                    "لم يتم العثور على ملف APK الذي تم تنزيله.",
+                    "Скачанный файл APK не найден."
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        if (!packageManager.canRequestPackageInstalls()) {
+            pendingInstallApkFile = apkFile
+            Toast.makeText(
+                this,
+                lang.pick(
+                    "Kurulum iznini aç — geri döndüğünde güncelleme otomatik başlayacak.",
+                    "Enable install permission — update will launch automatically when you return.",
+                    "فعّل إذن التثبيت — سيبدأ التحديث تلقائياً عند العودة.",
+                    "Включите разрешение на установку — обновление запустится автоматически после возврата."
+                ),
+                Toast.LENGTH_LONG
+            ).show()
+            try {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    "package:$packageName".toUri()
+                )
+                installPermissionLauncher.launch(intent)
+            } catch (_: Throwable) {
+                launchApkInstaller(apkFile)
+            }
+            return
+        }
+        launchApkInstaller(apkFile)
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        val lang = SieveStrings.resolveLang(SievePrefs.load(this).language)
+        try {
+            val intent = UpdateChecker.buildInstallApkIntent(this, apkFile)
+            startActivity(intent)
+        } catch (_: Throwable) {
+            Toast.makeText(
+                this,
+                lang.pick(
+                    "APK yükleyici açılamadı.",
+                    "Could not open APK installer.",
+                    "تعذر فتح مثبّت APK.",
+                    "Не удалось открыть установщик APK."
+                ),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -461,6 +551,7 @@ private fun SieveRootApp(
     onSaveDiagReportFile: () -> Unit = {},
     importedBackupJson: String? = null,
     importedBackupJsonNonce: Int = 0,
+    onInstallApkFile: (File) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -486,6 +577,13 @@ private fun SieveRootApp(
     var currentVersion by remember { mutableStateOf("1.0.0") }
     var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var updateDownloadBytes by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var updateTotalBytes by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
+    var updateDownloadError by remember { mutableStateOf<String?>(null) }
+    var updateDownloadCancelFlag by remember { mutableStateOf<AtomicBoolean?>(null) }
+    var updateDownloadJob by remember { mutableStateOf<Job?>(null) }
     var wifiAudit by remember { mutableStateOf(SieveVpnService.latestWifiAudit) }
     var isAuditingWifi by remember { mutableStateOf(false) }
     var tunnelTestResult by remember { mutableStateOf<TunnelTestResultModel?>(null) }
@@ -1274,9 +1372,15 @@ private fun SieveRootApp(
                         currentVersion = currentVersion,
                         updateResult = updateResult,
                         isCheckingUpdate = isCheckingUpdate,
+                        isDownloadingUpdate = isDownloadingUpdate,
+                        updateDownloadBytes = updateDownloadBytes,
+                        updateTotalBytes = updateTotalBytes,
+                        downloadedApkFile = downloadedApkFile,
+                        updateDownloadError = updateDownloadError,
                         onCheckUpdate = {
                             if (isCheckingUpdate) return@SettingsTab
                             isCheckingUpdate = true
+                            updateDownloadError = null
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) {
                                     UpdateChecker.checkForUpdateAndNotifyIfNeeded(context, lang = strings.lang, force = true)
@@ -1285,6 +1389,55 @@ private fun SieveRootApp(
                                 updateResult = res
                                 isCheckingUpdate = false
                             }
+                        },
+                        onDownloadAndInstallUpdate = { res ->
+                            if (isDownloadingUpdate) return@SettingsTab
+                            val cancelFlag = AtomicBoolean(false)
+                            updateDownloadCancelFlag = cancelFlag
+                            isDownloadingUpdate = true
+                            updateDownloadBytes = 0L
+                            updateTotalBytes = res.apkSizeBytes
+                            updateDownloadError = null
+                            downloadedApkFile = null
+                            updateDownloadJob = scope.launch {
+                                val dlResult = withContext(Dispatchers.IO) {
+                                    UpdateChecker.downloadApkUpdate(
+                                        context = context,
+                                        result = res,
+                                        lang = strings.lang,
+                                        isCancelled = { cancelFlag.get() },
+                                        onProgress = { downloaded, total ->
+                                            scope.launch(Dispatchers.Main) {
+                                                updateDownloadBytes = downloaded
+                                                if (total > 0L) updateTotalBytes = total
+                                            }
+                                        }
+                                    )
+                                }
+                                isDownloadingUpdate = false
+                                updateDownloadCancelFlag = null
+                                when (dlResult) {
+                                    is ApkDownloadResult.Success -> {
+                                        downloadedApkFile = dlResult.file
+                                        onInstallApkFile(dlResult.file)
+                                    }
+                                    is ApkDownloadResult.Cancelled -> {
+                                        updateDownloadBytes = 0L
+                                    }
+                                    is ApkDownloadResult.Error -> {
+                                        updateDownloadError = dlResult.message
+                                    }
+                                }
+                            }
+                        },
+                        onCancelUpdateDownload = {
+                            updateDownloadCancelFlag?.set(true)
+                            updateDownloadJob?.cancel()
+                            isDownloadingUpdate = false
+                            updateDownloadBytes = 0L
+                        },
+                        onOpenDownloadedApk = { file ->
+                            onInstallApkFile(file)
                         },
                         onOpenUrl = { url ->
                             val uri = url.trim().toUri()

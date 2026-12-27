@@ -13,8 +13,8 @@ android {
         applicationId = "com.sieve.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.0.1"
+        versionCode = 12
+        versionName = "1.0.2"
         buildConfigField("boolean", "FIELD_TEST_LOGS", "true")
         buildConfigField("boolean", "FIELD_TEST_MODE", "false")
         manifestPlaceholders["appLabel"] = "Sieve NetTools"

@@ -1,11 +1,11 @@
-# Sieve NetTools Android (v1.0.0)
+# Sieve NetTools Android (v1.0.2)
 
 > **Gürültüyü süz, İnterneti özgürleştir.** · *Filter the noise, free the internet.*
 
-[Android v1.0.0 Kararlı APK ve SHA-256](https://github.com/conquERROR76/sieve/releases/tag/v1.0.0)
+[Android v1.0.2 Kararlı APK ve SHA-256](https://github.com/conquERROR76/sieve/releases/tag/v1.0.2)
 
 Android 8.0 ve üzeri desteklenir. Özel DNS ayarı Android 9 ve üzeri gerektirir.
-Kararlı paket adı `com.sieve.android` (`v1.0.0`, `versionCode = 10`). Türkçe, İngilizce, Arapça (RTL) ve Rusça destekler.
+Kararlı paket adı `com.sieve.android` (`v1.0.2`, `versionCode = 12`). Türkçe, İngilizce, Arapça (RTL) ve Rusça destekler.
 
 ## Windows üzerinde derleme
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/sieve-hero.jpg" alt="Sieve NetTools v1.0.0 — Gürültüyü süz, İnterneti özgürleştir." width="100%" />
+  <img src="docs/images/sieve-hero.jpg" alt="Sieve NetTools — Gürültüyü süz, İnterneti özgürleştir." width="100%" />
 </p>
 
 <h1 align="center">Sieve NetTools.</h1>
@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.0.1">
-    <img src="https://img.shields.io/badge/Release-v1.0.1-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="Release v1.0.1" />
+  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.0.2">
+    <img src="https://img.shields.io/badge/Release-v1.0.2-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="Release v1.0.2" />
   </a>
   <img src="https://img.shields.io/badge/Theme-bykyo%20Brand-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="bykyo Brand Theme" />
   <img src="https://img.shields.io/badge/Language-TR%20%7C%20EN%20%7C%20AR%20%7C%20RU-18181D?style=for-the-badge&labelColor=0D0D0F" alt="Language TR EN AR RU" />
@@ -22,8 +22,8 @@
   <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.0.0.exe">
     <img src="https://img.shields.io/badge/Windows-v1.0.0%20EXE-FFDD00?style=for-the-badge&logo=windows&logoColor=FFDD00&labelColor=0D0D0F" alt="Windows v1.0.0 EXE" />
   </a>
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.0.1.apk">
-    <img src="https://img.shields.io/badge/Android-v1.0.1%20APK-FFDD00?style=for-the-badge&logo=android&logoColor=FFDD00&labelColor=0D0D0F" alt="Android v1.0.1 APK" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.0.2.apk">
+    <img src="https://img.shields.io/badge/Android-v1.0.2%20APK-FFDD00?style=for-the-badge&logo=android&logoColor=FFDD00&labelColor=0D0D0F" alt="Android v1.0.2 APK" />
   </a>
   <img src="https://img.shields.io/badge/Stack-Rust%20%2B%20Win32%20%2B%20Kotlin-18181D?style=for-the-badge&logo=rust&logoColor=FFDD00&labelColor=0D0D0F" alt="Rust + Win32 + Kotlin" />
 </p>
@@ -39,7 +39,7 @@
 
 <p align="center">
   <a href="#sieve-nettools-windows-v100">Windows</a> •
-  <a href="#sieve-nettools-mobile-android-v101">Android</a> •
+  <a href="#sieve-nettools-mobile-android-v102">Android</a> •
   <a href="#mimari">Mimari</a> •
   <a href="#gsbwifi-kyk-yurt-ağı-ile-kullanım">GSBWiFi</a> •
   <a href="#güvenlik-şeffaflığı--bağımsız-virüs-taramaları">Güvenlik</a> •
@@ -73,24 +73,26 @@
 
 ---
 
-## Sieve NetTools Mobile (Android v1.0.1)
+## Sieve NetTools Mobile (Android v1.0.2)
 
-Sieve NetTools Mobile (**Android 8.0+**) masaüstüyle **aynı Rust çekirdeğini** (`crates/sieve-core` + `crates/sieve-android`) paylaşır; root gerektirmez, uzak VPN sunucusu kullanmaz. **v1.0.1** ile Ayarlar sekmesinin en altına tamamen mahrem, çok detaylı **Gizlilik Odaklı Tanı Kayıtları** sistemi eklendi.
+Sieve NetTools Mobile (**Android 8.0+**) masaüstüyle **aynı Rust çekirdeğini** (`crates/sieve-core` + `crates/sieve-android`) paylaşır; root gerektirmez, uzak VPN sunucusu kullanmaz. **v1.0.2** ile Ayarlar'daki **Güncelle** butonu artık tarayıcıya yönlendirmeden yeni sürüm APK'sını doğrudan uygulama içinden indirir, SHA-256 doğrulaması yapar ve kurulum ekranını otomatik açar.
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.0.1.apk">
-    <img src="https://img.shields.io/badge/APK%20%C4%B0ndir-Sieve%20Android%20v1.0.1-FFDD00?style=for-the-badge&logo=android&logoColor=0D0D0F&labelColor=0D0D0F" alt="Sieve Android v1.0.1 APK İndir" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.0.2.apk">
+    <img src="https://img.shields.io/badge/APK%20%C4%B0ndir-Sieve%20Android%20v1.0.2-FFDD00?style=for-the-badge&logo=android&logoColor=0D0D0F&labelColor=0D0D0F" alt="Sieve Android v1.0.2 APK İndir" />
   </a>
-  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.0.1">
-    <img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm%20Notlar%C4%B1-v1.0.1-18181D?style=for-the-badge&logo=github&logoColor=FFDD00&labelColor=0D0D0F" alt="v1.0.1 Sürüm Notları" />
+  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.0.2">
+    <img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm%20Notlar%C4%B1-v1.0.2-18181D?style=for-the-badge&logo=github&logoColor=FFDD00&labelColor=0D0D0F" alt="v1.0.2 Sürüm Notları" />
   </a>
 </p>
 
 <p align="center">
-  <img src="docs/images/mobile-showcase.jpg" alt="Sieve NetTools Mobile v1.0.1 — Ana Sayfa, Site Paketleri ve Ağ Araçları" width="100%" />
+  <img src="docs/images/mobile-showcase.jpg" alt="Sieve NetTools Mobile v1.0.2 — Ana Sayfa, Site Paketleri ve Ağ Araçları" width="100%" />
 </p>
 
-### Mobil Sürüm Öne Çıkan Özellikler (v1.0.1)
+### Mobil Sürüm Öne Çıkan Özellikler (v1.0.2)
+
+- **Uygulama İçi Doğrudan APK Güncelleme (v1.0.2):** Ayarlar'dan **Güncelle** tuşuna basıldığında Chrome veya harici tarayıcıya aktarmaz; yeni sürüm APK'sını canlı ilerleme çubuğuyla doğrudan uygulama içinden indirir, bütünlüğünü (ZIP + SHA-256) doğrular ve indirme bittiğinde Android paket yükleyiciyi otomatik açar.
 
 - **Gizlilik Odaklı Detaylı Tanı Kayıtları (Ayarlar → En Altta):** Beta'daki sorun raporlama deneyimi çok daha gelişmiş ve tamamen mahrem olarak geri döndü. Alan adları, URL'ler, IP adresleri, Wi-Fi SSID'leri ve tüm sırlar asla kaydedilmez / otomatik maskelenir. İsteyen kullanıcı Ayarlar'ın en altından açıp kapatabilir, günlük kayıtları inceleyebilir, **Sorun İşaretle** ile anlık fotoğraf düşebilir ve raporunu **Paylaş**, **WhatsApp**, **Panoya Kopyala** veya **Dosyaya Kaydet (.txt)** seçenekleriyle dilediği yerde paylaşabilir.
 
@@ -112,9 +114,9 @@ Sieve NetTools Mobile (**Android 8.0+**) masaüstüyle **aynı Rust çekirdeğin
 - **Yerel DNS Sızıntı Testi & Uygulama İçi İnternet Hız Testi:** `bash.ws` ile DNS sızıntı doğrulaması; Ookla Speedtest, FAST.com ve Cloudflare Speed Test.
 - **Aranabilir Terimler Sözlüğü (TR / EN / AR / RU):** Tüm DPI, SNI, DoH, DoT, QUIC, MITM, PAC kavramlarının 4 dilde sade açıklamaları.
 
-> **Android v1.0.1 Kurulum & Doğrulama:**
-> - [Sieve-NetTools-v1.0.1.apk](https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.0.1.apk) (`com.sieve.android`, v1.0.1)
-> - **SHA-256:** `e3d454d1e8cd649a79093803c3001862773b140f78bc60c057017495d0eafa81`
+> **Android v1.0.2 Kurulum & Doğrulama:**
+> - [Sieve-NetTools-v1.0.2.apk](https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.0.2.apk) (`com.sieve.android`, v1.0.2)
+> - **SHA-256:** `71b0ce591e3a451c2b6e4b225ca7e0109a054afef5dd77819efd4b57f2308156`
 > - Kaynak kodları ve derleme adımları için [android/README.md](android/README.md) sayfasına bakabilirsiniz.
 
 ---

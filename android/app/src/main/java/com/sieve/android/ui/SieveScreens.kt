@@ -75,6 +75,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -2362,7 +2363,15 @@ fun SettingsTab(
     currentVersion: String,
     updateResult: UpdateCheckResult?,
     isCheckingUpdate: Boolean,
+    isDownloadingUpdate: Boolean = false,
+    updateDownloadBytes: Long = 0L,
+    updateTotalBytes: Long = 0L,
+    downloadedApkFile: java.io.File? = null,
+    updateDownloadError: String? = null,
     onCheckUpdate: () -> Unit,
+    onDownloadAndInstallUpdate: (UpdateCheckResult) -> Unit = {},
+    onCancelUpdateDownload: () -> Unit = {},
+    onOpenDownloadedApk: (java.io.File) -> Unit = {},
     onOpenUrl: (String) -> Unit,
     onAddCurrentTrustedWifi: () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
@@ -3364,13 +3373,13 @@ fun SettingsTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
                         onClick = onCheckUpdate,
-                        enabled = !isCheckingUpdate,
+                        enabled = !isCheckingUpdate && !isDownloadingUpdate,
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         if (isCheckingUpdate) {
@@ -3383,8 +3392,50 @@ fun SettingsTab(
                             Text(strings.checkUpdates, fontSize = 12.sp)
                         }
                     }
+                    val canDirectApkUpdate = updateResult != null &&
+                        updateResult.hasUpdate &&
+                        updateResult.source == com.sieve.android.core.InstallSource.GITHUB_OR_DIRECT &&
+                        !updateResult.apkDownloadUrl.isNullOrBlank()
                     val url = updateResult?.downloadUrl
-                    if (url != null) {
+                    if (canDirectApkUpdate && updateResult != null) {
+                        if (isDownloadingUpdate) {
+                            OutlinedButton(
+                                onClick = onCancelUpdateDownload,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = lang.pick("İptal", "Cancel", "إلغاء", "Отмена"),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = { onDownloadAndInstallUpdate(updateResult) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SieveGreen,
+                                    contentColor = Color.Black
+                                ),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = lang.pick("Güncelle", "Update", "تحديث", "Обновить"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        if (downloadedApkFile != null && downloadedApkFile.exists() && !isDownloadingUpdate) {
+                            OutlinedButton(
+                                onClick = { onOpenDownloadedApk(downloadedApkFile) },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = lang.pick("Kurulumu Aç", "Install APK", "فتح التثبيت", "Установить APK"),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    } else if (url != null) {
                         OutlinedButton(
                             onClick = { onOpenUrl(url) },
                             shape = RoundedCornerShape(12.dp)
@@ -3395,6 +3446,73 @@ fun SettingsTab(
                                 fontSize = 12.sp
                             )
                         }
+                    }
+                }
+                if (isDownloadingUpdate) {
+                    Spacer(Modifier.height(10.dp))
+                    val hasTotal = updateTotalBytes > 0L
+                    val fraction = if (hasTotal) {
+                        (updateDownloadBytes.toFloat() / updateTotalBytes.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+                    val dlMb = updateDownloadBytes / (1024.0 * 1024.0)
+                    val totMb = updateTotalBytes / (1024.0 * 1024.0)
+                    val pct = (fraction * 100f).toInt()
+                    val statusLabel = if (hasTotal) {
+                        lang.pick(
+                            "Güncelleme indiriliyor... %%$pct (%.1f / %.1f MB)".format(dlMb, totMb),
+                            "Downloading update... $pct%% (%.1f / %.1f MB)".format(dlMb, totMb),
+                            "جارٍ تنزيل التحديث... %%$pct (%.1f / %.1f MB)".format(dlMb, totMb),
+                            "Скачивание обновления... $pct%% (%.1f / %.1f MB)".format(dlMb, totMb)
+                        )
+                    } else {
+                        lang.pick(
+                            "Güncelleme indiriliyor... (%.1f MB)".format(dlMb),
+                            "Downloading update... (%.1f MB)".format(dlMb),
+                            "جارٍ تنزيل التحديث... (%.1f MB)".format(dlMb),
+                            "Скачивание обновления... (%.1f MB)".format(dlMb)
+                        )
+                    }
+                    Text(
+                        text = statusLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = SieveAmber
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    if (hasTotal) {
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = SieveAmber,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = SieveAmber,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    }
+                }
+                if (!updateDownloadError.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        color = SieveRedDim,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = updateDownloadError,
+                            fontSize = 12.sp,
+                            color = SieveRed,
+                            modifier = Modifier.padding(10.dp)
+                        )
                     }
                 }
                 if (updateResult != null) {
