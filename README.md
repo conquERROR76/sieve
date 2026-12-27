@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/images/sieve-hero.jpg" alt="Sieve NetTools — Gürültüyü süz, İnterneti özgürleştir." width="100%" />
+  <img src="docs/images/sieve-hero.jpg" alt="Sieve NetTools v1.0.0 — Gürültüyü süz, İnterneti özgürleştir." width="100%" />
 </p>
 
-<h1 align="center">Sieve NetTools</h1>
+<h1 align="center">Sieve NetTools.</h1>
 
 <p align="center">
   <strong>Gürültüyü süz, İnterneti özgürleştir.</strong><br />
@@ -10,25 +10,40 @@
 </p>
 
 <p align="center">
-  Windows ve Android için ortak Rust çekirdekli, sürücüsüz, anti-cheat dostu yerel DPI &amp; DNS geçidi, Reklam Engelleyici, Sanal LAN Oyun Odası ve Mobil Ağ Araçları.
+  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.0.0">
+    <img src="https://img.shields.io/badge/Release-v1.0.0-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="Release v1.0.0" />
+  </a>
+  <img src="https://img.shields.io/badge/Theme-bykyo%20Brand-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="bykyo Brand Theme" />
+  <img src="https://img.shields.io/badge/Language-TR%20%7C%20EN%20%7C%20AR%20%7C%20RU-18181D?style=for-the-badge&labelColor=0D0D0F" alt="Language TR EN AR RU" />
+  <img src="https://img.shields.io/badge/License-MIT-18181D?style=for-the-badge&labelColor=0D0D0F" alt="MIT License" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.1.exe">
-    <img src="https://img.shields.io/badge/Windows%20%C4%B0%C3%A7in%20%C4%B0ndir-v1.1%20EXE-facc15?style=for-the-badge&logo=windows&logoColor=black" alt="Windows İçin İndir" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.0.0.exe">
+    <img src="https://img.shields.io/badge/Windows-v1.0.0%20EXE-FFDD00?style=for-the-badge&logo=windows&logoColor=FFDD00&labelColor=0D0D0F" alt="Windows v1.0.0 EXE" />
   </a>
-  <a href="https://github.com/conquERROR76/sieve/releases/download/android-v1.1.1-beta/Sieve-Android-v1.1.1-fieldtest-beta.apk">
-    <img src="https://img.shields.io/badge/Android%20%C4%B0%C3%A7in%20%C4%B0ndir-v1.1.1%20Beta%20APK-22c55e?style=for-the-badge&logo=android&logoColor=white" alt="Android İçin İndir (Beta APK)" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.0.0.apk">
+    <img src="https://img.shields.io/badge/Android-v1.0.0%20APK-FFDD00?style=for-the-badge&logo=android&logoColor=FFDD00&labelColor=0D0D0F" alt="Android v1.0.0 APK" />
   </a>
+  <img src="https://img.shields.io/badge/Stack-Rust%20%2B%20Win32%20%2B%20Kotlin-18181D?style=for-the-badge&logo=rust&logoColor=FFDD00&labelColor=0D0D0F" alt="Rust + Win32 + Kotlin" />
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Yaz%C4%B1l%C4%B1m-Rust%20%2B%20Win32%20%2B%20Kotlin-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
-  <img src="https://img.shields.io/badge/S%C3%BCr%C3%BCc%C3%BCs%C3%BCz%20%26%20Rootsuz-WinDivert%20Yok-22c55e?style=for-the-badge" alt="Sürücüsüz ve Rootsuz" />
-  <img src="https://img.shields.io/badge/Lisans-MIT-3b82f6?style=for-the-badge" alt="MIT Lisans" />
   <a href="https://buymeacoffee.com/bykyo">
-    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Destek%20Ol-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-bykyo-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=0D0D0F&labelColor=0D0D0F" alt="Buy Me a Coffee" />
   </a>
+  <a href="https://github.com/conquERROR76/sieve/issues">
+    <img src="https://img.shields.io/badge/GitHub-%C3%96neri%20%2F%20Feedback-18181D?style=for-the-badge&logo=github&logoColor=FFDD00&labelColor=0D0D0F" alt="GitHub Öneri ve Geri Bildirim" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="#sieve-nettools-windows-v100">Windows</a> •
+  <a href="#sieve-nettools-mobile-android-v100">Android</a> •
+  <a href="#mimari">Mimari</a> •
+  <a href="#gsbwifi-kyk-yurt-ağı-ile-kullanım">GSBWiFi</a> •
+  <a href="#güvenlik-şeffaflığı--bağımsız-virüs-taramaları">Güvenlik</a> •
+  <a href="#kaynaktan-derleme-ve-doğrulama">Derleme</a>
 </p>
 
 ---
@@ -36,111 +51,146 @@
 **Sieve NetTools bir VPN değildir.** Trafiğinizi başka bir sunucuya yönlendirmez, çekirdek sürücüsü (`WinDivert`) veya root yetkisi gerektirmez, oyun pingini bozmaz ve Windows çalışma zamanında `netsh.exe` / `powershell.exe` / `cmd.exe` / `sc.exe` gibi kabuk (shell) süreçleri **kesinlikle çalıştırmaz**. Tüm işlemler doğrudan cihazınızın kendi içinde, ortak açık kaynaklı Rust motoruyla gerçekleşir.
 
 <p align="center">
-  <img src="docs/images/sieve-features.jpg" alt="Sieve NetTools Ekosistemi — Windows Masaüstü ve Android Mobil Özellikleri" width="100%" />
+  <img src="docs/images/sieve-features.jpg" alt="Sieve NetTools v1.0.0 Ekosistemi — Windows Masaüstü ve Android Mobil Özellikleri" width="100%" />
 </p>
 
-## Sieve NetTools (Windows) Neler Vaat Ediyor?
+## Sieve NetTools (Windows v1.0.0)
 
 - **Sıfır Kernel Sürücüsü & Anti-Cheat Dostu:** `WinDivert` veya ağ sürücüsü yüklemez. **Riot Vanguard, Easy Anti-Cheat, Faceit, Steam**, e-Devlet ve Türk bankaları sabit **Hariç Tutma Kalkanı** ile her zaman doğrudan bağlanır.
-- **Gerçek Kurulumlu & Ultra Hafif Masaüstü Deneyimi:** `SieveSetup-v1.1.exe` ile tek seferde kurulur. Arka planda yalnızca hafif Rust (`tokio`) servisi ve native Win32 tepsi simgesi (~2–6 MB RAM) çalışır; kontrol paneli kapatıldığında WebView2 arayüzü bellekten **tamamen çıkar (0 MB UI RAM)**.
+- **Gerçek Kurulumlu & Ultra Hafif Masaüstü Deneyimi:** `SieveSetup-v1.0.0.exe` ile tek seferde kurulur. Arka planda yalnızca hafif Rust (`tokio`) servisi ve native Win32 tepsi simgesi (~2–6 MB RAM) çalışır; kontrol paneli kapatıldığında WebView2 arayüzü bellekten **tamamen çıkar (0 MB UI RAM)**.
 - **3 Katmanlı Hibrit Motor:**
   - **Akıllı Otomatik Mod (Fail-Open PAC + HTTP CONNECT/SOCKS5):** DPI reset/timeout algılandığı anda otomatik strateji yarışı devreye girer; listeye tek tek eklemeden SNI engelli web sitelerini açar.
-  - **Güçlendirilmiş Yerel DNS (`:53` IPv4 + `[::1]:53` IPv6):** Wildcard (`*.site.com`), Firefox DoH canary koruması, sistem geneli şifreli **DoH / DoT** ve DNS zehirlenmesi algılama.
+  - **Güçlendirilmiş Yerel DNS (`:53` IPv4 + `[::1]:53` IPv6):** Wildcard (`*.site.com`), Firefox DoH canary koruması, sistem geneli şifreli **DoH / DoT**, Split-DNS (`.local`, `.lan` vb.) ve DNS zehirlenmesi algılama.
   - **9 Güvenli Sürücüsüz TLS Stratejisi + Çok Kayıtlı ML-KEM ClientHello:** `tlsrec`, `tlsrec_mid`, `tlsrec_hdr`, `tlsrec_pos0`, `tlsrec_ver`, `recfrag`, `multi`, `tlsrec_2byte`, `frag`. (`OOB` varsayılan olarak kapalıdır.)
-- **Tek Tıkla Windows Hotspot Paylaşımı:** Bilgisayarınızın Mobil Etkin Noktasına bağlanan telefon, tablet ve konsolları QR kod, iOS `.mobileconfig` profili veya PAC ile sansürsüz internete çıkarır. Sıkı `/24` alt ağ ACL ve SSRF korumasıyla çalışır.
-- **GSBWiFi (KYK Yurt Ağı) Desteği:** Yurt ağında portal parolanızı almadan en hızlı DNS sağlayıcısını ölçer, tarayıcı proxy ayarını tek tıkla kurar ve ağ değiştirince tek tıkla geri alır.
-- **3 Saniyelik Hat Sağlık Taraması & Eksik CDN Yakalayıcı:** Hattınızdaki DNS müdahalesini, en hızlı DoH sunucusunu ve yarım açılan sitelerin eksik CDN alt domainlerini bulup tek tıkla çözer.
-- **Tek Tık Reklam Engelleyici (Bu PC + Hotspot Cihazları):** 100+ reklam ve izleyici ağını DNS + Proxy seviyesinde engeller; Hotspot'a bağlanan telefon, tablet ve TV'lerde de reklamları keser.
-- **Sanal LAN & Oyun Odası (Hamachi / Radmin VPN Alternatifi):** Sıfır sanal ağ sürücüsü (TAP/TUN yok — anti-cheat güvenli), `ChaCha20-Poly1305` uçtan uca şifreli, otomatik UPnP port açma ve `sieve-lan://...` davet koduyla Minecraft, Terraria, Valheim, CS2, Factorio gibi oyunlarda arkadaşlarınla anında LAN odası kur.
-- **Discord Güncelleme Köprüsü & 5 Aşamalı Discord Tanısı:** Kök sertifika (MITM) kurmadan `Checking for updates` takılmasını TLS 1.3 + DPI bypass köprüsüyle çözer; DNS, Web/API, Gateway, CDN ve Güncelleyiciyi aşama aşama test eder.
-- **Tünel / Eduroam Modu (BYO):** Harici `.exe` olmadan saf Rust ile `vless://` (TLS TCP/WS), `https://`, `socks5://` ve `http://` tünel desteği + tek tıkla kopyalanabilir qBittorrent SOCKS5 rehberi.
-- **Yenilenen Arayüz & Kalkan Elek Logosu:** Çerçevesiz özel üst çubuk, 2×2 hızlı kontrol ızgarası, 4 renk teması, minimal tepsi kartı ve otomatik imzalı GitHub güncelleme kontrolü.
-- **Sıfır Telemetri, Sıfır Sertifika Müdahalesi:** TLS trafiğinin şifresi **asla çözülmez (MITM / Root CA yüklenmez)**. Bilgisayarınızdan dışarıya hiçbir kullanım istatistiği veya log gönderilmez.
+- **27 DNS Hız Testi (DoT `:853`) & Yerel DNS Sızıntı Testi (`bash.ws`):** 27 DNS sağlayıcısını paralel yarıştırıp tek tıkla Sieve'e uygular; Standart (6) ve Geniş (24) DNS sızıntı testiyle dışarıdan görünen çözümleyicileri doğrular.
+- **Halka Açık Wi-Fi Güvenlik Denetimi & Güvenilen SSID Listesi:** DNS Hijack + TLS MITM denetimi yapar, mevcut Wi-Fi ağını tek tıkla güvenilir listeye eklemenizi sağlar.
+- **Reklam Engelleyici + İzin/Özel Engel Listesi:** 100+ reklam ve izleyici ağını bu PC ve Hotspot cihazlarında engeller; site bazlı beyaz liste (whitelist) ve özel engel listesi (custom blocklist) destekler.
+- **7 Günlük Özet İstatistik Kartı & Aranabilir Terimler Sözlüğü:** Son 7 günün aşılan bağlantı ve engellenen reklam grafiği; üst çubuktan tek tıkla açılan **44 terimli, 4 dilli** (TR / EN / AR / RU) sözlük.
+- **Tek Tıkla Windows Hotspot Paylaşımı:** Mobil Etkin Noktaya bağlanan telefon, tablet ve konsolları QR kod, iOS `.mobileconfig` profili veya PAC ile sansürsüz internete çıkarır.
+- **Sanal LAN & Oyun Odası (Hamachi / Radmin Alternatifi):** Sıfır sanal ağ sürücüsü, `ChaCha20-Poly1305` uçtan uca şifreli, otomatik UPnP port açma ve `sieve-lan://...` davet kodu.
+- **Discord Güncelleme Köprüsü & 5 Aşamalı Discord Tanısı:** MITM/Root CA kurmadan `Checking for updates` takılmasını TLS 1.3 + DPI bypass köprüsüyle çözer.
+- **4 Dil Desteği (TR / EN / AR-RTL / RU) & bykyo Marka Teması:** Varsayılan Türkçe, eksiksiz İngilizce, sağdan sola (RTL) Arapça ve Rusça.
 
 ---
 
-## Sieve NetTools Mobile (Android v1.1.1 Beta)
+## Sieve NetTools Mobile (Android v1.0.0)
 
-Sieve NetTools artık **Android 8.0 ve üzeri** cihazlarda da çalışır. Masaüstü sürümüyle **aynı Rust çekirdeğini** (`crates/sieve-core` + `crates/sieve-android`) paylaşır; root gerektirmez, trafiğinizi uzak bir VPN sunucusuna göndermez ve tüm DPI / şifreli DNS işlemlerini telefonunuzun içinde yapar.
+Sieve NetTools Mobile artık **Beta'dan çıkarak kararlı v1.0.0** sürümüne ulaştı! **Android 8.0+** cihazlarda masaüstüyle **aynı Rust çekirdeğini** (`crates/sieve-core` + `crates/sieve-android`) paylaşır; root gerektirmez, uzak VPN sunucusu kullanmaz.
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/download/android-v1.1.1-beta/Sieve-Android-v1.1.1-fieldtest-beta.apk">
-    <img src="https://img.shields.io/badge/APK%20%C4%B0ndir-Sieve%20Android%20v1.1.1%20Beta-22c55e?style=for-the-badge&logo=android&logoColor=white" alt="Sieve Android v1.1.1 Beta APK İndir" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.0.0.apk">
+    <img src="https://img.shields.io/badge/APK%20%C4%B0ndir-Sieve%20Android%20v1.0.0-FFDD00?style=for-the-badge&logo=android&logoColor=0D0D0F&labelColor=0D0D0F" alt="Sieve Android v1.0.0 APK İndir" />
   </a>
-  <a href="https://github.com/conquERROR76/sieve/releases/tag/android-v1.1.1-beta">
-    <img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm%20Notlar%C4%B1-android--v1.1.1--beta-18181b?style=for-the-badge&logo=github&logoColor=white" alt="Android Beta Sürüm Notları" />
+  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.0.0">
+    <img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm%20Notlar%C4%B1-v1.0.0-18181D?style=for-the-badge&logo=github&logoColor=FFDD00&labelColor=0D0D0F" alt="v1.0.0 Sürüm Notları" />
   </a>
 </p>
 
 <p align="center">
-  <img src="docs/images/mobile-showcase.jpg" alt="Sieve NetTools Mobile — Ana Sayfa, Site Paketleri ve Ağ Araçları" width="100%" />
+  <img src="docs/images/mobile-showcase.jpg" alt="Sieve NetTools Mobile v1.0.0 — Ana Sayfa, Site Paketleri ve Ağ Araçları" width="100%" />
 </p>
 
-### Mobil Sürüm Öne Çıkan Özellikler
+### Mobil Sürüm Öne Çıkan Özellikler (v1.0.0)
 
-- **Sunucusuz & Rootsuz Yerel Tünel (`IPv4 + IPv6`):** Android `VpnService` üzerinden yalnızca cihaz içinde çalışan Dual-Stack tünel. Uzak sunucu yoktur; normal siteler ve oyunlar ek gecikme yaşamaz.
-- **Ortak Rust DPI Motoru:** 9 güvenli TLS stratejisi, çok kayıtlı ML-KEM ClientHello desteği, QUIC koruması (TCP:443 zorunlu) ve Akıllı Otomatik mod.
-- **DNS Reklam Engelleyici & Site Paketleri:** Tek tıkla reklam/izleyici engelleme, özel izin/engel listesi ve Discord, Roblox, MediaFire, GoFile gibi hazır paketler.
-- **Banka & e-Devlet Kalkanı (Uygulama Bazlı Hariç Tutma):** Türk bankaları, e-Devlet ve seçtiğiniz oyunlar sıfır gecikmeyle Sieve tüneli dışında kalır; isteğe bağlı ters mod (*Sadece Seçililer*) desteklenir.
-- **KYK / GSBWiFi & Ağ Geçiş Koruması:** Wi-Fi ve mobil veri (4.5G/5G) geçişlerinde kopmasız profil değişimi ve yurt ağı modu.
-- **Hızlı Erişim:** Hızlı Ayarlar Kutucuğu (Quick Settings Tile), Ana Ekran Widget'ı ve Hotspot LAN Proxy + QR paylaşımı.
+- **Sunucusuz & Rootsuz Yerel Tünel (`IPv4 + IPv6`, 16KB Sayfa Hizalı):** Android `VpnService` üzerinden yalnızca cihaz içinde çalışan Dual-Stack tünel. Android 15 arka plan ağ koruması ve `setUnderlyingNetworks` ile 4.5G/5G ↔ Wi-Fi geçişlerinde kopmasız çalışır.
+- **Sosyal Medya Kriz Modu (Tek Tık):** Tek anahtarla Instagram, YouTube, WhatsApp, Ekşi Sözlük, X, TikTok ve Telegram bant daraltma/erişim koruması.
+- **Eksik CDN Yakalayıcı & Öğrenilmiş Strateji Yönetimi:** Son 30 saniyelik DNS akışını tarayıp yarım açılan sitelerin eksik CDN alt domainlerini tek tıkla ekleyin; öğrenilmiş stratejileri domain bazlı veya toplu sıfırlayın.
+- **Özel Domain Grupları (`always_relay`) & Split-DNS:** Kendi domain gruplarınızı oluşturup yalnızca seçili grupları BYO Tünel (`vless://`, `socks5://`) üzerinden geçirin; `.local`, `.lan`, `.home.arpa` yerel ağ adreslerini bozmadan çözün.
+- **Ayar Dışa / İçe Aktarma (JSON Yedekleme):** Tüm ayarları sırlar maskelenmiş olarak JSON dosyasına yedekleyip tek tıkla geri yükleyin.
+- **DNS Reklam Engelleyici (Whitelist + Özel Engel) & Halka Açık Wi-Fi / Banka Kalkanı:** DNS Hijack + TLS MITM denetimi, güvenilen Wi-Fi SSID listesi ve katı HTTPS koruması.
+- **4 Dil Desteği:** Türkçe, İngilizce, Arapça (RTL) ve **Rusça (RU)** — 9 tema paleti, Quick Settings Tile, Ana Ekran Widget'ı ve Hotspot LAN Proxy + QR paylaşımı.
 
-### Uygulama İçi Yeni Ağ Araçları (v1.1.1 Beta)
+### Uygulama İçi Ağ Araçları (v1.0.0)
 
 <p align="center">
-  <img src="docs/images/mobile-nettools.jpg" alt="Sieve NetTools Mobile — 27 DNS Hız Testi, Özel DNS, Hız Testi ve Terimler Sözlüğü" width="100%" />
+  <img src="docs/images/mobile-nettools.jpg" alt="Sieve NetTools Mobile — 27 DNS Hız Testi, Özel DNS, Hız Testi ve 4 Dilli Terimler Sözlüğü" width="100%" />
 </p>
 
-- **27 DNS Hız Testi & Tek Tıkla Özel DNS (DoT):** Cloudflare, Google, Quad9, AdGuard, NextDNS, Mullvad ve daha fazlası dahil **27 DNS profilini** TLS üzerinden yarıştırır. En hızlı sağlayıcının resmi Android Özel DNS (`one.one.one.one`, `dns.google` vb.) adresini tek tıkla kopyalar ve doğrudan Android **Ağ ve İnternet → Özel/Gizli DNS** ayar ekranını açar *(Android 9+)*.
-- **Yerel DNS Sızıntı Testi:** Standart (6 sorgu) ve Geniş (36 sorgu) modlarıyla dışarıdan görünen DNS çözümleyicilerini uygulama içinde test eder.
-- **Uygulama İçi İnternet Hız Testi:** Ayrı tarayıcı penceresi açmadan **Ookla Speedtest**, **FAST.com** ve **Cloudflare Speed Test** araçlarını doğrudan uygulama içinde çalıştırır.
-- **Tek Tıkla Aranabilir Terimler Sözlüğü (TR / EN):** Ana ekranın sağ üst köşesinden erişilebilen sözlük ile *DPI, SNI, DoH, DoT, ClientHello, QUIC, Captive Portal* gibi tüm teknik terimlerin sade açıklamalarını anında görün.
-- **Gizlilik Maskeli Günlük Beta Kayıtları:** Tarih, saat, kurulum günü ve cihaz modeliyle düzenlenmiş günlük tanılama arşivi (`25.12.2026-10.16-1.gün-CihazModeli`). Alan adları ve kişisel bilgiler otomatik maskelenir; dilerseniz tek tıkla rapor paylaşabilirsiniz.
+- **27 DNS Hız Testi & Tek Tıkla Özel DNS (DoT):** 27 DNS profilini TLS üzerinden yarıştırır; tek tıkla Sieve'e uygular veya Android Özel DNS (`one.one.one.one`, `dns.google` vb.) ayarını açar.
+- **Yerel DNS Sızıntı Testi & Uygulama İçi İnternet Hız Testi:** `bash.ws` ile DNS sızıntı doğrulaması; Ookla Speedtest, FAST.com ve Cloudflare Speed Test.
+- **Aranabilir Terimler Sözlüğü (TR / EN / AR / RU):** Tüm DPI, SNI, DoH, DoT, QUIC, MITM, PAC kavramlarının 4 dilde sade açıklamaları.
 
-> **Android Beta Kurulum & Doğrulama:**
-> - Sadece [Sieve-Android-v1.1.1-fieldtest-beta.apk](https://github.com/conquERROR76/sieve/releases/download/android-v1.1.1-beta/Sieve-Android-v1.1.1-fieldtest-beta.apk) dosyasını indirip kurmanız yeterlidir (`v1.1.0 Beta` kullanıcıları kaldırmadan üzerine güncelleyebilir).
-> - **SHA-256:** `17f00a5b00c690fc06adc805bc04913dbe3b0561b0d63fbe08ea53c8d43e1101`
+> **Android v1.0.0 Kurulum & Doğrulama:**
+> - [Sieve-NetTools-v1.0.0.apk](https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.0.0.apk) (`com.sieve.android`, v1.0.0)
+> - **SHA-256:** `4012d38d27d8ca0eae2e8a1fc46aae5e46b429353f04e57822007720029f38fc`
 > - Kaynak kodları ve derleme adımları için [android/README.md](android/README.md) sayfasına bakabilirsiniz.
+
+---
+
+## Mimari
+
+```mermaid
+flowchart LR
+    subgraph UI["Kullanıcı Arayüzü (TR / EN / AR / RU)"]
+        WUI["Windows Win32 Tray + WebView2<br/>(sieve-ui)"]
+        AUI["Android Jetpack Compose<br/>(VpnService + Tile + Widget)"]
+    end
+
+    subgraph IPC["Yerel Köprü"]
+        PIPE["SDDL Named Pipe<br/>\\\\.\\pipe\\SieveControl"]
+        JNI["16KB Hizalı Rust JNI<br/>(crates/sieve-android)"]
+    end
+
+    subgraph CORE["Ortak Rust Çekirdeği (crates/sieve-core)"]
+        DNS["Yerel DNS + Split-DNS<br/>+ AdBlock (Whitelist/Blocklist)"]
+        SNI["SNI / HTTP DPI Proxy<br/>(9 TLS Stratejisi + ML-KEM)"]
+        PAC["HTTP CONNECT / SOCKS5<br/>+ /sieve.pac + Hotspot"]
+        DIAG["27 DoT Benchmark · DNS Sızıntı<br/>Wi-Fi MITM · Eksik CDN"]
+        SHIELD["Hariç Tutma Kalkanı<br/>(Anti-Cheat · Banka · e-Devlet)"]
+    end
+
+    subgraph NET["Dış Ağ"]
+        DOH["Şifreli DoH / DoT<br/>(Cloudflare · Google · AdGuard)"]
+        BYO["Opsiyonel BYO Tünel<br/>(VLESS · SOCKS5 · HTTPS)"]
+        DIRECT["Doğrudan İnternet<br/>(Sıfır Gecikme)"]
+    end
+
+    WUI --> PIPE --> CORE
+    AUI --> JNI --> CORE
+    DNS --> DOH
+    SNI --> DIRECT
+    PAC --> BYO
+    SHIELD -.-> DIRECT
+```
+
+- **Arayüz Katmanı:** Windows'ta kapanınca 0 MB RAM kullanan WebView2 + native Win32 tepsi (`sieve-ui`); Android'de Jetpack Compose + `VpnService` (`com.sieve.android`).
+- **Ortak Rust Çekirdeği (`sieve-core`):** Sürücüsüz 9 TLS DPI bypass stratejisi, çok kayıtlı ML-KEM ClientHello birleştirici, DoH/DoT istemcisi, AdBlock (izin/engel listeli), Split-DNS, Eksik CDN Yakalayıcı ve Wi-Fi MITM güvenlik denetimi.
+- **Güvenlik & Hariç Tutma Kalkanı:** Anti-cheat, Türk bankaları ve e-Devlet trafiği her zaman doğrudan geçer; sıfır child shell süreci ve sıfır MITM/Root CA politikası uygulanır.
 
 ---
 
 ## Windows Masaüstü Uygulaması Nasıl Kullanılır?
 
-### 1. Ana Sayfa — Tek Tıkla Bağlan & Sağlık Taraması
-Uygulamayı açtıktan sonra **Bağlan** butonuna basmanız yeterlidir. Arka plan servisi hazırlanır, hattınıza uygun DoH ve DPI stratejisi seçilir. Dilerseniz **Şimdi Tara** ile 3 saniyede hattınızı test edebilir veya **GSBWiFi'yi kur** çubuğuyla KYK yurt ağı profilini etkinleştirebilirsiniz.
+### 1. Ana Sayfa — Tek Tıkla Bağlan, 7 Günlük İstatistik & Sağlık Taraması
+Uygulamayı açtıktan sonra **Bağlan** butonuna basmanız yeterlidir. Arka plan servisi hazırlanır, hattınıza uygun DoH ve DPI stratejisi seçilir. Üst çubuktan **Terimler Sözlüğü** ve **4 dil seçici**ye, ana ekrandan **7 Günlük Özet İstatistik** ve **GSBWiFi** çubuğuna tek tıkla erişebilirsiniz.
 
 <p align="center">
   <img src="docs/images/screen-home.png" alt="Sieve Ana Sayfa ve Sağlık Taraması" width="96%" />
 </p>
 
 ### 2. Siteler, Hazır Paketler & Eksik CDN Yakalayıcı
-Discord, Roblox, Instagram, MediaFire, GoFile gibi hazır paketleri tek anahtarla açıp kapatabilir, kendi domainlerinizi wildcard desteğiyle ekleyebilirsiniz. Bir site yarım veya görselsiz açılıyorsa **Son 30 sn DNS Akışını Tara** butonu eksik CDN adreslerini otomatik yakalayıp tek tıkla eklemenizi sağlar.
+Discord, Roblox, Instagram, MediaFire, GoFile gibi hazır paketleri tek anahtarla açıp kapatabilir, kendi domain gruplarınızı wildcard ve `always_relay` desteğiyle yönetebilirsiniz.
 
 <p align="center">
   <img src="docs/images/screen-sites.png" alt="Sieve Siteler ve Eksik CDN Yakalayıcı" width="96%" />
 </p>
 
 ### 3. Windows Hotspot Paylaşımı (Telefon & Tablet İçin)
-**Hotspot Paylaşım** sekmesindeki anahtarı açtığınızda Sieve:
-1. Kapalıysa önce **Sieve korumasını otomatik başlatır**,
-2. Yerel paylaşım geçidini ve güvenlik kurallarını hazırlar,
-3. **Windows Mobil Etkin Nokta (Hotspot)** ayar penceresini otomatik açar.
-
-Ardından telefonunuzla ekrandaki **QR kodu** okutarak iOS profilini veya Android PAC/Proxy ayarını saniyeler içinde uygulayabilirsiniz.
+**Hotspot Paylaşım** sekmesindeki anahtarı açtığınızda Sieve yerel paylaşım geçidini hazırlar ve ekrandaki **QR kod** ile iOS `.mobileconfig` veya Android PAC/Proxy kurulumunu saniyeler içinde tamamlar.
 
 <p align="center">
   <img src="docs/images/screen-hotspot.png" alt="Sieve Windows Hotspot Paylaşımı ve QR Kurulum" width="96%" />
 </p>
 
 ### 4. Sanal LAN & Oyun Odası (Hamachi / Radmin Alternatifi)
-Sanal ağ sürücüsü kurmadan (Vanguard/EAC güvenli) tek tıkla şifreli oyun odası kurabilir, UPnP ile portu otomatik açıp oluşan `sieve-lan://...` davet kodunu arkadaşlarınla paylaşabilirsin.
+Sanal ağ sürücüsü kurmadan (Vanguard/EAC güvenli) tek tıkla `ChaCha20-Poly1305` şifreli oyun odası kurabilir, UPnP ile portu otomatik açıp `sieve-lan://...` davet kodunu paylaşabilirsiniz.
 
 <p align="center">
   <img src="docs/images/screen-lan.png" alt="Sieve Sanal LAN Oyun Odası" width="96%" />
 </p>
 
-### 5. DNS, Anti-Cheat Kalkanı & Tam Şeffaf Canlı Akış
-Şifreli DNS (DoH/DoT) sağlayıcınızı seçip ping testi yapabilir, Anti-Cheat / Banka hariç tutma kalkanını ve `.exe` bazlı hariç tutma listesini yönetebilir, canlı akıştan hangi siteye hangi stratejinin uygulandığını şeffaf biçimde izleyebilirsiniz.
+### 5. DNS, 27 DNS Hız Testi, DNS Sızıntı & Wi-Fi Güvenlik Denetimi
+27 DNS sağlayıcısını ölçüp tek tıkla uygulayabilir, `bash.ws` ile DNS sızıntı testi ve halka açık Wi-Fi MITM/Hijack denetimi yapabilir, Anti-Cheat / Banka kalkanını ve canlı akışı şeffaf biçimde izleyebilirsiniz.
 
 <p align="center">
   <img src="docs/images/screen-dns.png" alt="Sieve DNS, Anti-Cheat Kalkanı ve Canlı Akış" width="96%" />
@@ -151,7 +201,7 @@ Sanal ağ sürücüsü kurmadan (Vanguard/EAC güvenli) tek tıkla şifreli oyun
 ## GSBWiFi (KYK Yurt Ağı) ile Kullanım
 
 1. Yurt ağına bağlanın ve ana sayfada **GSBWiFi’yi kur** seçeneğine basın. Giriş istenirse **GSB girişi** ile resmi portalı açıp oturum açtıktan sonra **Tekrar dene** deyin (Sieve portal parolanızı asla almaz).
-2. Sieve üç sağlayıcıya üçer DNS sorgusu gönderip yanıt sayısı ve ortanca gecikmeye göre en iyisini seçer. Akıllı Otomatik, Dengeli, DoT yedeği ve Windows otomatik proxy ayarı etkinleşir; diğer uygulamaların DNS ayarı korunur.
+2. Sieve sağlayıcıları ölçüp en hızlısını seçer; Akıllı Otomatik, Dengeli, DoT yedeği ve Windows otomatik proxy ayarı etkinleşir.
 3. İsteğe bağlı **Hızı ölç** (~4 MB) ile doğrudan ve Sieve üzerinden kısa HTTPS indirme hızını karşılaştırabilirsiniz.
 4. Başka bir ağa geçtiğinizde **Geri al** butonu önceki ayarlarınızı eksiksiz geri yükler.
 
@@ -162,56 +212,18 @@ Sanal ağ sürücüsü kurmadan (Vanguard/EAC güvenli) tek tıkla şifreli oyun
 Sieve, antivirüs yanlış alarmlarını (false positive) en aza indirmek için sıfır child shell süreci, packer/obfuscator kullanmama ve tam PE kimlik bilgileri ilkeleriyle derlenir. Kurulum dosyasının bütünlüğünü her sürümde yayınlanan `SHA256SUMS.txt` ile doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\SieveSetup-v1.1.exe -Algorithm SHA256
+Get-FileHash .\SieveSetup-v1.0.0.exe -Algorithm SHA256
+# 58221850c4d4f8e9393299e11a516d779560bde7516336e100ee23c37cc80c26
 ```
 
 | Tarama Platformu | Kapsam | Durum |
 | :--- | :--- | :--- |
-| **VirusTotal** | 62 antivirüs motoru | **60 / 62 Temiz** *(Bitdefender, Microsoft Defender, Kaspersky, ESET, CrowdStrike, Malwarebytes, SentinelOne temiz; 2 küçük ML motoru imzasız Inno Setup uyarısı)* |
+| **VirusTotal** | 62 antivirüs motoru | **60 / 62 Temiz** *(Bitdefender, Microsoft Defender, Kaspersky, ESET, CrowdStrike, Malwarebytes, SentinelOne temiz)* |
 | **MetaDefender Cloud (OPSWAT)** | 21 kurumsal tarama motoru | **20 / 21 Motor Temiz** *(Bitdefender, ESET, Avira, SentinelOne, Sophos, Trellix, OPSWAT AI temiz)* |
 | **SignPath Foundation Kod İmzalama** | Dijital sertifika | *Açık kaynak başvuru aşamasında — onay sonrası tüm ikililer ve kurulum dosyası imzalı yayınlanacak* |
 | **Microsoft Defender (WDSI)** | Resmi Microsoft incelemesi | *SignPath imzalı sürüm ile gönderim yapılacaktır* |
 
 Kod imzalama (SignPath Foundation) ve antivirüs şeffaflık mimarimizin teknik ayrıntıları için [docs/SIGNPATH.md](docs/SIGNPATH.md) ve [NASIL-CALISIR.md](NASIL-CALISIR.md) belgelerine göz atabilirsiniz.
-
----
-
-## Açık Kaynak Uygulamalara Körü Körü Güvenmeyin: Yapay Zeka ile Kendi Denetiminizi Yapın!
-
-Bir yazılımın **"açık kaynak"** olması, tek başına güvenli olduğu anlamına gelmez. Çünkü kullanıcıların büyük çoğunluğu kodu indirip okumaz; kötü niyetli bir geliştirici bunu bildiği için kodun arasına gizli bir veri toplayıcı veya arka kapı saklayabilir.
-
-**Biz kimsenin bize körü körüne güvenmesini istemiyoruz.** Yazılım bilginiz olmasa bile, günümüzdeki yapay zeka araçlarıyla (ChatGPT, Claude, Gemini vb.) bu projenin — veya internette bulduğunuz herhangi bir açık kaynak aracın — gerçekten temiz olup olmadığını **5 dakikada kendiniz denetleyebilirsiniz:**
-
-### Adım 1: Kaynak Kodu İndirin
-Bu GitHub sayfasının sağ üstündeki yeşil **`<> Code`** butonuna tıklayıp **`Download ZIP`** seçeneğiyle tüm kaynak kodu bilgisayarınıza indirin ve klasöre çıkarın.
-
-### Adım 2: Kodu Bir Yapay Zekaya Yükleyin
-Kullandığınız yapay zeka aracına (ChatGPT, Claude, Gemini, Cursor, Antigravity vb.) indirdiğiniz ZIP dosyasını veya özellikle şu klasörlerdeki kaynak dosyalarını yükleyin:
-- `crates/sieve-core/src/` (tüm ağ, DNS, proxy ve Windows ayar kodları)
-- `crates/sieve-service/src/` (arka plan Windows servisi)
-- `crates/sieve-ui/src/` ve `crates/sieve-ui/ui/index.html` (arayüz ve köprü komutları)
-- `.github/workflows/build-release.yml` (yayınlanan `.exe` dosyalarının nasıl derlendiği)
-
-### Adım 3: Aşağıdaki Denetim İstemini (Prompt) Yapıştırın
-
-```text
-Bu açık kaynak Windows projesinin kaynak kodunu bir güvenlik denetçisi gibi incele.
-Bana teknik olmayan, net ve dürüst bir dille şu 7 sorunun cevabını kanıtlarıyla (dosya adı ve satır belirterek) ver:
-
-1. Veri sızdırma / Telemetri: Bilgisayarımdan herhangi bir kişisel veri, tarama geçmişi, şifre, dosya veya istatistik dışarıdaki bir sunucuya gönderiliyor mu?
-2. Gizli sunucu / Arka kapı: Kodda şüpheli IP adresleri, bilinmeyen domainler, uzak kontrol (RAT/C2) veya gizli ağ bağlantıları var mı?
-3. TLS / Şifre kırma (MITM): Windows'a kök sertifika (Root CA) yüklüyor mu veya HTTPS trafiğimin içeriğini çözüyor mu?
-4. Gizli kabuk komutları: Arka planda gizlice powershell.exe, cmd.exe, netsh.exe veya harici zararlı komutlar çalıştırıyor mu?
-5. Dosya ve sistem erişimi: Hangi klasörlere, kayıt defteri (Registry) anahtarlarına ve ağ ayarlarına dokunuyor? Kaldırıldığında bunları temizliyor mu?
-6. Gizlenmiş (obfuscated) kod: Okunması bilerek zorlaştırılmış, şifrelenmiş veya şüpheli ikili (binary) veri var mı?
-7. Genel sonuç: Bu kodu kendi kişisel bilgisayarıma kurmam güvenli mi? Riskli gördüğün tek bir satır bile varsa göster.
-```
-
-> **İpucu — İndirdiğiniz `.exe` gerçekten bu koddan mı üretildi?**
-> GitHub Releases sayfasından indirdiğiniz `SieveSetup-v1.1.exe` dosyasının bu kaynak kodla birebir aynı olduğundan emin olmak için:
-> - **Actions** sekmesinden ilgili sürümün derleme kaydını kontrol edebilir,
-> - `SHA256SUMS.txt` dosyasındaki hash değerini `Get-FileHash` komutuyla karşılaştırabilir,
-> - Veya aşağıda anlatıldığı gibi `cargo build --release --workspace` komutuyla **kendi bilgisayarınızda sıfırdan derleyebilirsiniz.**
 
 ---
 
@@ -234,24 +246,19 @@ cargo build --release --workspace
 - Windows **Ayarlar → Uygulamalar** üzerinden Sieve'i kaldırdığınızda servis durdurulur; DNS, PAC ve güvenlik duvarı kuralları otomatik temizlenir.
 - Acil kurtarma için Başlat Menüsü → **Sieve - Acil DNS Sıfırla** (`sieve-service.exe --restore-dns`) kısayolunu çalıştırabilirsiniz.
 
-## Projeyi Destekle
+## Projeyi Destekle & Geri Bildirim
 
-Sieve tamamen ücretsiz ve açık kaynaklıdır. İşine yaradıysa bir kahve ısmarlayarak gelişimine destek olabilirsin:
+Sieve tamamen ücretsiz ve açık kaynaklıdır. İşine yaradıysa bir kahve ısmarlayabilir veya GitHub Issues üzerinden öneri/hata bildirebilirsin:
 
 <p>
   <a href="https://buymeacoffee.com/bykyo">
-    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-buymeacoffee.com%2Fbykyo-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-buymeacoffee.com%2Fbykyo-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=0D0D0F&labelColor=0D0D0F" alt="Buy Me a Coffee" />
+  </a>
+  <a href="https://github.com/conquERROR76/sieve/issues">
+    <img src="https://img.shields.io/badge/GitHub-%C3%96neri%20%2F%20Geri%20Bildirim-18181D?style=for-the-badge&logo=github&logoColor=FFDD00&labelColor=0D0D0F" alt="GitHub Öneri ve Geri Bildirim" />
   </a>
 </p>
 
 ## Code Signing Policy
 
 Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-- **Build & Signing Pipeline:** Official release binaries (`sieve-service.exe`, `sieve-ui.exe`, and `SieveSetup-v1.1.exe`) are built exclusively via GitHub Actions ([.github/workflows/build-release.yml](.github/workflows/build-release.yml)) directly from this public repository.
-- **Roles:** Committers, Reviewers, and Approvers: [@conquERROR76](https://github.com/conquERROR76) (project maintainer).
-- **Privacy Policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. No telemetry, analytics, or crash reports are collected. TLS traffic is never decrypted (no MITM / Root CA).
-
-## Lisans
-
-[MIT](LICENSE)
