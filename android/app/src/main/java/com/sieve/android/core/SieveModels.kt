@@ -105,6 +105,7 @@ data class AndroidConfigModel(
     val adBlockEnabled: Boolean = true,
     val kykMode: Boolean = false,
     val autoKykDetect: Boolean = true,
+    val eduroamGamingMode: Boolean = false,
     val blockQuic: Boolean = true,
     val ipv6Enabled: Boolean = true,
     val bootAutoStart: Boolean = false,
@@ -139,6 +140,7 @@ data class AndroidConfigModel(
         effectiveIspOverride: String? = null,
         effectiveKykOverride: Boolean? = null,
         campusEduroamMode: Boolean = false,
+        eduroamGamingOverride: Boolean? = null,
         hotspotBindIp: String = "",
         hotspotPrefixLen: Int = 24,
         hotspotBindSubnets: List<Pair<String, Int>> = emptyList(),
@@ -156,6 +158,7 @@ data class AndroidConfigModel(
         obj.put("ad_block_enabled", adBlockEnabled)
         obj.put("kyk_mode", effectiveKykOverride ?: kykMode)
         obj.put("campus_eduroam_mode", campusEduroamMode)
+        obj.put("eduroam_gaming_mode", eduroamGamingOverride ?: eduroamGamingMode)
         obj.put("block_quic", blockQuic)
         obj.put("ipv6_enabled", ipv6Enabled)
         obj.put("enabled_pack_ids", JSONArray(enabledPackIds))

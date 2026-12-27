@@ -39,9 +39,14 @@ object SievePrefs {
     // e-Devlet & Kamu: HER ZAMAN doğrudan bağlanır, asla etkilenmez
     val GOV_PACKAGES: Set<String> = setOf(
         "tr.gov.turkiye.edevlet.kapisi",
+        "tr.gov.turkiye.edevlet.kapisi.yurtdisi",
         "tr.gov.saglik.enabiz",
         "tr.gov.saglik.mhrs",
         "tr.gov.gib.ivd",
+        "tr.gov.uyap.vatandas",
+        "tr.gov.sgk.mobil",
+        "tr.gov.icisleri.nvi.kimlikdogrulama",
+        "tr.gov.nvi.kimlikdogrulama",
     )
 
     // Türk Bankaları & Fintek: Banka Kalkanı açıkken Şifreli DoH + Sıfır DPI (veya BYO Tünel) ile korunur
@@ -204,6 +209,7 @@ object SievePrefs {
         o.put("ad_block_enabled", cfg.adBlockEnabled)
         o.put("kyk_mode", cfg.kykMode)
         o.put("auto_kyk_detect", cfg.autoKykDetect)
+        o.put("eduroam_gaming_mode", cfg.eduroamGamingMode)
         o.put("block_quic", cfg.blockQuic)
         o.put("ipv6_enabled", cfg.ipv6Enabled)
         o.put("boot_auto_start", cfg.bootAutoStart)
@@ -299,6 +305,7 @@ object SievePrefs {
                 adBlockEnabled = o.optBoolean("ad_block_enabled", true),
                 kykMode = o.optBoolean("kyk_mode", false),
                 autoKykDetect = o.optBoolean("auto_kyk_detect", true),
+                eduroamGamingMode = o.optBoolean("eduroam_gaming_mode", false),
                 blockQuic = o.optBoolean("block_quic", true),
                 ipv6Enabled = o.optBoolean("ipv6_enabled", true),
                 bootAutoStart = o.optBoolean("boot_auto_start", false),

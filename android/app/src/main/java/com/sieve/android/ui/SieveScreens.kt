@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -46,8 +47,10 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCode2
@@ -60,6 +63,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VpnLock
@@ -151,6 +155,7 @@ fun HomeTab(
     isAuditingWifi: Boolean,
     onToggleVpn: () -> Unit,
     onUpdateConfig: (AndroidConfigModel) -> Unit,
+    onUpdateConfigAndRebuildTun: (AndroidConfigModel) -> Unit = onUpdateConfig,
     onRequestBatteryWhitelist: () -> Unit,
     onAuditWifiSecurity: () -> Unit,
     autoKykActiveOverride: Boolean = false,
@@ -525,6 +530,72 @@ fun HomeTab(
                         checked = crisisOn,
                         onCheckedChange = { enabled ->
                             onUpdateConfig(config.copy(socialMediaCrisisMode = enabled))
+                        }
+                    )
+                }
+            }
+        }
+
+        // Eduroam / Campus Gaming Mode Card
+        item {
+            val gameOn = config.eduroamGamingMode
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onUpdateConfigAndRebuildTun(config.copy(eduroamGamingMode = !gameOn))
+                    },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (gameOn) SievePurple.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    if (gameOn || autoEduroamActive) SievePurple.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SportsEsports,
+                        contentDescription = null,
+                        tint = if (gameOn || autoEduroamActive) SievePurple else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = lang.pick(
+                                "Eduroam / Kampüs Oyun Modu",
+                                "Eduroam / Campus Gaming Mode",
+                                "وضع ألعاب Eduroam / الجامعة",
+                                "Игровой режим Eduroam / Кампус"
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = if (gameOn) SievePurple else MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = lang.pick(
+                                "Oyunları Sieve'e dahil eder, kampüs FortiGate DPI + DNS engelini aşar. Üniversite UDP portlarını kesiyorsa Ayarlar → Özel Tünel'e port-443 VLESS/SOCKS5 bağla (TCP+UDP destekli).",
+                                "Routes games through Sieve to bypass campus FortiGate DPI & DNS blocks. If your university blocks UDP ports at L4, connect a port-443 VLESS/SOCKS5 tunnel in Settings (TCP+UDP).",
+                                "يمرّر الألعاب عبر Sieve لتجاوز حظر DPI و DNS الجامعي. إذا حظرت الجامعة منافذ UDP، اربط نفق VLESS/SOCKS5 بمنفذ 443 في الإعدادات (يدعم TCP+UDP).",
+                                "Проводит игры через Sieve для обхода DPI и DNS Eduroam. Если кампус режет UDP-порты, подключите туннель VLESS/SOCKS5:443 в Настройках (TCP+UDP)."
+                            ),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = gameOn,
+                        onCheckedChange = { enabled ->
+                            onUpdateConfigAndRebuildTun(config.copy(eduroamGamingMode = enabled))
                         }
                     )
                 }
@@ -1615,6 +1686,8 @@ fun LiveTab(
     onAllowAdDomain: (String) -> Unit,
     onBlockAdDomain: (String) -> Unit,
     onClearLogs: () -> Unit,
+    diagLogFileCount: Int = 0,
+    onOpenPastLogs: () -> Unit = {},
 ) {
     val lang = strings.lang
     var testInput by remember { mutableStateOf("discord.com") }
@@ -2191,25 +2264,46 @@ fun LiveTab(
 
         // Live Traffic Stream / System Logs Toggle Header
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !showLogsMode,
-                        onClick = { showLogsMode = false },
-                        label = { Text("${strings.liveTrafficTab} (${status.recentTraffic.size})", fontSize = 11.sp) }
-                    )
-                    FilterChip(
-                        selected = showLogsMode,
-                        onClick = { showLogsMode = true },
-                        label = { Text("${strings.liveLogsTab} (${status.recentLogs.size})", fontSize = 11.sp) }
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !showLogsMode,
+                            onClick = { showLogsMode = false },
+                            label = { Text("${strings.liveTrafficTab} (${status.recentTraffic.size})", fontSize = 11.sp) }
+                        )
+                        FilterChip(
+                            selected = showLogsMode,
+                            onClick = { showLogsMode = true },
+                            label = { Text("${strings.liveLogsTab} (${status.recentLogs.size})", fontSize = 11.sp) }
+                        )
+                    }
+                    IconButton(onClick = onClearLogs) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = lang.pick("Temizle", "Clear", "مسح", "Очистить"))
+                    }
                 }
-                IconButton(onClick = onClearLogs) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = lang.pick("Temizle", "Clear", "مسح", "Очистить"))
+                OutlinedButton(
+                    onClick = onOpenPastLogs,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = lang.pick(
+                            "Eski Günlerin Loglarını Gör" + (if (diagLogFileCount > 0) " ($diagLogFileCount gün · Download/SieveLog)" else " (Download/SieveLog)"),
+                            "View Past Days' Logs" + (if (diagLogFileCount > 0) " ($diagLogFileCount days · Download/SieveLog)" else " (Download/SieveLog)"),
+                            "عرض سجلات الأيام السابقة" + (if (diagLogFileCount > 0) " ($diagLogFileCount يوم · Download/SieveLog)" else " (Download/SieveLog)"),
+                            "Журналы за прошлые дни" + (if (diagLogFileCount > 0) " ($diagLogFileCount дн. · Download/SieveLog)" else " (Download/SieveLog)")
+                        ),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -2729,10 +2823,10 @@ fun SettingsTab(
             ) {
                 Text(
                     text = lang.pick(
-                        "Kendi vless://, https://, http:// veya socks5:// sunucunu bağlayabilirsin. e-Devlet doğrudan çıkar.",
-                        "Connect your own vless://, https://, http:// or socks5:// server. e-Gov apps bypass directly.",
-                        "اربط خادمك الخاص عبر vless:// أو https:// أو http:// أو socks5://. التطبيقات الحكومية تتصل مباشرة.",
-                        "Подключите свой сервер vless://, https://, http:// или socks5://. Госсервисы идут напрямую."
+                        "Kendi vless://, https://, http:// veya socks5:// sunucunu bağlayabilirsin. vless:// ve socks5:// tam TCP+UDP destekler (Eduroam oyunları için ideal). e-Devlet her zaman doğrudan çıkar.",
+                        "Connect your own vless://, https://, http:// or socks5:// server. vless:// and socks5:// support full TCP+UDP (ideal for Eduroam gaming). e-Gov apps always bypass directly.",
+                        "اربط خادمك الخاص عبر vless:// أو https:// أو http:// أو socks5://. يدعم vless:// و socks5:// بروتوكولي TCP+UDP بالكامل (مثالي لألعاب Eduroam). التطبيقات الحكومية تتصل مباشرة.",
+                        "Подключите свой сервер vless://, https://, http:// или socks5://. vless:// и socks5:// поддерживают TCP+UDP (идеально для игр в Eduroam). Госсервисы идут напрямую."
                     ),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3641,10 +3735,10 @@ private fun DiagnosticLogsSettingsCard(
                 )
                 Text(
                     text = lang.pick(
-                        "Mahrem Kayıt Garantisi: Alan adları, URL'ler, IP adresleri, Wi-Fi adları ve tüm kişisel veriler asla kaydedilmez / otomatik maskelenir. Kayıtlar yalnızca cihazda tutulur (en fazla 14 gün); siz paylaşmadıkça dışarı çıkmaz.",
-                        "Privacy Guarantee: Domain names, URLs, IP addresses, Wi-Fi names, and secrets are never recorded / auto-masked. Stored locally only (max 14 days); never leaves your device unless you share it.",
-                        "ضمان الخصوصية: لا يتم تسجيل أسماء النطاقات أو الروابط أو عناوين IP أو أسماء الواي فاي أبداً. تُحفظ محلياً فقط (14 يوماً كحد أقصى) ولا تغادر جهازك إلا بمشاركتك.",
-                        "Гарантия приватности: домены, URL, IP-адреса, имена Wi-Fi и секреты никогда не записываются и маскируются автоматически. Хранится только на устройстве (до 14 дней)."
+                        "Mahrem Kayıt Garantisi: Alan adları, URL'ler, IP adresleri, Wi-Fi adları ve tüm kişisel veriler asla kaydedilmez / otomatik maskelenir. Gün gün Download/SieveLog klasöründe (en fazla 30 gün) tutulur; siz paylaşmadıkça dışarı çıkmaz.",
+                        "Privacy Guarantee: Domain names, URLs, IP addresses, Wi-Fi names, and secrets are never recorded / auto-masked. Saved daily in Download/SieveLog (max 30 days); never leaves your device unless you share it.",
+                        "ضمان الخصوصية: لا يتم تسجيل النطاقات أو الروابط أو عناوين IP أو أسماء الواي فاي أبداً. تُحفظ يومياً في مجلد Download/SieveLog (حتى 30 يوماً) ولا تغادر جهازك إلا بمشاركتك.",
+                        "Гарантия приватности: домены, URL, IP-адреса, имена Wi-Fi и секреты не записываются. Сохраняются по дням в папке Download/SieveLog (до 30 дней)."
                     ),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurface
@@ -3674,17 +3768,29 @@ private fun DiagnosticLogsSettingsCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = lang.pick(
-                    "Depolama: $logSizeKb KB · $fileCount dosya",
-                    "Storage: $logSizeKb KB · $fileCount files",
-                    "التخزين: $logSizeKb KB · $fileCount ملفات",
-                    "Хранилище: $logSizeKb КБ · $fileCount файлов"
-                ),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = lang.pick(
+                        "Depolama: $logSizeKb KB · $fileCount gün",
+                        "Storage: $logSizeKb KB · $fileCount days",
+                        "التخزين: $logSizeKb KB · $fileCount يوم",
+                        "Хранилище: $logSizeKb КБ · $fileCount дн."
+                    ),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = lang.pick(
+                        "Klasör: ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} (gün gün kaydedilir)",
+                        "Folder: ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} (saved daily)",
+                        "المجلد: ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} (حفظ يومي)",
+                        "Папка: ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} (по дням)"
+                    ),
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (FieldTestLogger.writeFailed) {
                 Text(
                     text = lang.pick("Yazma hatası", "Write error", "خطأ كتابة", "Ошибка записи"),
@@ -3700,6 +3806,17 @@ private fun DiagnosticLogsSettingsCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
+                onClick = onViewLogs,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    lang.pick("Eski Günlerin Loglarını Gör", "View Past Days' Logs", "سجلات الأيام السابقة", "Прошлые дни"),
+                    fontSize = 12.sp
+                )
+            }
+            OutlinedButton(
                 onClick = onShareReport,
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -3715,17 +3832,6 @@ private fun DiagnosticLogsSettingsCard(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text("WhatsApp", fontSize = 12.sp)
-            }
-            OutlinedButton(
-                onClick = onViewLogs,
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    lang.pick("Logları İncele", "View Logs", "عرض السجلات", "Просмотр"),
-                    fontSize = 12.sp
-                )
             }
             OutlinedButton(
                 onClick = onMarkIssue,
@@ -3996,10 +4102,10 @@ fun DiagnosticLogsViewerDialog(
                         "فشلت الكتابة. تحقق من مساحة التخزين.",
                         "Ошибка записи. Проверьте свободное место."
                     ) else lang.pick(
-                        "Paylaşmadan önce tam içeriği buradan inceleyebilirsin. Alan adları ve kişisel bilgiler gizlidir.",
-                        "Inspect exact contents before sharing. Domains and personal info are masked.",
-                        "يمكنك فحص المحتوى الكامل قبل المشاركة. النطاقات والمعلومات الشخصية مخفية.",
-                        "Проверьте содержимое перед отправкой. Домены и личные данные скрыты."
+                        "Günlük kayıtlar otomatik olarak ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} klasöründe saklanır. Aşağıdan istediğin günü seçip inceleyebilirsin.",
+                        "Daily logs are automatically saved in ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY}. Pick any day below to inspect.",
+                        "تُحفظ السجلات اليومية تلقائياً في ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY}. اختر أي يوم أدناه للفحص.",
+                        "Ежедневные журналы сохраняются в ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY}. Выберите любой день ниже."
                     ),
                     fontSize = 11.sp,
                     color = if (FieldTestLogger.writeFailed) SieveRed else MaterialTheme.colorScheme.onSurfaceVariant
@@ -4026,15 +4132,49 @@ fun DiagnosticLogsViewerDialog(
                         )
                     }
                 } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    val todayStr = remember { java.time.LocalDate.now().toString() }
+                    val yesterdayStr = remember { java.time.LocalDate.now().minusDays(1).toString() }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        files.take(7).forEach { info ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.FolderOpen,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} · ${files.size} " + lang.pick("gün", "days", "يوم", "дн."),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Text(
+                            text = lang.pick("← Kaydır →", "← Scroll →", "← مرر →", "← Листайте →"),
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(files, key = { it.fileName }) { info ->
+                            val friendly = when (info.dateLabel) {
+                                todayStr -> lang.pick("Bugün", "Today", "اليوم", "Сегодня") + " · ${info.dateLabel}"
+                                yesterdayStr -> lang.pick("Dün", "Yesterday", "أمس", "Вчера") + " · ${info.dateLabel}"
+                                else -> info.dateLabel
+                            }
                             FilterChip(
                                 selected = selectedFile?.fileName == info.fileName,
                                 onClick = { onSelectFile(info) },
-                                label = { Text("${info.dateLabel} (${info.sizeKb} KB)", fontSize = 11.sp) }
+                                label = { Text("$friendly (${info.sizeKb} KB)", fontSize = 11.sp) }
                             )
                         }
                     }

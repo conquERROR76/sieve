@@ -37,6 +37,7 @@ object SieveNative {
     external fun nativeEnableFieldEvents()
     external fun nativeSetFieldEventsEnabled(enabled: Boolean)
     external fun nativeDrainFieldEvents(): String
+    external fun nativeSetVpnService(service: Any?)
     external fun nativeInit(dataDir: String)
     external fun nativeStartVpn(tunFd: Int, configJson: String): Boolean
     external fun nativeStopVpn()

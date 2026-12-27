@@ -35,6 +35,8 @@ const GOV_ONLY_DOMAINS: &[&str] = &[
     "pol.tr",
     "tsk.tr",
     "turkiye.gov.tr",
+    "e-devlet.gov.tr",
+    "turksat.com.tr",
 ];
 
 const BANK_ONLY_DOMAINS: &[&str] = &[
@@ -117,6 +119,8 @@ pub struct AndroidConfig {
     pub kyk_mode: bool,
     #[serde(default)]
     pub campus_eduroam_mode: bool,
+    #[serde(default)]
+    pub eduroam_gaming_mode: bool,
     #[serde(default = "default_true")]
     pub block_quic: bool,
     #[serde(default = "default_true")]
@@ -172,6 +176,7 @@ impl Default for AndroidConfig {
             ad_block_enabled: true,
             kyk_mode: false,
             campus_eduroam_mode: false,
+            eduroam_gaming_mode: false,
             block_quic: true,
             ipv6_enabled: true,
             enabled_pack_ids: default_packs,
@@ -346,7 +351,10 @@ impl AndroidEngine {
 
     pub fn apply_config(&self, mut cfg: AndroidConfig) {
         let campus_or_dorm = cfg.kyk_mode || cfg.campus_eduroam_mode;
-        let effective_isp = if cfg.kyk_mode {
+        let effective_isp = if cfg.kyk_mode
+            || ((cfg.campus_eduroam_mode || cfg.eduroam_gaming_mode)
+                && cfg.isp_preset == IspPreset::Auto)
+        {
             IspPreset::GsbWifi
         } else {
             cfg.isp_preset
@@ -423,6 +431,11 @@ impl AndroidEngine {
         let mut sieve_cfg = SieveConfig::default();
         sieve_cfg.social_media_crisis_mode = cfg.social_media_crisis_mode;
         sieve_cfg.custom_groups = cfg.custom_groups.clone();
+        // On Eduroam / Campus Gaming Mode, allow DPI bypass for game domains (Riot, Steam, Epic, EA, etc.)
+        // while keeping Turkish banks, e-Devlet, and captive portals strictly protected.
+        sieve_cfg.exclusion_shield.protect_anticheat_games = !cfg.eduroam_gaming_mode;
+        sieve_cfg.exclusion_shield.protect_banks_gov = true;
+        self.shield.update_from_config(&sieve_cfg.exclusion_shield);
         for p in &mut sieve_cfg.profiles {
             p.enabled = cfg.enabled_pack_ids.iter().any(|id| id == &p.id);
         }
@@ -530,9 +543,32 @@ impl AndroidEngine {
             .collect()
     }
 
+    pub fn local_dns_ips(&self) -> Vec<IpAddr> {
+        self.current_config()
+            .local_dns_servers
+            .iter()
+            .filter_map(|s| s.trim().parse::<IpAddr>().ok())
+            .filter(|ip| {
+                if ip.is_loopback() || ip.is_unspecified() {
+                    return false;
+                }
+                match ip {
+                    IpAddr::V4(v4) => *v4 != Ipv4Addr::new(10, 10, 0, 1),
+                    IpAddr::V6(v6) => {
+                        let seg = v6.segments();
+                        !(seg[0] == 0xfd00 && seg[1] == 0x51e7 && seg[7] == 1)
+                    }
+                }
+            })
+            .collect()
+    }
+
     pub fn is_ad_blocked_with_rules(&self, domain: &str) -> bool {
-        // Never accidentally break core X / Twitter login or timeline endpoints
+        // Never accidentally break Turkish e-Devlet/government or core X / Twitter endpoints
         let lower = domain.trim().to_ascii_lowercase();
+        if Self::is_gov_domain(&lower) {
+            return false;
+        }
         if matches!(
             lower.as_str(),
             "x.com" | "www.x.com" | "api.x.com" | "twitter.com" | "www.twitter.com" | "api.twitter.com" | "t.co"
@@ -597,7 +633,15 @@ impl AndroidEngine {
                 return true;
             }
         }
-        cfg.campus_eduroam_mode && matches_domain_or_subdomain(domain, "edu.tr")
+        if cfg.campus_eduroam_mode && matches_domain_or_subdomain(domain, "edu.tr") {
+            return true;
+        }
+        // Resolve Turkish e-Devlet/government domains via local Turkish ISP DNS first when not on untrusted public Wi-Fi
+        // (falls back immediately to DoH if local DNS fails).
+        if Self::is_gov_domain(domain) && !(cfg.public_wifi_shield_enabled && cfg.is_public_wifi_active) {
+            return true;
+        }
+        false
     }
 
     pub fn should_allow_local_campus_dns_fallback(&self, domain: &str) -> bool {
@@ -637,6 +681,44 @@ impl AndroidEngine {
         true
     }
 
+    /// Last-resort carrier/ISP local DNS fallback (with strict private/poisoned IP filtering)
+    /// when DoH + DoT + 1.1.1.1:53 + 8.8.8.8:53 all fail on cellular or trusted Wi-Fi.
+    /// Strictly blocked on untrusted public Wi-Fi, banks, custom DoH, or BYO tunnel.
+    pub fn should_allow_carrier_dns_fallback(&self, domain: &str) -> bool {
+        self.should_allow_plain_udp_dns_fallback(domain)
+    }
+
+    pub fn should_tunnel_udp_via_upstream(&self, dst_ip: IpAddr, dst_port: u16) -> Option<String> {
+        if dst_port == 53 {
+            return None;
+        }
+        let is_private_or_local = match dst_ip {
+            IpAddr::V4(v4) => {
+                v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_multicast()
+            }
+            IpAddr::V6(v6) => {
+                v6.is_loopback()
+                    || v6.is_multicast()
+                    || (v6.segments()[0] & 0xfe00) == 0xfc00
+                    || (v6.segments()[0] & 0xffc0) == 0xfe80
+            }
+        };
+        if is_private_or_local {
+            return None;
+        }
+        let cfg = self.config.read().unwrap_or_else(|e| e.into_inner());
+        let url = cfg.upstream_tunnel_url.trim();
+        if cfg.upstream_tunnel_enabled
+            && !url.is_empty()
+            && cfg.upstream_tunnel_mode == "all_except_gov"
+            && sieve_core::upstream_tunnel::supports_udp_tunnel(url)
+        {
+            Some(url.to_string())
+        } else {
+            None
+        }
+    }
+
     pub fn should_drop_udp_for_tunnel_leak(&self, dst_ip: IpAddr, dst_port: u16) -> bool {
         if dst_port == 53 {
             return false;
@@ -656,10 +738,12 @@ impl AndroidEngine {
             return false;
         }
         let cfg = self.config.read().unwrap_or_else(|e| e.into_inner());
+        let url = cfg.upstream_tunnel_url.trim();
         cfg.public_wifi_shield_enabled
             && cfg.upstream_tunnel_enabled
-            && !cfg.upstream_tunnel_url.trim().is_empty()
+            && !url.is_empty()
             && cfg.upstream_tunnel_mode == "all_except_gov"
+            && !sieve_core::upstream_tunnel::supports_udp_tunnel(url)
     }
 
     pub fn should_use_upstream_tunnel(&self, host: &str) -> Option<String> {
@@ -1266,5 +1350,32 @@ mod tests {
         assert!(eng.should_allow_local_campus_dns_fallback("example.com"));
         // Banks must NEVER fall back to plaintext local campus/dorm DNS
         assert!(!eng.should_allow_local_campus_dns_fallback("www.garantibbva.com.tr"));
+    }
+
+    #[test]
+    fn eduroam_gaming_edevlet_and_udp_tunnel_policies_work() {
+        let eng = AndroidEngine::new(None);
+        // e-Devlet is never adblocked and uses local DNS first on cellular/trusted Wi-Fi
+        assert!(!eng.is_ad_blocked_with_rules("www.turkiye.gov.tr"));
+        assert!(!eng.is_ad_blocked_with_rules("giris.e-devlet.gov.tr"));
+        assert!(eng.should_use_local_dns_first("www.turkiye.gov.tr"));
+        assert!(eng.should_allow_carrier_dns_fallback("google.com"));
+
+        // Eduroam gaming mode allows DPI bypass for game domains while preserving e-Devlet/bank exclusion
+        eng.apply_config(AndroidConfig {
+            eduroam_gaming_mode: true,
+            campus_eduroam_mode: true,
+            upstream_tunnel_enabled: true,
+            upstream_tunnel_url: "vless://11111111-2222-3333-4444-555555555555@relay.example.com:443?security=tls".into(),
+            upstream_tunnel_mode: "all_except_gov".into(),
+            ..Default::default()
+        });
+        assert!(!eng.shield.is_excluded("auth.riotgames.com"));
+        assert!(eng.shield.is_excluded("www.turkiye.gov.tr"));
+        assert!(eng.shield.is_excluded("www.garantibbva.com.tr"));
+        assert!(eng
+            .should_tunnel_udp_via_upstream(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 12000)
+            .is_some());
+        assert!(!eng.should_drop_udp_for_tunnel_leak(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 12000));
     }
 }

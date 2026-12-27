@@ -611,6 +611,7 @@ private fun SieveRootApp(
     val refreshDiagLogMeta: () -> Unit = {
         scope.launch {
             val (files, sizeKb) = withContext(Dispatchers.IO) {
+                FieldTestLogger.syncPublicLogsNow(context)
                 val f = FieldTestLogger.listDailyLogs(context)
                 f to FieldTestLogger.totalLogSizeKb(context)
             }
@@ -624,7 +625,7 @@ private fun SieveRootApp(
     }
 
     LaunchedEffect(selectedTab) {
-        if (selectedTab == 4) {
+        if (selectedTab == 3 || selectedTab == 4) {
             refreshDiagLogMeta()
         }
     }
@@ -1038,6 +1039,7 @@ private fun SieveRootApp(
                         isAuditingWifi = isAuditingWifi,
                         onToggleVpn = onToggleVpn,
                         onUpdateConfig = applyConfig,
+                        onUpdateConfigAndRebuildTun = applyConfigAndRebuildTun,
                         onRequestBatteryWhitelist = onRequestBatteryWhitelist,
                         onAuditWifiSecurity = {
                             if (isAuditingWifi) return@HomeTab
@@ -1257,7 +1259,12 @@ private fun SieveRootApp(
                                     SieveNative.nativeClearLogs()
                                 }
                             }
-                        }
+                        },
+                        diagLogFileCount = diagLogFileCount,
+                        onOpenPastLogs = {
+                            refreshDiagLogMeta()
+                            showDiagLogsDialog = true
+                        },
                     )
                     4 -> SettingsTab(
                         config = config,

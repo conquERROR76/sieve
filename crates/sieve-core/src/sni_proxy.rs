@@ -1459,13 +1459,7 @@ pub async fn connect_with_timeout(
     timeout: Duration,
 ) -> std::io::Result<TcpStream> {
     let addr = SocketAddr::new(ip, port);
-    match tokio::time::timeout(timeout, TcpStream::connect(addr)).await {
-        Ok(res) => res,
-        Err(_) => Err(std::io::Error::new(
-            std::io::ErrorKind::TimedOut,
-            "connect timeout",
-        )),
-    }
+    crate::net_protect::connect_protected_tcp(addr, timeout).await
 }
 
 /// Sends a TLS ClientHello using the selected driverless DPI evasion strategy.

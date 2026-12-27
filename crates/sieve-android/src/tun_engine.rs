@@ -1,28 +1,30 @@
 use crate::state::AndroidEngine;
 use sieve_core::config::{FallbackRelayConfig, IspPreset, RelayRoutingMode};
 use sieve_core::connect_proxy::relay_via_fallback;
-use sieve_core::diagnostics::query_udp_dns_single;
+use sieve_core::diagnostics::query_udp_dns_single_ip;
 use sieve_core::doh::{
     is_public_routable_ipv4, is_public_routable_ipv6, parse_a_records_unfiltered,
     parse_aaaa_records_unfiltered, skip_dns_name,
 };
 use sieve_core::log_bus::log_line;
 use sieve_core::matcher::is_captive_portal_domain;
+use sieve_core::net_protect::bind_protected_udp;
 use sieve_core::sni_proxy::{
-    connect_with_timeout, find_header_end, force_http_connection_close,
+    connect_happy_eyeballs, connect_with_timeout, find_header_end, force_http_connection_close,
     http_request_needs_streaming, is_isp_http_block_response, sanitize_log_host,
     send_client_hello, send_http_with_strategy, try_extract_http_host,
 };
 use sieve_core::strategies::HTTP_STRATEGIES;
 use sieve_core::tls_parser::{is_hello_retry_request, parse_client_hello_sni, wrap_tls_record};
+use sieve_core::upstream_tunnel::{relay_udp_via_socks5, relay_udp_via_vless};
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpStream, UdpSocket};
-use tokio::sync::mpsc;
+use tokio::net::TcpStream;
+use tokio::sync::{mpsc, watch};
 
 const MTU: usize = 1500;
 const MAX_IPV4_UDP_PAYLOAD: usize = MTU - 20 - 8; // 1472 bytes
@@ -352,10 +354,13 @@ mod unix_tun {
                             let eng = Arc::clone(&engine);
                             let tx = tun_write_tx.clone();
                             let w = Arc::clone(&wake);
+                            let mut srx = stop_rx.clone();
                             rt.spawn(async move {
-                                if let Some(resp_dns) =
-                                    handle_dns_query(&eng, &payload, dst_ip.is_ipv6()).await
-                                {
+                                let resp_opt = tokio::select! {
+                                    res = handle_dns_query(&eng, &payload, dst_ip.is_ipv6()) => res,
+                                    _ = wait_for_stop(&mut srx) => None,
+                                };
+                                if let Some(resp_dns) = resp_opt {
                                     if let Some(ip_pkt) = build_ip_udp_packet(
                                         dst_ip, dst_port, src_ip, src_port, &resp_dns,
                                     ) {
@@ -369,7 +374,7 @@ mod unix_tun {
                         } else if is_blocked_self_loop(dst_ip, dst_port)
                             || engine.should_drop_udp_for_tunnel_leak(dst_ip, dst_port)
                         {
-                            // Drop loopback/TUN self-loop and prevent public Wi-Fi WebRTC/UDP leaks under full BYO tunnel
+                            // Drop loopback/TUN self-loop and prevent public Wi-Fi WebRTC/UDP leaks under HTTP(S)-only BYO tunnel
                         } else {
                             let key = (src_ip, src_port);
                             let tx_opt = udp_flows.get(&key).cloned();
@@ -381,13 +386,30 @@ mod unix_tun {
                                 {
                                     udp_flows.remove(&key);
                                 }
-                            } else if udp_flows.len() < 128 {
-                                let (u_tx, u_rx) = mpsc::channel::<(IpAddr, u16, Vec<u8>)>(64);
+                            } else if udp_flows.len() < 256 {
+                                let (u_tx, u_rx) = mpsc::channel::<(IpAddr, u16, Vec<u8>)>(128);
                                 let _ = u_tx.try_send((dst_ip, dst_port, payload));
                                 udp_flows.insert(key, u_tx);
                                 let tun_tx = tun_write_tx.clone();
                                 let w = Arc::clone(&wake);
-                                rt.spawn(run_udp_relay(src_ip, src_port, u_rx, tun_tx, w));
+                                let eng = Arc::clone(&engine);
+                                let srx = stop_rx.clone();
+                                if let Some(tunnel_url) =
+                                    engine.should_tunnel_udp_via_upstream(dst_ip, dst_port)
+                                {
+                                    rt.spawn(run_udp_tunnel_relay(
+                                        eng,
+                                        tunnel_url,
+                                        src_ip,
+                                        src_port,
+                                        u_rx,
+                                        tun_tx,
+                                        w,
+                                        srx,
+                                    ));
+                                } else {
+                                    rt.spawn(run_udp_relay(src_ip, src_port, u_rx, tun_tx, w, srx));
+                                }
                             }
                         }
                     }
@@ -429,14 +451,20 @@ mod unix_tun {
 
                                 let eng = Arc::clone(&engine);
                                 let w = Arc::clone(&wake);
-                                rt.spawn(run_tcp_upstream(
-                                    eng,
-                                    dst_ip,
-                                    dst_port,
-                                    to_up_rx,
-                                    from_up_tx,
-                                    w,
-                                ));
+                                let mut srx = stop_rx.clone();
+                                rt.spawn(async move {
+                                    tokio::select! {
+                                        _ = run_tcp_upstream(
+                                            eng,
+                                            dst_ip,
+                                            dst_port,
+                                            to_up_rx,
+                                            from_up_tx,
+                                            w,
+                                        ) => {}
+                                        _ = wait_for_stop(&mut srx) => {}
+                                    }
+                                });
 
                                 // Poll immediately so smoltcp binds this SYN to the exact socket just added
                                 device.rx_queue.push_back(pkt.to_vec());
@@ -706,8 +734,12 @@ async fn run_tcp_upstream(
             return;
         };
 
+        let mut direct_sni_host: Option<String> = None;
         if let Some(sni_info) = parse_client_hello_sni(&first_buf) {
             let host = sanitize_log_host(&sni_info.host);
+            if !host.is_empty() {
+                direct_sni_host = Some(host.clone());
+            }
 
             // Layer 2: BYO Privacy Tunnel (VLESS / HTTPS / HTTP / SOCKS5) — e-Devlet always excluded
             if let Some(tunnel_url) = engine.should_use_upstream_tunnel(&host) {
@@ -745,7 +777,10 @@ async fn run_tcp_upstream(
                 let cfg_snap = engine.current_config();
                 // Never use OOB on Twitter/X to avoid triggering anti-bot / ID verification loops
                 let allow_oob = !is_twitter_x && cfg_snap.bypass_mode.allows_oob();
-                let is_gsb = cfg_snap.kyk_mode || cfg_snap.isp_preset == IspPreset::GsbWifi;
+                let is_gsb = cfg_snap.kyk_mode
+                    || cfg_snap.campus_eduroam_mode
+                    || cfg_snap.eduroam_gaming_mode
+                    || cfg_snap.isp_preset == IspPreset::GsbWifi;
 
                 // Twitter/X Compatibility Guard: always try clean, unmodified direct TLS first
                 // so Cloudflare/Arkose anti-bot never sees mutated ClientHellos unless X is actually blocked.
@@ -940,7 +975,9 @@ async fn run_tcp_upstream(
                     engine.record_traffic(&host, "direct", "direkt", 0);
                 }
             } else if !host.is_empty() {
-                if AndroidEngine::is_bank_domain(&host) {
+                if AndroidEngine::is_gov_domain(&host) {
+                    engine.record_traffic(&host, "direct", "gov_direct", 0);
+                } else if AndroidEngine::is_bank_domain(&host) {
                     engine.record_traffic(&host, "bank_safe", "doh_direct", 0);
                 } else {
                     engine.record_traffic(&host, "direct", "direkt", 0);
@@ -966,12 +1003,52 @@ async fn run_tcp_upstream(
             return;
         }
 
-        if let Ok(mut stream) = connect_with_timeout(dst_ip_addr, 443, Duration::from_secs(4)).await
-        {
+        // Direct/excluded TLS passthrough (e-Devlet, banks, whitelist-only domains):
+        // 1) Normalize multi-record ML-KEM ClientHello via `wrap_tls_record` so TLS framing is always valid.
+        // 2) If direct connect to `dst_ip_addr` fails (e.g. unreachable IPv6 on IPv4-only carrier),
+        //    resolve IPv4/IPv6 via DoH and retry with Happy Eyeballs!
+        let mut upstream_opt = connect_with_timeout(dst_ip_addr, 443, Duration::from_secs(4))
+            .await
+            .ok();
+        if upstream_opt.is_none() {
+            if let Some(ref host) = direct_sni_host {
+                let mut alt_ips: Vec<IpAddr> = engine
+                    .doh
+                    .resolve_a(host, false)
+                    .await
+                    .into_iter()
+                    .map(IpAddr::V4)
+                    .filter(|ip| *ip != dst_ip_addr)
+                    .collect();
+                if alt_ips.is_empty() {
+                    alt_ips = engine
+                        .doh
+                        .resolve_aaaa(host, false)
+                        .await
+                        .into_iter()
+                        .map(IpAddr::V6)
+                        .filter(|ip| *ip != dst_ip_addr)
+                        .collect();
+                }
+                if let Ok((s, _)) =
+                    connect_happy_eyeballs(&alt_ips, 443, Duration::from_secs(4)).await
+                {
+                    engine.record_traffic(host, "direct", "direct_v4_fb", 0);
+                    upstream_opt = Some(s);
+                }
+            }
+        }
+        if let Some(mut stream) = upstream_opt {
             let _ = stream.set_nodelay(true);
-            let ok1 = stream.write_all(&first_buf).await.is_ok();
+            let normalized = if first_buf.len() >= 5 && first_buf[0] == 0x16 {
+                wrap_tls_record(first_buf[1], first_buf[2], &first_buf[5..])
+            } else {
+                first_buf
+            };
+            let ok1 = stream.write_all(&normalized).await.is_ok();
             let ok2 = trailing.is_empty() || stream.write_all(&trailing).await.is_ok();
-            if ok1 && ok2 {
+            let ok3 = stream.flush().await.is_ok();
+            if ok1 && ok2 && ok3 {
                 pump_tcp_stream(stream, to_upstream, from_upstream, wake).await;
             }
         }
@@ -1733,23 +1810,25 @@ async fn handle_dns_query_raw(engine: &AndroidEngine, query: &[u8]) -> Option<Ve
         return Some(build_empty_noerror_dns_response(query));
     }
 
-    let local_dns = engine.local_dns_ipv4s();
+    let local_dns = engine.local_dns_ips();
 
-    // 2.5 Captive portal & Eduroam split-horizon .edu.tr local DNS fast-path
+    // 2.5 Captive portal, Turkish e-Devlet/gov.tr (on trusted/mobile nets), & Eduroam .edu.tr local DNS fast-path
     if !local_dns.is_empty() && engine.should_use_local_dns_first(&domain_lower) {
+        let allow_internal_ip = is_captive_portal_domain(&domain_lower)
+            || !AndroidEngine::is_gov_domain(&domain_lower);
         for dns_ip in local_dns.iter().take(2) {
             if let Some(resp) =
-                query_udp_dns_single(*dns_ip, 53, query, Duration::from_millis(900)).await
+                query_udp_dns_single_ip(*dns_ip, 53, query, Duration::from_millis(900)).await
             {
                 let rcode = resp.get(3).map(|b| b & 0x0F).unwrap_or(2);
-                if rcode != 2 {
+                if rcode != 2 && is_safe_campus_dns_response(&resp, allow_internal_ip) {
                     return Some(resp);
                 }
             }
         }
     }
 
-    // 3. DoH / DoT encrypted query
+    // 3. DoH / DoT encrypted query (IPv4 + IPv6 + protected Android socket fallback)
     let cache_key = if is_captive_portal_domain(&domain_lower) {
         None
     } else {
@@ -1767,7 +1846,7 @@ async fn handle_dns_query_raw(engine: &AndroidEngine, query: &[u8]) -> Option<Ve
             || sieve_core::matcher::matches_domain_or_subdomain(&domain_lower, "edu.tr");
         for dns_ip in local_dns.iter().take(2) {
             if let Some(resp) =
-                query_udp_dns_single(*dns_ip, 53, query, Duration::from_millis(1200)).await
+                query_udp_dns_single_ip(*dns_ip, 53, query, Duration::from_millis(1200)).await
             {
                 if is_safe_campus_dns_response(&resp, allow_internal_ip) {
                     return Some(resp);
@@ -1788,15 +1867,31 @@ async fn handle_dns_query_raw(engine: &AndroidEngine, query: &[u8]) -> Option<Ve
     for upstream in [
         SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(1, 1, 1, 1), 53)),
         SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(8, 8, 8, 8), 53)),
+        SocketAddr::V6(SocketAddrV6::new(
+            Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111),
+            53,
+            0,
+            0,
+        )),
+        SocketAddr::V6(SocketAddrV6::new(
+            Ipv6Addr::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888),
+            53,
+            0,
+            0,
+        )),
     ] {
-        if let Ok(sock) = UdpSocket::bind("0.0.0.0:0").await {
+        let bind_addr = if upstream.is_ipv6() {
+            "[::]:0"
+        } else {
+            "0.0.0.0:0"
+        };
+        if let Ok(sock) = bind_protected_udp(bind_addr).await {
             if sock.send_to(query, upstream).await.is_ok() {
                 let mut buf = vec![0u8; 2048];
                 if let Ok(Ok((n, from))) =
-                    tokio::time::timeout(Duration::from_millis(1200), sock.recv_from(&mut buf))
+                    tokio::time::timeout(Duration::from_millis(1000), sock.recv_from(&mut buf))
                         .await
                 {
-                    // Strictly validate source IP/port, TXID match, and QR=1 response bit
                     if from == upstream
                         && n >= 12
                         && buf[0] == query[0]
@@ -1811,7 +1906,137 @@ async fn handle_dns_query_raw(engine: &AndroidEngine, query: &[u8]) -> Option<Ve
         }
     }
 
+    // 6. Last-resort carrier/ISP local DNS fallback (Vodafone / cellular carriers that filter public DNS)
+    //    Strictly rejects poisoned/private IPs and never runs for banks, public Wi-Fi, custom DoH, or BYO tunnel.
+    if !local_dns.is_empty() && engine.should_allow_carrier_dns_fallback(&domain_lower) {
+        let allow_internal_ip = is_captive_portal_domain(&domain_lower);
+        for dns_ip in local_dns.iter().take(2) {
+            if let Some(resp) =
+                query_udp_dns_single_ip(*dns_ip, 53, query, Duration::from_millis(1200)).await
+            {
+                if is_safe_campus_dns_response(&resp, allow_internal_ip) {
+                    engine.record_traffic(&domain_lower, "dns", "dns_local_fb", 0);
+                    return Some(resp);
+                }
+            }
+        }
+    }
+
     None
+}
+
+async fn wait_for_stop(stop_rx: &mut watch::Receiver<bool>) {
+    if *stop_rx.borrow() {
+        return;
+    }
+    while stop_rx.changed().await.is_ok() {
+        if *stop_rx.borrow() {
+            return;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_udp_tunnel_relay(
+    engine: Arc<AndroidEngine>,
+    tunnel_url: String,
+    src_ip: IpAddr,
+    src_port: u16,
+    mut rx: mpsc::Receiver<(IpAddr, u16, Vec<u8>)>,
+    tun_tx: mpsc::Sender<Vec<u8>>,
+    wake: Arc<WakeFd>,
+    mut stop_rx: watch::Receiver<bool>,
+) {
+    if tunnel_url.starts_with("socks5://") {
+        let (to_tx, to_rx) = mpsc::channel::<(IpAddr, u16, Vec<u8>)>(128);
+        let (from_tx, mut from_rx) = mpsc::channel::<(IpAddr, u16, Vec<u8>)>(128);
+        let eng_c = Arc::clone(&engine);
+        let url_c = tunnel_url.clone();
+        let relay_task = tokio::spawn(async move {
+            let _ = relay_udp_via_socks5(&url_c, to_rx, from_tx, &eng_c.doh, 0).await;
+        });
+        loop {
+            tokio::select! {
+                _ = wait_for_stop(&mut stop_rx) => break,
+                msg = rx.recv() => {
+                    match msg {
+                        Some(pkt) => {
+                            if to_tx.send(pkt).await.is_err() {
+                                break;
+                            }
+                        }
+                        None => break,
+                    }
+                }
+                resp = from_rx.recv() => {
+                    match resp {
+                        Some((r_ip, r_port, data)) => {
+                            if let Some(ip_pkt) = build_ip_udp_packet(r_ip, r_port, src_ip, src_port, &data) {
+                                let _ = tun_tx.try_send(ip_pkt);
+                                wake.wake();
+                            }
+                        }
+                        None => break,
+                    }
+                }
+            }
+        }
+        relay_task.abort();
+        return;
+    }
+
+    // VLESS UDP (CMD=0x02): multiplexed per unique destination `(dst_ip, dst_port)` on this local UDP socket
+    let mut dest_flows: std::collections::HashMap<(IpAddr, u16), mpsc::Sender<Vec<u8>>> =
+        std::collections::HashMap::new();
+    let idle = Duration::from_secs(45);
+    loop {
+        tokio::select! {
+            _ = wait_for_stop(&mut stop_rx) => break,
+            msg = tokio::time::timeout(idle, rx.recv()) => {
+                match msg {
+                    Ok(Some((dst_ip, dst_port, payload))) => {
+                        if is_blocked_self_loop(dst_ip, dst_port) {
+                            continue;
+                        }
+                        dest_flows.retain(|_, tx| !tx.is_closed());
+                        let dkey = (dst_ip, dst_port);
+                        if let Some(tx) = dest_flows.get(&dkey) {
+                            let _ = tx.try_send(payload);
+                        } else if dest_flows.len() < 32 {
+                            let (to_tx, to_rx) = mpsc::channel::<Vec<u8>>(64);
+                            let (from_tx, mut from_rx) = mpsc::channel::<Vec<u8>>(64);
+                            let _ = to_tx.try_send(payload);
+                            dest_flows.insert(dkey, to_tx);
+
+                            let eng_c = Arc::clone(&engine);
+                            let url_c = tunnel_url.clone();
+                            let tun_c = tun_tx.clone();
+                            let w_c = Arc::clone(&wake);
+                            let mut srx_c = stop_rx.clone();
+                            tokio::spawn(async move {
+                                let writer = tokio::spawn(async move {
+                                    while let Some(resp_data) = from_rx.recv().await {
+                                        if let Some(ip_pkt) = build_ip_udp_packet(
+                                            dst_ip, dst_port, src_ip, src_port, &resp_data,
+                                        ) {
+                                            let _ = tun_c.try_send(ip_pkt);
+                                            w_c.wake();
+                                        }
+                                    }
+                                });
+                                tokio::select! {
+                                    _ = relay_udp_via_vless(&url_c, dst_ip, dst_port, to_rx, from_tx, &eng_c.doh, 0) => {}
+                                    _ = wait_for_stop(&mut srx_c) => {}
+                                }
+                                writer.abort();
+                            });
+                        }
+                    }
+                    _ => break,
+                }
+            }
+        }
+    }
 }
 
 async fn run_udp_relay(
@@ -1820,20 +2045,23 @@ async fn run_udp_relay(
     mut rx: mpsc::Receiver<(IpAddr, u16, Vec<u8>)>,
     tun_tx: mpsc::Sender<Vec<u8>>,
     wake: Arc<WakeFd>,
+    mut stop_rx: watch::Receiver<bool>,
 ) {
     let bind_addr = match src_ip {
         IpAddr::V4(_) => "0.0.0.0:0",
         IpAddr::V6(_) => "[::]:0",
     };
-    let Ok(sock) = UdpSocket::bind(bind_addr).await else {
+    let Ok(sock) = bind_protected_udp(bind_addr).await else {
         return;
     };
     let mut recv_buf = vec![0u8; 2048];
     let mut allowed_remotes: HashSet<SocketAddr> = HashSet::new();
-    let idle = Duration::from_secs(30);
+    let mut allowed_ips: HashSet<IpAddr> = HashSet::new();
+    let idle = Duration::from_secs(45);
 
     loop {
         tokio::select! {
+            _ = wait_for_stop(&mut stop_rx) => break,
             msg = tokio::time::timeout(idle, rx.recv()) => {
                 match msg {
                     Ok(Some((dst_ip, dst_port, payload))) => {
@@ -1846,6 +2074,7 @@ async fn run_udp_relay(
                         };
                         if allowed_remotes.len() < 256 || allowed_remotes.contains(&target) {
                             allowed_remotes.insert(target);
+                            allowed_ips.insert(dst_ip);
                             let _ = sock.send_to(&payload, target).await;
                         }
                     }
@@ -1864,7 +2093,10 @@ async fn run_udp_relay(
                             (_, ip) => ip,
                         };
                         let check_addr = SocketAddr::new(norm_ip, remote.port());
-                        if !allowed_remotes.contains(&check_addr) && !allowed_remotes.contains(&remote) {
+                        if !allowed_remotes.contains(&check_addr)
+                            && !allowed_remotes.contains(&remote)
+                            && !allowed_ips.contains(&norm_ip)
+                        {
                             continue;
                         }
                         if let Some(ip_pkt) = build_ip_udp_packet(

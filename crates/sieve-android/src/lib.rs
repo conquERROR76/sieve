@@ -2,18 +2,51 @@ mod field_events;
 mod state;
 mod tun_engine;
 
-use jni::objects::{JClass, JString};
+use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jint, jstring, JNI_FALSE, JNI_TRUE};
-use jni::JNIEnv;
+use jni::{JNIEnv, JavaVM};
 use sieve_core::log_bus::{log_line, LogBus};
 use state::{AndroidConfig, AndroidEngine};
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use tokio::runtime::Runtime;
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static ENGINE: OnceLock<Arc<AndroidEngine>> = OnceLock::new();
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+static VPN_SERVICE_REF: OnceLock<Mutex<Option<(JavaVM, GlobalRef)>>> = OnceLock::new();
+
+fn vpn_service_slot() -> &'static Mutex<Option<(JavaVM, GlobalRef)>> {
+    VPN_SERVICE_REF.get_or_init(|| Mutex::new(None))
+}
+
+fn android_protect_fd(fd: i32) -> bool {
+    if fd < 0 {
+        return false;
+    }
+    let guard = vpn_service_slot().lock().unwrap_or_else(|e| e.into_inner());
+    let Some((ref vm, ref service_ref)) = *guard else {
+        return true;
+    };
+    let Ok(mut env) = vm.attach_current_thread_as_daemon() else {
+        return false;
+    };
+    let res = env.call_method(
+        service_ref.as_obj(),
+        "protect",
+        "(I)Z",
+        &[JValue::Int(fd)],
+    );
+    match res {
+        Ok(val) => val.z().unwrap_or(false),
+        Err(_) => {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            false
+        }
+    }
+}
 
 fn runtime() -> &'static Runtime {
     RUNTIME.get_or_init(|| {
@@ -74,6 +107,24 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeDrainFieldE
     _class: JClass,
 ) -> jstring {
     to_jstring(&env, &field_events::drain())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeSetVpnService(
+    env: JNIEnv,
+    _class: JClass,
+    service: JObject,
+) {
+    let mut slot = vpn_service_slot().lock().unwrap_or_else(|e| e.into_inner());
+    if service.is_null() {
+        *slot = None;
+        sieve_core::net_protect::set_socket_protector(None);
+        return;
+    }
+    if let (Ok(vm), Ok(global_ref)) = (env.get_java_vm(), env.new_global_ref(service)) {
+        *slot = Some((vm, global_ref));
+        sieve_core::net_protect::set_socket_protector(Some(android_protect_fd));
+    }
 }
 
 #[no_mangle]

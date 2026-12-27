@@ -14,6 +14,7 @@ mod gsb_auto;
 pub mod ipc;
 pub mod log_bus;
 pub mod matcher;
+pub mod net_protect;
 pub mod paths;
 pub mod process_tracker;
 pub mod sni_proxy;

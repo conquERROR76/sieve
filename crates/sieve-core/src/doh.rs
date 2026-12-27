@@ -25,11 +25,24 @@ pub const AUTO_ENDPOINTS: &[&str] = &[
     "https://94.140.14.141/dns-query",
 ];
 
+/// IPv6 RFC 8484 fallback endpoints for IPv6-only / NAT64 mobile carriers (e.g. Vodafone/Turkcell 4.5G/5G).
+pub const AUTO_ENDPOINTS_IPV6: &[&str] = &[
+    "https://[2606:4700:4700::1111]/dns-query",
+    "https://[2001:4860:4860::8888]/dns-query",
+    "https://[2606:4700:4700::1001]/dns-query",
+    "https://[2001:4860:4860::8844]/dns-query",
+];
+
 /// Native RFC 7858 DNS-over-TLS (:853) fallback endpoints (resilient when ISPs throttle DoH :443).
 pub const DOT_ENDPOINTS: &[(&str, &str)] = &[
     ("1.1.1.1:853", "cloudflare-dns.com"),
     ("8.8.8.8:853", "dns.google"),
     ("94.140.14.140:853", "unfiltered.adguard-dns.com"),
+];
+
+pub const DOT_ENDPOINTS_IPV6: &[(&str, &str)] = &[
+    ("[2606:4700:4700::1111]:853", "cloudflare-dns.com"),
+    ("[2001:4860:4860::8888]:853", "dns.google"),
 ];
 
 pub fn endpoints_for_provider(provider: DohProvider) -> &'static [&'static str] {
@@ -93,6 +106,7 @@ pub struct DohClient {
     pub(crate) gsb: AtomicBool,
     gsb_preference: RwLock<Option<DnsChoice>>,
     good_idx: AtomicUsize,
+    prefer_protected_doh: AtomicBool,
 }
 
 impl Default for DohClient {
@@ -147,6 +161,7 @@ impl DohClient {
             gsb: AtomicBool::new(false),
             gsb_preference: RwLock::new(None),
             good_idx: AtomicUsize::new(0),
+            prefer_protected_doh: AtomicBool::new(false),
         }
     }
 
@@ -237,6 +252,7 @@ impl DohClient {
         self.a_cache.write().unwrap_or_else(|e| e.into_inner()).clear();
         self.aaaa_cache.write().unwrap_or_else(|e| e.into_inner()).clear();
         self.raw_cache.write().unwrap_or_else(|e| e.into_inner()).clear();
+        self.prefer_protected_doh.store(false, Ordering::Relaxed);
     }
 
     fn candidate_endpoints(&self) -> Vec<&'static str> {
@@ -628,15 +644,51 @@ impl DohClient {
             }
         }
 
+        // IPv6 DoH fallback (essential on IPv6-only / NAT64 mobile networks such as Vodafone TR 4.5G/5G)
+        let v6_eps: &[&str] = match selected {
+            DohProvider::Auto => AUTO_ENDPOINTS_IPV6,
+            DohProvider::Cloudflare => &[
+                "https://[2606:4700:4700::1111]/dns-query",
+                "https://[2606:4700:4700::1001]/dns-query",
+            ],
+            DohProvider::Google => &[
+                "https://[2001:4860:4860::8888]/dns-query",
+                "https://[2001:4860:4860::8844]/dns-query",
+            ],
+            _ => &[],
+        };
+        if !v6_eps.is_empty() {
+            let v6_jobs = v6_eps
+                .iter()
+                .map(|&ep| async move {
+                    let bytes = self.post_doh(ep, payload).await.ok()?;
+                    if bytes.len() < 12 || (bytes[2] & 0x80) == 0 || matches!(bytes[3] & 0x0F, 2 | 5)
+                    {
+                        return None;
+                    }
+                    Some(bytes)
+                })
+                .collect::<Vec<_>>();
+            if let Some(bytes) = crate::stagger::first(v6_jobs, Duration::from_millis(200)).await {
+                return Some(bytes);
+            }
+        }
+
         // RFC 7858 DNS-over-TLS (:853) fallback scoped to Auto or the selected provider's own DoT endpoint.
         if self.enable_dot_fallback.load(Ordering::Relaxed) {
-            let dot_candidates: &[(&str, &str)] = match selected {
-                DohProvider::Auto => DOT_ENDPOINTS,
-                DohProvider::Cloudflare => &DOT_ENDPOINTS[0..1],
-                DohProvider::Google => &DOT_ENDPOINTS[1..2],
-                DohProvider::AdGuard => &DOT_ENDPOINTS[2..3],
-                _ => &[],
+            let mut dot_candidates: Vec<(&str, &str)> = match selected {
+                DohProvider::Auto => DOT_ENDPOINTS.to_vec(),
+                DohProvider::Cloudflare => DOT_ENDPOINTS[0..1].to_vec(),
+                DohProvider::Google => DOT_ENDPOINTS[1..2].to_vec(),
+                DohProvider::AdGuard => DOT_ENDPOINTS[2..3].to_vec(),
+                _ => Vec::new(),
             };
+            match selected {
+                DohProvider::Auto => dot_candidates.extend_from_slice(DOT_ENDPOINTS_IPV6),
+                DohProvider::Cloudflare => dot_candidates.push(DOT_ENDPOINTS_IPV6[0]),
+                DohProvider::Google => dot_candidates.push(DOT_ENDPOINTS_IPV6[1]),
+                _ => {}
+            }
             for (addr_port, sni) in dot_candidates {
                 if let Some(bytes) = self.exchange_dot(addr_port, sni, payload).await {
                     let rcode = bytes[3] & 0x0F;
@@ -659,10 +711,16 @@ impl DohClient {
             return None;
         }
         let server_name = ServerName::try_from(sni.to_string()).ok()?;
-        let tcp = tokio::time::timeout(Duration::from_millis(2500), TcpStream::connect(addr_port))
-            .await
-            .ok()?
-            .ok()?;
+        let tcp = if let Ok(sa) = addr_port.parse::<SocketAddr>() {
+            crate::net_protect::connect_protected_tcp(sa, Duration::from_millis(2500))
+                .await
+                .ok()?
+        } else {
+            tokio::time::timeout(Duration::from_millis(2500), TcpStream::connect(addr_port))
+                .await
+                .ok()?
+                .ok()?
+        };
         let _ = tcp.set_nodelay(true);
         let mut tls = tokio::time::timeout(
             Duration::from_millis(2500),
@@ -736,6 +794,31 @@ impl DohClient {
     }
 
     pub(crate) async fn post_doh(&self, endpoint: &str, payload: &[u8]) -> Result<Vec<u8>, reqwest::Error> {
+        let has_protector = crate::net_protect::has_socket_protector();
+        if has_protector && self.prefer_protected_doh.load(Ordering::Relaxed) {
+            if let Some(bytes) = self.post_doh_protected(endpoint, payload).await {
+                return Ok(bytes);
+            }
+            // Fall through to reqwest in case network changed back
+        }
+
+        match self.post_doh_reqwest(endpoint, payload).await {
+            Ok(bytes) if !bytes.is_empty() => Ok(bytes),
+            res => {
+                if has_protector {
+                    if let Some(bytes) = self.post_doh_protected(endpoint, payload).await {
+                        if !bytes.is_empty() {
+                            self.prefer_protected_doh.store(true, Ordering::Relaxed);
+                            return Ok(bytes);
+                        }
+                    }
+                }
+                res
+            }
+        }
+    }
+
+    async fn post_doh_reqwest(&self, endpoint: &str, payload: &[u8]) -> Result<Vec<u8>, reqwest::Error> {
         let mut resp = self
             .client
             .post(endpoint)
@@ -756,6 +839,94 @@ impl DohClient {
             out.extend_from_slice(&chunk);
         }
         Ok(out)
+    }
+
+    /// Protected HTTP/1.1-over-TLS RFC 8484 DoH POST using `connect_protected_tcp` (`VpnService.protect(fd)`).
+    /// Ensures DoH works even on Android 15 Lockdown / ColorOS / carrier IPv6-only networks.
+    async fn post_doh_protected(&self, endpoint: &str, payload: &[u8]) -> Option<Vec<u8>> {
+        let parsed = reqwest::Url::parse(endpoint).ok()?;
+        let host_raw = parsed.host_str()?;
+        let host_clean = host_raw.trim_matches(|c| c == '[' || c == ']');
+        let ip: IpAddr = host_clean.parse().ok()?;
+        let port = parsed.port_or_known_default().unwrap_or(443);
+        let path = if let Some(q) = parsed.query() {
+            format!("{}?{}", parsed.path(), q)
+        } else {
+            parsed.path().to_string()
+        };
+        let host_header = if ip.is_ipv6() {
+            format!("[{}]", ip)
+        } else {
+            ip.to_string()
+        };
+        let server_name = ServerName::from(ip);
+        let tcp = crate::net_protect::connect_protected_tcp(
+            SocketAddr::new(ip, port),
+            Duration::from_millis(2500),
+        )
+        .await
+        .ok()?;
+        let _ = tcp.set_nodelay(true);
+        let mut tls = tokio::time::timeout(
+            Duration::from_millis(2500),
+            self.tls_connector.connect(server_name, tcp),
+        )
+        .await
+        .ok()?
+        .ok()?;
+
+        let req_head = format!(
+            "POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Sieve/1.0\r\nContent-Type: application/dns-message\r\nAccept: application/dns-message\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            path,
+            host_header,
+            payload.len()
+        );
+        tokio::time::timeout(Duration::from_millis(2500), async {
+            tls.write_all(req_head.as_bytes()).await?;
+            tls.write_all(payload).await?;
+            tls.flush().await
+        })
+        .await
+        .ok()?
+        .ok()?;
+
+        let mut raw = Vec::with_capacity(1024);
+        let mut buf = [0u8; 4096];
+        let deadline = Instant::now() + Duration::from_millis(3000);
+        loop {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                break;
+            }
+            match tokio::time::timeout(rem, tls.read(&mut buf)).await {
+                Ok(Ok(0)) => break,
+                Ok(Ok(n)) => {
+                    if raw.len().saturating_add(n) > 70000 {
+                        return None;
+                    }
+                    raw.extend_from_slice(&buf[..n]);
+                }
+                _ => break,
+            }
+        }
+
+        let hdr_end = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
+        let head_str = std::str::from_utf8(&raw[..hdr_end]).ok()?;
+        let status_line = head_str.lines().next()?;
+        let status_code = status_line.split_whitespace().nth(1)?.parse::<u16>().ok()?;
+        if !(200..300).contains(&status_code) {
+            return None;
+        }
+        let body = &raw[hdr_end + 4..];
+        let is_chunked = head_str.lines().any(|l| {
+            let lower = l.to_ascii_lowercase();
+            lower.starts_with("transfer-encoding:") && lower.contains("chunked")
+        });
+        if is_chunked {
+            decode_http_chunked(body)
+        } else {
+            Some(body.to_vec())
+        }
     }
 
     pub async fn ping_all_providers(self: &Arc<Self>) -> Vec<DohPingResult> {
@@ -799,6 +970,27 @@ impl DohClient {
         results.sort_by_key(|r| (!r.ok, r.latency_ms));
         results
     }
+}
+
+fn decode_http_chunked(body: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while pos < body.len() {
+        let rel_crlf = body[pos..].windows(2).position(|w| w == b"\r\n")?;
+        let line = std::str::from_utf8(&body[pos..pos + rel_crlf]).ok()?;
+        let hex = line.split(';').next()?.trim();
+        let size = usize::from_str_radix(hex, 16).ok()?;
+        pos += rel_crlf + 2;
+        if size == 0 {
+            return Some(out);
+        }
+        if pos + size + 2 > body.len() || out.len().saturating_add(size) > 65536 {
+            return None;
+        }
+        out.extend_from_slice(&body[pos..pos + size]);
+        pos += size + 2;
+    }
+    Some(out)
 }
 
 pub fn try_build_dns_query(host: &str, qtype: u16) -> Option<Vec<u8>> {

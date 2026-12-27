@@ -13,12 +13,14 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.service.quicksettings.TileService
+import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -36,6 +38,7 @@ import com.sieve.android.core.UpdateChecker
 import com.sieve.android.core.WifiSecurityAuditModel
 import com.sieve.android.widget.SieveWidgetProvider
 import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.NetworkInterface
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -337,6 +340,13 @@ class SieveVpnService : VpnService() {
     private var isShowingMinimalNotification: Boolean = false
     @Volatile
     private var lastKnownLocalDns: List<String> = emptyList()
+    @Volatile
+    private var tunIpv6EnabledActual: Boolean = false
+    @Volatile
+    private var underlyingHasIpv4: Boolean = true
+    @Volatile
+    private var underlyingHasGlobalIpv6: Boolean = false
+    private val trackedPhysicalNetworks = java.util.Collections.synchronizedSet(LinkedHashSet<Network>())
 
     override fun onCreate() {
         super.onCreate()
@@ -493,7 +503,54 @@ class SieveVpnService : VpnService() {
         isShowingMinimalNotification = false
     }
 
-    private fun detectLocalDnsIpv4s(): List<String> {
+    private fun detectUnderlyingIpFamilies(net: Network?): Pair<Boolean, Boolean> {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return true to false
+        val target = net ?: underlyingNetwork ?: return true to false
+        return try {
+            val lp = cm.getLinkProperties(target) ?: return true to false
+            var hasV4 = false
+            var hasGlobalV6 = false
+            for (la in lp.linkAddresses) {
+                val addr = la.address
+                if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isAnyLocalAddress) {
+                    hasV4 = true
+                } else if (addr is Inet6Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress && !addr.isAnyLocalAddress) {
+                    hasGlobalV6 = true
+                }
+            }
+            if (!hasGlobalV6) {
+                for (route in lp.routes) {
+                    val dest = route.destination.address
+                    if (route.isDefaultRoute && dest is Inet6Address && route.destination.prefixLength == 0) {
+                        hasGlobalV6 = true
+                        break
+                    }
+                }
+            }
+            if (!hasV4 && !hasGlobalV6) true to false else (hasV4 to hasGlobalV6)
+        } catch (_: Throwable) {
+            true to false
+        }
+    }
+
+    private fun detectMobileCarrierPreset(): String {
+        return try {
+            val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager ?: return "auto"
+            val name = (tm.networkOperatorName.orEmpty() + " " + tm.simOperatorName.orEmpty())
+                .lowercase(Locale.ROOT)
+            when {
+                name.contains("vodafone") -> "vodafone"
+                name.contains("turkcell") || name.contains("superonline") -> "superonline"
+                name.contains("telekom") || name.contains("avea") || name.contains("tt ") -> "turk_telecom"
+                else -> "auto"
+            }
+        } catch (_: Throwable) {
+            "auto"
+        }
+    }
+
+    private fun detectLocalDnsIps(): List<String> {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return lastKnownLocalDns
 
@@ -501,12 +558,17 @@ class SieveVpnService : VpnService() {
             if (net == null) return emptyList()
             return try {
                 val lp = cm.getLinkProperties(net) ?: return emptyList()
-                lp.dnsServers
+                val v4 = lp.dnsServers
                     .filterIsInstance<Inet4Address>()
                     .filter { !it.isLoopbackAddress && !it.isAnyLocalAddress }
                     .mapNotNull { it.hostAddress }
                     .filter { it != "10.10.0.1" }
-                    .distinct()
+                val v6 = lp.dnsServers
+                    .filterIsInstance<Inet6Address>()
+                    .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress && !it.isAnyLocalAddress }
+                    .mapNotNull { it.hostAddress?.substringBefore('%') }
+                    .filter { !it.equals("fd00:51e7::1", ignoreCase = true) }
+                (v4 + v6).distinct()
             } catch (_: Throwable) {
                 emptyList()
             }
@@ -574,21 +636,25 @@ class SieveVpnService : VpnService() {
         val netIsp = if (isWifiActive) cfg.wifiIspPreset else cfg.mobileIspPreset
         val effectiveIsp = when {
             effectiveKyk -> "gsb_wifi"
+            (isEduroam || cfg.eduroamGamingMode) && netIsp == "auto" && cfg.ispPreset == "auto" -> "gsb_wifi"
             netIsp != "auto" -> netIsp
-            else -> cfg.ispPreset
+            cfg.ispPreset != "auto" -> cfg.ispPreset
+            !isWifiActive -> detectMobileCarrierPreset()
+            else -> "auto"
         }
         val hotspotIfaces = if (cfg.hotspotProxyEnabled) detectHotspotLanInterfaces(this) else emptyList()
         val primaryHotspot = hotspotIfaces.firstOrNull()
         lastHotspotSignature = hotspotIfaces.joinToString(",") { "${it.first}/${it.second}" }
-        val localDns = detectLocalDnsIpv4s()
+        val localDns = detectLocalDnsIps()
         FieldTestLogger.logEvent(
             "NET_POLICY",
-            "wifi=$isWifiActive trustedWifi=$isTrusted autoBankShield=$autoBankMode autoEduroam=$isEduroam kyk=$effectiveKyk hotspotCnt=${hotspotIfaces.size} dnsCnt=${localDns.size}"
+            "wifi=$isWifiActive trustedWifi=$isTrusted autoBankShield=$autoBankMode autoEduroam=$isEduroam eduroamGame=${cfg.eduroamGamingMode} kyk=$effectiveKyk isp=$effectiveIsp hotspotCnt=${hotspotIfaces.size} dnsCnt=${localDns.size} v4=$underlyingHasIpv4 v6=$underlyingHasGlobalIpv6"
         )
         return cfg.toRustJson(
             effectiveIspOverride = effectiveIsp,
             effectiveKykOverride = effectiveKyk,
             campusEduroamMode = isEduroam,
+            eduroamGamingOverride = cfg.eduroamGamingMode,
             hotspotBindIp = primaryHotspot?.first.orEmpty(),
             hotspotPrefixLen = primaryHotspot?.second ?: 24,
             hotspotBindSubnets = hotspotIfaces,
@@ -705,6 +771,14 @@ class SieveVpnService : VpnService() {
             tunInterface = null
         }
 
+        val (hasV4, hasGlobalV6) = detectUnderlyingIpFamilies(underlyingNetwork)
+        underlyingHasIpv4 = hasV4
+        underlyingHasGlobalIpv6 = hasGlobalV6
+        // Only advertise IPv6 TUN route/DNS when the underlying physical network actually supports IPv6
+        // (or has no IPv4 at all). Prevents instant ENETUNREACH on IPv4-only mobile networks & e-Devlet!
+        val enableTunIpv6 = cfg.ipv6Enabled && (hasGlobalV6 || !hasV4)
+        tunIpv6EnabledActual = enableTunIpv6
+
         val builder = Builder()
             .setSession("Sieve NetTools")
             .setMtu(1500)
@@ -712,12 +786,13 @@ class SieveVpnService : VpnService() {
             .addRoute("0.0.0.0", 0)
             .addDnsServer("10.10.0.1")
 
-        if (cfg.ipv6Enabled) {
+        if (enableTunIpv6) {
             try {
                 builder.addAddress("fd00:51e7::2", 64)
                 builder.addRoute("::", 0)
                 builder.addDnsServer("fd00:51e7::1")
             } catch (t: Throwable) {
+                tunIpv6EnabledActual = false
                 Log.w(TAG, "IPv6 TUN route setup skipped", t)
             }
         }
@@ -754,7 +829,12 @@ class SieveVpnService : VpnService() {
                 (cfg.upstreamTunnelEnabled && cfg.upstreamTunnelUrl.isNotBlank())
             val effectiveExcluded = buildSet {
                 addAll(SievePrefs.GOV_PACKAGES)
-                addAll(cfg.excludedPackages)
+                if (cfg.eduroamGamingMode) {
+                    // Eduroam / Campus Gaming Mode: route games THROUGH Sieve (DoH + FortiGate DPI + BYO UDP tunnel)
+                    addAll(cfg.excludedPackages.filterNot { SievePrefs.GAME_PACKAGES.contains(it) })
+                } else {
+                    addAll(cfg.excludedPackages)
+                }
                 if (!protectBanksThroughSieve) {
                     addAll(SievePrefs.BANK_PACKAGES)
                 }
@@ -786,6 +866,8 @@ class SieveVpnService : VpnService() {
         }
 
         tunInterface = pfd
+        // Register VpnService with Rust so every outbound TCP/UDP/DoH/DoT socket calls VpnService.protect(fd)
+        SieveNative.nativeSetVpnService(this)
         // Bind VPN sockets cleanly to the active physical network (Android 15+ requirement)
         applyUnderlyingNetwork(underlyingNetwork)
         val initialJson = resolveEffectiveConfigJson(cfg)
@@ -821,9 +903,11 @@ class SieveVpnService : VpnService() {
         FieldTestLogger.logConfigSnapshot("VPN_START_CFG", cfg)
         FieldTestLogger.logEvent(
             "VPN",
-            "STARTED mode=${cfg.appRoutingMode} ipv6=${cfg.ipv6Enabled} transport=$activeTransportLabel " +
-                "showNotif=${cfg.showStatusNotification} autoKyk=$autoKykActive dnsCount=${detectLocalDnsIpv4s().size}"
+            "STARTED mode=${cfg.appRoutingMode} ipv6Cfg=${cfg.ipv6Enabled} ipv6Tun=$tunIpv6EnabledActual " +
+                "physV4=$underlyingHasIpv4 physV6=$underlyingHasGlobalIpv6 eduroamGame=${cfg.eduroamGamingMode} " +
+                "transport=$activeTransportLabel showNotif=${cfg.showStatusNotification} autoKyk=$autoKykActive dnsCount=${detectLocalDnsIps().size}"
         )
+        FieldTestLogger.syncPublicLogsAsync(this)
     }
 
     private fun triggerBackgroundUpdateCheck(cfg: AndroidConfigModel) {
@@ -996,7 +1080,9 @@ class SieveVpnService : VpnService() {
                 }
             }
             SieveNative.nativeStopVpn()
+            SieveNative.nativeSetVpnService(null)
         }
+        trackedPhysicalNetworks.clear()
         try {
             tunInterface?.close()
         } catch (_: Throwable) {
@@ -1017,6 +1103,7 @@ class SieveVpnService : VpnService() {
         applyUnderlyingNetwork(null)
         requestTileAndWidgetRefresh()
         detachForegroundSafely()
+        FieldTestLogger.syncPublicLogsAsync(this)
     }
 
     private fun registerNetworkChangeGuard() {
@@ -1026,32 +1113,67 @@ class SieveVpnService : VpnService() {
             object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
                 override fun onAvailable(network: Network) = handleNetworkAvailable(cm, network)
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
-                    handleCapabilitiesChanged(network, caps)
-                override fun onLost(network: Network) {
-                    if (underlyingNetwork == network) {
-                        underlyingNetwork = null
-                        applyUnderlyingNetwork(null)
-                    }
-                }
+                    handleCapabilitiesChanged(cm, network, caps)
+                override fun onLost(network: Network) = handleNetworkLost(cm, network)
             }
         } else {
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) = handleNetworkAvailable(cm, network)
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
-                    handleCapabilitiesChanged(network, caps)
-                override fun onLost(network: Network) {
-                    if (underlyingNetwork == network) {
-                        underlyingNetwork = null
-                        applyUnderlyingNetwork(null)
-                    }
-                }
+                    handleCapabilitiesChanged(cm, network, caps)
+                override fun onLost(network: Network) = handleNetworkLost(cm, network)
             }
         }
         try {
-            cm.registerDefaultNetworkCallback(cb)
+            // Track physical NON-VPN internet networks directly (registerDefaultNetworkCallback
+            // delivers the VPN itself while VPN is up and misses Wi-Fi <-> 4.5G transitions!).
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
+            cm.registerNetworkCallback(req, cb)
             networkCallback = cb
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to register network change guard", t)
+        }
+    }
+
+    private fun selectBestPhysicalNetwork(cm: ConnectivityManager): Network? {
+        val snapshot = synchronized(trackedPhysicalNetworks) { trackedPhysicalNetworks.toList() }
+        // Prefer validated Wi-Fi/Ethernet over Cellular, otherwise any validated internet network
+        return snapshot.firstOrNull { net ->
+            val c = cm.getNetworkCapabilities(net)
+            c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) &&
+                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } ?: snapshot.firstOrNull { net ->
+            val c = cm.getNetworkCapabilities(net)
+            c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } ?: snapshot.firstOrNull { net ->
+            val c = cm.getNetworkCapabilities(net)
+            c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }
+    }
+
+    private fun handleNetworkLost(cm: ConnectivityManager, network: Network) {
+        trackedPhysicalNetworks.remove(network)
+        if (underlyingNetwork == network) {
+            val replacement = selectBestPhysicalNetwork(cm)
+            underlyingNetwork = replacement
+            applyUnderlyingNetwork(replacement)
+            if (replacement != null && isRunning) {
+                val caps = cm.getNetworkCapabilities(replacement)
+                updateTransportFromCapabilities(caps)
+                val (v4, v6) = detectUnderlyingIpFamilies(replacement)
+                underlyingHasIpv4 = v4
+                underlyingHasGlobalIpv6 = v6
+                if (SieveNative.ensureLoaded()) {
+                    SieveNative.nativeOnNetworkChanged()
+                    pushEffectiveConfigToRust(force = true)
+                    syncNotificationState()
+                }
+            }
         }
     }
 
@@ -1060,10 +1182,29 @@ class SieveVpnService : VpnService() {
         if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
             return
         }
-        val netId = network.networkHandle
-        underlyingNetwork = network
-        applyUnderlyingNetwork(network)
-        updateTransportFromCapabilities(caps)
+        trackedPhysicalNetworks.add(network)
+        val best = selectBestPhysicalNetwork(cm) ?: network
+        val bestCaps = cm.getNetworkCapabilities(best) ?: caps
+        val netId = best.networkHandle
+        underlyingNetwork = best
+        applyUnderlyingNetwork(best)
+        updateTransportFromCapabilities(bestCaps)
+        val (v4, v6) = detectUnderlyingIpFamilies(best)
+        underlyingHasIpv4 = v4
+        underlyingHasGlobalIpv6 = v6
+        FieldTestLogger.logNetworkState(
+            transport = activeTransportLabel,
+            metered = bestCaps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == false,
+            validated = bestCaps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true,
+            hasIpv4 = v4,
+            hasIpv6 = v6,
+            captivePortal = captivePortalDetected,
+            autoKyk = autoKykActive,
+            autoEduroam = autoEduroamActive,
+            autoBankShield = autoBankingShieldActive,
+            wifiTrusted = isCurrentWifiTrusted,
+            underlyingCount = trackedPhysicalNetworks.size,
+        )
         if (lastNetworkId != -1L && lastNetworkId != netId && isRunning) {
             Log.i(TAG, "Network changed ($lastNetworkId -> $netId), refreshing Rust caches & ISP profile")
             if (SieveNative.ensureLoaded()) {
@@ -1076,8 +1217,12 @@ class SieveVpnService : VpnService() {
         lastNetworkId = netId
     }
 
-    private fun handleCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+    private fun handleCapabilitiesChanged(cm: ConnectivityManager, network: Network, caps: NetworkCapabilities) {
         if (!isRunning) return
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return
+        trackedPhysicalNetworks.add(network)
+        val best = selectBestPhysicalNetwork(cm) ?: network
+        if (best != network && underlyingNetwork == best) return
         val prevWifi = isWifiActive
         val prevPortal = captivePortalDetected
         val prevSsid = currentWifiSsid
@@ -1086,7 +1231,11 @@ class SieveVpnService : VpnService() {
             underlyingNetwork = network
             applyUnderlyingNetwork(network)
         }
-        if ((prevWifi != isWifiActive || prevPortal != captivePortalDetected || prevSsid != currentWifiSsid) && SieveNative.ensureLoaded()) {
+        val (v4, v6) = detectUnderlyingIpFamilies(network)
+        val ipFamilyChanged = (v4 != underlyingHasIpv4 || v6 != underlyingHasGlobalIpv6)
+        underlyingHasIpv4 = v4
+        underlyingHasGlobalIpv6 = v6
+        if ((prevWifi != isWifiActive || prevPortal != captivePortalDetected || prevSsid != currentWifiSsid || ipFamilyChanged) && SieveNative.ensureLoaded()) {
             pushEffectiveConfigToRust(force = true)
             syncNotificationState()
             if (autoBankingShieldActive && (!prevWifi || prevSsid != currentWifiSsid)) {

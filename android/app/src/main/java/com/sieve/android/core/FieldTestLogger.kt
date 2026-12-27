@@ -3,13 +3,18 @@ package com.sieve.android.core
 import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Debug
+import android.os.Environment
 import android.os.PowerManager
 import android.os.StatFs
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
@@ -55,14 +60,17 @@ object FieldTestLogger {
         private set
 
     private const val LOG_DIR_NAME = "field_logs"
+    const val PUBLIC_LOG_DIR_NAME = "SieveLog"
+    const val PUBLIC_LOG_FOLDER_DISPLAY = "Download/SieveLog"
     private const val META_PREF = "sieve_field_log_meta"
     private const val KEY_LAST_EXIT_TS = "last_exit_ts"
     private const val KEY_LOGGING_ENABLED = "diagnostic_logging_enabled_v1"
     private const val WHATSAPP_PKG = "com.whatsapp"
     private const val WHATSAPP_BUSINESS_PKG = "com.whatsapp.w4b"
-    private const val MAX_DAILY_FILES = 14
-    private const val MAX_TOTAL_BYTES = 12L * 1024L * 1024L // 12 MB cap
+    private const val MAX_DAILY_FILES = 30
+    private const val MAX_TOTAL_BYTES = 24L * 1024L * 1024L // 24 MB cap
     private const val MAX_CLIPBOARD_CHARS = 120_000
+    private const val PUBLIC_SYNC_MIN_INTERVAL_MS = 15_000L
 
     private val initialized = AtomicBoolean(false)
     private val crashHandlerInstalled = AtomicBoolean(false)
@@ -74,6 +82,8 @@ object FieldTestLogger {
     }
 
     @Volatile
+    private var appContextRef: Context? = null
+    @Volatile
     private var appFilesDir: File? = null
     @Volatile
     private var lastStatusSnap: EngineStatusModel? = null
@@ -81,6 +91,13 @@ object FieldTestLogger {
     private var installed = LocalDate.now()
     private var activeFile: File? = null
     private var activeDay: LocalDate? = null
+    @Volatile
+    private var lastPublicSyncMs: Long = 0L
+    @Volatile
+    private var lastSyncedBytes: Long = -1L
+    @Volatile
+    var publicFolderSynced: Boolean = false
+        private set
     @Volatile
     var writeFailed = false
         private set
@@ -165,6 +182,7 @@ object FieldTestLogger {
 
     fun init(context: Context) {
         val appCtx = context.applicationContext
+        appContextRef = appCtx
         appFilesDir = appCtx.filesDir
         val prefs = appCtx.getSharedPreferences(META_PREF, Context.MODE_PRIVATE)
         isEnabled = prefs.getBoolean(KEY_LOGGING_ENABLED, true)
@@ -181,6 +199,7 @@ object FieldTestLogger {
             pruneOldLogs(ensureLogDir(appCtx.filesDir))
             writeHeader(appCtx)
             recordHistoricalExitReasons(appCtx)
+            syncAllInternalLogsToPublic(appCtx)
         }
 
         if (crashHandlerInstalled.compareAndSet(false, true)) {
@@ -221,7 +240,7 @@ object FieldTestLogger {
         val msg = "op=${cfg.operationMode} isp=${cfg.ispPreset}(wifi=${cfg.wifiIspPreset},mob=${cfg.mobileIspPreset}) " +
             "bypass=${cfg.bypassMode} doh=${cfg.dohProvider}(custom=${cfg.customDohUrl.isNotBlank()}) " +
             "adblock=${cfg.adBlockEnabled}(wl=${cfg.adblockWhitelist.size},bl=${cfg.adblockCustomBlock.size}) " +
-            "kyk=${cfg.kykMode}(auto=${cfg.autoKykDetect}) quic=${cfg.blockQuic} ipv6=${cfg.ipv6Enabled} " +
+            "kyk=${cfg.kykMode}(auto=${cfg.autoKykDetect}) eduroamGame=${cfg.eduroamGamingMode} quic=${cfg.blockQuic} ipv6=${cfg.ipv6Enabled} " +
             "crisis=${cfg.socialMediaCrisisMode} groups=${cfg.customGroups.size} splitDns=${cfg.splitDnsSuffixes.size} " +
             "route=${cfg.appRoutingMode}(excl=${cfg.excludedPackages.size},incl=${cfg.includedPackages.size}) " +
             "packs=${cfg.enabledPackIds.size} customDom=${cfg.customDomains.size} " +
@@ -356,15 +375,157 @@ object FieldTestLogger {
         }
         enqueueAndFlush {
             writeRawSync(dirRoot, block)
+            syncAllInternalLogsToPublic(context.applicationContext)
+        }
+    }
+
+    fun syncPublicLogsAsync(context: Context) {
+        if (!isEnabled) return
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+        enqueue {
+            drainEngine()
+            syncAllInternalLogsToPublic(appCtx)
+        }
+    }
+
+    fun syncPublicLogsNow(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+        var ok = false
+        enqueueAndFlush {
+            drainEngine()
+            ok = syncAllInternalLogsToPublic(appCtx)
+        }
+        return ok
+    }
+
+    /**
+     * Mirrors all daily privacy-safe log files into the public `Download/SieveLog/` folder
+     * (via MediaStore.Downloads on Android 10+ with zero permissions, or public Downloads/SieveLog on Android 8-9).
+     */
+    private fun syncAllInternalLogsToPublic(context: Context): Boolean {
+        val dir = ensureLogDir(context.filesDir)
+        val dailyFiles = dir.listFiles { isDaily(it) }?.sortedByDescending { it.lastModified() }.orEmpty()
+        if (dailyFiles.isEmpty()) return publicFolderSynced
+        var allOk = true
+        for (f in dailyFiles) {
+            if (!mirrorFileToPublicSieveLog(context, f)) {
+                allOk = false
+            }
+        }
+        lastPublicSyncMs = System.currentTimeMillis()
+        lastSyncedBytes = activeFile?.length() ?: -1L
+        publicFolderSynced = allOk
+        return allOk
+    }
+
+    private fun mirrorFileToPublicSieveLog(context: Context, source: File): Boolean {
+        if (!source.isFile) return false
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val relPath = "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_LOG_DIR_NAME/"
+                val existingUri = findMediaStoreLogUri(context, source.name)
+                val targetUri: Uri = existingUri ?: run {
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
+                        put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                    }
+                    resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: return false
+                }
+                resolver.openOutputStream(targetUri, "wt")?.use { out ->
+                    source.inputStream().use { input -> input.copyTo(out) }
+                } ?: return false
+                true
+            } else {
+                @Suppress("DEPRECATION")
+                val pubDownloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                val targetDir = File(pubDownloads, PUBLIC_LOG_DIR_NAME).takeIf { it.exists() || it.mkdirs() }
+                    ?: context.getExternalFilesDir(PUBLIC_LOG_DIR_NAME)
+                    ?: return false
+                if (!targetDir.exists()) targetDir.mkdirs()
+                val dest = File(targetDir, source.name)
+                source.inputStream().use { input ->
+                    FileOutputStream(dest, false).use { out -> input.copyTo(out) }
+                }
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun findMediaStoreLogUri(context: Context, fileName: String): Uri? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return try {
+            val resolver = context.contentResolver
+            val projection = arrayOf(MediaStore.MediaColumns._ID)
+            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+            val args = arrayOf(fileName, "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_LOG_DIR_NAME%")
+            resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                args,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(0)
+                    ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
+                } else null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun importMissingDaysFromPublicFolder(context: Context, internalDir: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val projection = arrayOf(
+                    MediaStore.MediaColumns._ID,
+                    MediaStore.MediaColumns.DISPLAY_NAME
+                )
+                val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+                val args = arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_LOG_DIR_NAME%")
+                resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    projection,
+                    selection,
+                    args,
+                    "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(0)
+                        val name = cursor.getString(1) ?: continue
+                        if (!isDailyName(name)) continue
+                        val local = File(internalDir, name)
+                        if (local.exists() && local.length() > 0L) continue
+                        val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
+                        runCatching {
+                            resolver.openInputStream(uri)?.use { input ->
+                                FileOutputStream(local, false).use { out -> input.copyTo(out) }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
         }
     }
 
     fun listDailyLogs(context: Context): List<DailyLogFileInfo> {
         flushPending()
-        val dir = ensureLogDir(context.filesDir)
+        val appCtx = context.applicationContext
+        val dir = ensureLogDir(appCtx.filesDir)
+        importMissingDaysFromPublicFolder(appCtx, dir)
         val files = dir.listFiles { f -> isDaily(f) } ?: return emptyList()
         return files
-            .sortedByDescending { it.lastModified() }
+            .sortedByDescending { it.name }
             .map { f ->
                 val dateLbl = f.name
                     .removePrefix("sieve-diag-")
@@ -582,6 +743,16 @@ object FieldTestLogger {
                 }
             activeFile = null
             activeDay = null
+            // Remove only Sieve's own MediaStore log entries inside Download/SieveLog on explicit user Clear All
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                runCatching {
+                    context.contentResolver.delete(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+                        arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_LOG_DIR_NAME%", "sieve-diag-%.txt")
+                    )
+                }
+            }
             if (isEnabled) {
                 writeRawSync(
                     context.filesDir,
@@ -711,8 +882,11 @@ object FieldTestLogger {
     private val diagDaily = Regex("""sieve-diag-\d{4}-\d\d-\d\d\.txt""")
     private val legacy = Regex("""sieve-\d{4}-\d\d-\d\d\.txt""")
     private val daily = Regex("""\d\d\.\d\d\.\d{4}-\d\d\.\d\d-\d+\.gün-.+\.txt""")
+    private fun isDailyName(name: String) =
+        diagDaily.matches(name) || legacy.matches(name) || daily.matches(name)
+
     private fun isDaily(file: File) =
-        file.isFile && (diagDaily.matches(file.name) || legacy.matches(file.name) || daily.matches(file.name))
+        file.isFile && isDailyName(file.name)
 
     internal fun archiveName(first: LocalDate, now: LocalDateTime, model: String): String {
         val day = (now.toLocalDate().toEpochDay() - first.toEpochDay()).coerceAtLeast(0) + 1
@@ -731,8 +905,19 @@ object FieldTestLogger {
                     activeDay = date
                     pruneOldLogs(dir)
                 }
-                appendBytes(checkNotNull(activeFile), content + "\n")
+                val target = checkNotNull(activeFile)
+                appendBytes(target, content + "\n")
                 writeFailed = false
+                // Throttled automatic mirror to Download/SieveLog/ (no spam on every line)
+                val ctx = appContextRef
+                val nowMs = System.currentTimeMillis()
+                if (ctx != null && (nowMs - lastPublicSyncMs >= PUBLIC_SYNC_MIN_INTERVAL_MS || lastSyncedBytes < 0L)) {
+                    if (mirrorFileToPublicSieveLog(ctx, target)) {
+                        lastPublicSyncMs = nowMs
+                        lastSyncedBytes = target.length()
+                        publicFolderSynced = true
+                    }
+                }
             } catch (_: java.io.IOException) {
                 writeFailed = true
             }

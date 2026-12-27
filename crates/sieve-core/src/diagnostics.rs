@@ -1274,8 +1274,21 @@ pub async fn query_udp_dns_single(
     query: &[u8],
     timeout: Duration,
 ) -> Option<Vec<u8>> {
-    let sock = UdpSocket::bind("0.0.0.0:0").await.ok()?;
-    let target = SocketAddr::new(IpAddr::V4(server), port);
+    query_udp_dns_single_ip(IpAddr::V4(server), port, query, timeout).await
+}
+
+pub async fn query_udp_dns_single_ip(
+    server: IpAddr,
+    port: u16,
+    query: &[u8],
+    timeout: Duration,
+) -> Option<Vec<u8>> {
+    let bind_addr = match server {
+        IpAddr::V4(_) => "0.0.0.0:0",
+        IpAddr::V6(_) => "[::]:0",
+    };
+    let sock = crate::net_protect::bind_protected_udp(bind_addr).await.ok()?;
+    let target = SocketAddr::new(server, port);
     let mut txid = [0u8; 2];
     let _ = getrandom::getrandom(&mut txid);
     let mut q = query.to_vec();
@@ -1295,7 +1308,12 @@ pub async fn query_udp_dns_single(
             .await
             .ok()?
             .ok()?;
-        if n >= 12 && from == target && buf[0..2] == txid && (buf[2] & 0x80) != 0 {
+        let from_match = from == target
+            || match (from.ip(), target.ip()) {
+                (IpAddr::V6(v6), IpAddr::V4(v4)) => v6.to_ipv4_mapped() == Some(v4) && from.port() == port,
+                _ => false,
+            };
+        if n >= 12 && from_match && buf[0..2] == txid && (buf[2] & 0x80) != 0 {
             return Some(buf[..n].to_vec());
         }
     }

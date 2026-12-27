@@ -168,9 +168,10 @@ pub fn parse_vless_uri(raw: &str) -> Result<VlessUri, String> {
     })
 }
 
-/// Builds a VLESS v0 TCP request header for `target_host:target_port`.
-pub fn build_vless_request_header(
+/// Builds a VLESS v0 request header for `target_host:target_port` (`cmd`: `0x01` TCP, `0x02` UDP).
+pub fn build_vless_request_header_cmd(
     uuid_bytes: &[u8; 16],
+    cmd: u8,
     target_host: &str,
     target_port: u16,
 ) -> Result<Vec<u8>, String> {
@@ -178,7 +179,7 @@ pub fn build_vless_request_header(
     out.push(0x00); // VLESS version 0
     out.extend_from_slice(uuid_bytes);
     out.push(0x00); // addons length = 0
-    out.push(0x01); // command = TCP
+    out.push(cmd); // command: 0x01 TCP, 0x02 UDP
     out.extend_from_slice(&target_port.to_be_bytes());
 
     if let Ok(ip) = target_host.parse::<IpAddr>() {
@@ -202,6 +203,21 @@ pub fn build_vless_request_header(
         out.extend_from_slice(hb);
     }
     Ok(out)
+}
+
+/// Builds a VLESS v0 TCP request header for `target_host:target_port`.
+pub fn build_vless_request_header(
+    uuid_bytes: &[u8; 16],
+    target_host: &str,
+    target_port: u16,
+) -> Result<Vec<u8>, String> {
+    build_vless_request_header_cmd(uuid_bytes, 0x01, target_host, target_port)
+}
+
+/// Returns true if the BYO tunnel URL supports native UDP relaying (VLESS CMD=0x02 or SOCKS5 UDP ASSOCIATE).
+pub fn supports_udp_tunnel(raw_url: &str) -> bool {
+    let t = raw_url.trim();
+    t.starts_with("vless://") || t.starts_with("socks5://")
 }
 
 fn build_tls_connector(alpn_http11_only: bool) -> Arc<TlsConnector> {
@@ -765,6 +781,312 @@ pub async fn test_relay_connection(
             ),
         }
     }
+}
+
+/// Relays a single UDP flow (fixed destination `dst_ip:dst_port`) over VLESS v0 UDP (`CMD=0x02`).
+/// Each UDP datagram is length-prefixed with a 2-byte big-endian length over the VLESS TCP/TLS/WS stream,
+/// allowing games and voice chat to traverse port-443-only campus (Eduroam) firewalls!
+pub async fn relay_udp_via_vless(
+    raw_url: &str,
+    dst_ip: IpAddr,
+    dst_port: u16,
+    mut to_remote: tokio::sync::mpsc::Receiver<Vec<u8>>,
+    from_remote: tokio::sync::mpsc::Sender<Vec<u8>>,
+    doh: &DohClient,
+    self_proxy_port: u16,
+) -> bool {
+    let Ok(cfg) = parse_vless_uri(raw_url) else {
+        return false;
+    };
+    if is_self_proxy(&cfg.host, cfg.port, self_proxy_port) {
+        return false;
+    }
+    let dst_str = dst_ip.to_string();
+    let Ok(vless_hdr) = build_vless_request_header_cmd(&cfg.uuid_bytes, 0x02, &dst_str, dst_port)
+    else {
+        return false;
+    };
+    let Some(tcp) = connect_upstream_tcp(&cfg.host, cfg.port, doh).await else {
+        return false;
+    };
+
+    let (mut local_side, mut tunnel_side) = tokio::io::duplex(65536);
+    let bridge = tokio::spawn(async move {
+        let (mut r, mut w) = tokio::io::split(&mut local_side);
+        let idle = Duration::from_secs(45);
+        let send_task = async {
+            loop {
+                match tokio::time::timeout(idle, to_remote.recv()).await {
+                    Ok(Some(pkt)) => {
+                        if pkt.len() > u16::MAX as usize {
+                            continue;
+                        }
+                        let len_be = (pkt.len() as u16).to_be_bytes();
+                        if w.write_all(&len_be).await.is_err()
+                            || w.write_all(&pkt).await.is_err()
+                            || w.flush().await.is_err()
+                        {
+                            break;
+                        }
+                    }
+                    _ => break,
+                }
+            }
+            let _ = w.shutdown().await;
+        };
+        let recv_task = async {
+            let mut len_buf = [0u8; 2];
+            loop {
+                match tokio::time::timeout(idle, r.read_exact(&mut len_buf)).await {
+                    Ok(Ok(_)) => {
+                        let n = u16::from_be_bytes(len_buf) as usize;
+                        if n == 0 || n > 65507 {
+                            break;
+                        }
+                        let mut body = vec![0u8; n];
+                        if r.read_exact(&mut body).await.is_err() {
+                            break;
+                        }
+                        if from_remote.send(body).await.is_err() {
+                            break;
+                        }
+                    }
+                    _ => break,
+                }
+            }
+        };
+        tokio::select! {
+            _ = send_task => {},
+            _ = recv_task => {},
+        }
+    });
+
+    let ok = match cfg.security {
+        VlessSecurity::Tls => {
+            if let Ok(server_name) = ServerName::try_from(cfg.sni.clone()) {
+                let is_ws = matches!(cfg.transport, VlessTransport::WebSocket { .. });
+                let connector = build_tls_connector(is_ws);
+                if let Ok(Ok(tls)) =
+                    tokio::time::timeout(TUNNEL_TIMEOUT, connector.connect(server_name, tcp)).await
+                {
+                    run_vless_over_stream(&mut tunnel_side, tls, &cfg.transport, &vless_hdr).await
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        }
+        VlessSecurity::None => {
+            run_vless_over_stream(&mut tunnel_side, tcp, &cfg.transport, &vless_hdr).await
+        }
+    };
+    drop(tunnel_side);
+    bridge.abort();
+    ok
+}
+
+/// Relays UDP datagrams through an upstream `socks5://[user:pass@]host:port` server using RFC 1928 UDP ASSOCIATE.
+pub async fn relay_udp_via_socks5(
+    raw_url: &str,
+    mut to_remote: tokio::sync::mpsc::Receiver<(IpAddr, u16, Vec<u8>)>,
+    from_remote: tokio::sync::mpsc::Sender<(IpAddr, u16, Vec<u8>)>,
+    doh: &DohClient,
+    self_proxy_port: u16,
+) -> bool {
+    let Some(rest) = raw_url.trim().strip_prefix("socks5://") else {
+        return false;
+    };
+    let (auth, hostport) = split_user_pass(rest.trim_end_matches('/'));
+    let Ok((rhost, rport)) = parse_host_port_strict(hostport, 1080) else {
+        return false;
+    };
+    if is_self_proxy(&rhost, rport, self_proxy_port) {
+        return false;
+    }
+    let Some(mut ctrl) = connect_upstream_tcp(&rhost, rport, doh).await else {
+        return false;
+    };
+    let peer_ip = ctrl.peer_addr().ok().map(|sa| sa.ip());
+
+    // 1. Greeting
+    let greet: Vec<u8> = if auth.is_some() {
+        vec![0x05, 0x02, 0x00, 0x02]
+    } else {
+        vec![0x05, 0x01, 0x00]
+    };
+    if ctrl.write_all(&greet).await.is_err() {
+        return false;
+    }
+    let mut choice = [0u8; 2];
+    if !matches!(
+        tokio::time::timeout(TUNNEL_TIMEOUT, ctrl.read_exact(&mut choice)).await,
+        Ok(Ok(_))
+    ) || choice[0] != 0x05
+    {
+        return false;
+    }
+    if choice[1] == 0x02 {
+        let Some((u, p)) = auth else {
+            return false;
+        };
+        let ub = percent_decode(u).into_bytes();
+        let pb = percent_decode(p).into_bytes();
+        if ub.len() > 255 || pb.len() > 255 {
+            return false;
+        }
+        let mut msg = Vec::with_capacity(3 + ub.len() + pb.len());
+        msg.push(0x01);
+        msg.push(ub.len() as u8);
+        msg.extend_from_slice(&ub);
+        msg.push(pb.len() as u8);
+        msg.extend_from_slice(&pb);
+        if ctrl.write_all(&msg).await.is_err() {
+            return false;
+        }
+        let mut auth_resp = [0u8; 2];
+        if !matches!(
+            tokio::time::timeout(TUNNEL_TIMEOUT, ctrl.read_exact(&mut auth_resp)).await,
+            Ok(Ok(_))
+        ) || auth_resp[1] != 0x00
+        {
+            return false;
+        }
+    } else if choice[1] != 0x00 {
+        return false;
+    }
+
+    // 2. UDP ASSOCIATE (0x03) with 0.0.0.0:0
+    let req = [0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0];
+    if ctrl.write_all(&req).await.is_err() {
+        return false;
+    }
+    let mut rep = [0u8; 4];
+    if !matches!(
+        tokio::time::timeout(TUNNEL_TIMEOUT, ctrl.read_exact(&mut rep)).await,
+        Ok(Ok(_))
+    ) || rep[0] != 0x05
+        || rep[1] != 0x00
+    {
+        return false;
+    }
+    let bnd_ip: IpAddr = match rep[3] {
+        0x01 => {
+            let mut b = [0u8; 4];
+            if ctrl.read_exact(&mut b).await.is_err() {
+                return false;
+            }
+            IpAddr::V4(std::net::Ipv4Addr::from(b))
+        }
+        0x04 => {
+            let mut b = [0u8; 16];
+            if ctrl.read_exact(&mut b).await.is_err() {
+                return false;
+            }
+            IpAddr::V6(std::net::Ipv6Addr::from(b))
+        }
+        0x03 => {
+            let mut l = [0u8; 1];
+            if ctrl.read_exact(&mut l).await.is_err() {
+                return false;
+            }
+            let mut d = vec![0u8; l[0] as usize];
+            if ctrl.read_exact(&mut d).await.is_err() {
+                return false;
+            }
+            peer_ip.unwrap_or(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
+        }
+        _ => return false,
+    };
+    let mut port_b = [0u8; 2];
+    if ctrl.read_exact(&mut port_b).await.is_err() {
+        return false;
+    }
+    let bnd_port = u16::from_be_bytes(port_b);
+    if bnd_port == 0 {
+        return false;
+    }
+    let relay_ip = if bnd_ip.is_unspecified() {
+        match peer_ip {
+            Some(ip) => ip,
+            None => return false,
+        }
+    } else {
+        bnd_ip
+    };
+    let relay_addr = std::net::SocketAddr::new(relay_ip, bnd_port);
+    let bind_addr = if relay_addr.is_ipv6() {
+        "[::]:0"
+    } else {
+        "0.0.0.0:0"
+    };
+    let Ok(udp) = crate::net_protect::bind_protected_udp(bind_addr).await else {
+        return false;
+    };
+
+    let idle = Duration::from_secs(45);
+    let mut recv_buf = vec![0u8; 4096];
+    let mut ctrl_buf = [0u8; 16];
+    loop {
+        tokio::select! {
+            // Keep TCP control connection alive; exit if server closes it
+            c = ctrl.read(&mut ctrl_buf) => {
+                if matches!(c, Ok(0) | Err(_)) {
+                    break;
+                }
+            }
+            msg = tokio::time::timeout(idle, to_remote.recv()) => {
+                match msg {
+                    Ok(Some((dst_ip, dst_port, payload))) => {
+                        let mut frame = Vec::with_capacity(22 + payload.len());
+                        frame.extend_from_slice(&[0x00, 0x00, 0x00]); // RSV, FRAG=0
+                        match dst_ip {
+                            IpAddr::V4(v4) => {
+                                frame.push(0x01);
+                                frame.extend_from_slice(&v4.octets());
+                            }
+                            IpAddr::V6(v6) => {
+                                frame.push(0x04);
+                                frame.extend_from_slice(&v6.octets());
+                            }
+                        }
+                        frame.extend_from_slice(&dst_port.to_be_bytes());
+                        frame.extend_from_slice(&payload);
+                        let _ = udp.send_to(&frame, relay_addr).await;
+                    }
+                    _ => break,
+                }
+            }
+            res = udp.recv_from(&mut recv_buf) => {
+                match res {
+                    Ok((n, _from)) if n >= 10 && recv_buf[2] == 0x00 => {
+                        let (src_ip, hdr_len) = match recv_buf[3] {
+                            0x01 if n >= 10 => {
+                                let ip = IpAddr::V4(std::net::Ipv4Addr::new(
+                                    recv_buf[4], recv_buf[5], recv_buf[6], recv_buf[7],
+                                ));
+                                (ip, 10)
+                            }
+                            0x04 if n >= 22 => {
+                                let mut b = [0u8; 16];
+                                b.copy_from_slice(&recv_buf[4..20]);
+                                (IpAddr::V6(std::net::Ipv6Addr::from(b)), 22)
+                            }
+                            _ => continue,
+                        };
+                        let src_port = u16::from_be_bytes([recv_buf[hdr_len - 2], recv_buf[hdr_len - 1]]);
+                        let data = recv_buf[hdr_len..n].to_vec();
+                        if from_remote.send((src_ip, src_port, data)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+            }
+        }
+    }
+    true
 }
 
 fn split_user_pass(authority: &str) -> (Option<(&str, &str)>, &str) {

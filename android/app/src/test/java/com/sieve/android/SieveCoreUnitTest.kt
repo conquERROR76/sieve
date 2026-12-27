@@ -312,4 +312,15 @@ class SieveCoreUnitTest {
             )
         )
     }
+
+    @Test
+    fun eduroamGamingModeGovPackagesAndPublicLogFolderWork() {
+        val cfg = AndroidConfigModel(eduroamGamingMode = true)
+        val restored = SievePrefs.fromBackupJson(SievePrefs.toBackupJson(cfg))!!
+        assertTrue(restored.eduroamGamingMode)
+        assertTrue(restored.toRustJson().contains("\"eduroam_gaming_mode\":true"))
+        assertTrue(SievePrefs.GOV_PACKAGES.contains("tr.gov.turkiye.edevlet.kapisi"))
+        assertTrue(SievePrefs.GOV_PACKAGES.contains("tr.gov.uyap.vatandas"))
+        assertEquals("Download/SieveLog", FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY)
+    }
 }
