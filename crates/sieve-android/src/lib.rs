@@ -60,6 +60,15 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeEnableField
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeSetFieldEventsEnabled(
+    _env: JNIEnv,
+    _class: JClass,
+    enabled: jboolean,
+) {
+    field_events::set_enabled(enabled != 0);
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeDrainFieldEvents(
     env: JNIEnv,
     _class: JClass,

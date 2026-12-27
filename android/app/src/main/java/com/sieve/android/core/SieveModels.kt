@@ -133,6 +133,7 @@ data class AndroidConfigModel(
     val upstreamTunnelMode: String = "all_except_gov", // "all_except_gov" | "banks_only" | "fallback_only"
     val themeMode: String = "bykyo",                // "bykyo" | "dark" | "amoled" | "light" | "emerald" | "crimson" | "violet" | "ocean" | "sunset"
     val language: String = "system",                // "system" | "tr" | "en" | "ar" | "ru"
+    val diagnosticLogsEnabled: Boolean = true,      // Privacy-focused local diagnostic logging
 ) {
     fun toRustJson(
         effectiveIspOverride: String? = null,

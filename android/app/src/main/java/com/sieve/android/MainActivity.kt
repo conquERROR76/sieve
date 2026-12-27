@@ -68,9 +68,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.sieve.android.core.AndroidConfigModel
 import com.sieve.android.core.CompactStatsModel
+import com.sieve.android.core.DailyLogFileInfo
 import com.sieve.android.core.DailyStatsStore
 import com.sieve.android.core.DiagnoseResultModel
 import com.sieve.android.core.EngineStatusModel
+import com.sieve.android.core.FieldTestLogger
 import com.sieve.android.core.HealthScanModel
 import com.sieve.android.core.InstallSource
 import com.sieve.android.core.InstalledAppInfo
@@ -84,6 +86,8 @@ import com.sieve.android.core.UpdateCheckResult
 import com.sieve.android.core.UpdateChecker
 import com.sieve.android.core.WifiSecurityAuditModel
 import com.sieve.android.ui.AppsTab
+import com.sieve.android.ui.DiagnosticLogsViewerDialog
+import com.sieve.android.ui.DiagnosticMarkerDialog
 import com.sieve.android.ui.HomeTab
 import com.sieve.android.ui.LiveTab
 import com.sieve.android.ui.OnboardingTourScreen
@@ -145,6 +149,43 @@ class MainActivity : ComponentActivity() {
                     "Could not write JSON file.",
                     "تعذرت كتابة ملف JSON.",
                     "Не удалось записать JSON-файл."
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private val exportDiagLogsLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val cfg = SievePrefs.load(this)
+        val lang = SieveStrings.resolveLang(cfg.language)
+        try {
+            val st = if (SieveNative.ensureLoaded()) {
+                runCatching { EngineStatusModel.fromJson(SieveNative.nativeGetStatusJson()) }.getOrNull()
+            } else null
+            contentResolver.openOutputStream(uri)?.use { out ->
+                FieldTestLogger.writeReportToStream(this, cfg, st, out)
+            }
+            Toast.makeText(
+                this,
+                lang.pick(
+                    "Gizlilik korumalı tanı raporu kaydedildi.",
+                    "Privacy-safe diagnostic report saved.",
+                    "تم حفظ تقرير التشخيص المحمي بالخصوصية.",
+                    "Приватный отчет диагностики сохранен."
+                ),
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (_: Throwable) {
+            Toast.makeText(
+                this,
+                lang.pick(
+                    "Tanı raporu kaydedilemedi.",
+                    "Could not save diagnostic report.",
+                    "تعذر حفظ تقرير التشخيص.",
+                    "Не удалось сохранить отчет диагностики."
                 ),
                 Toast.LENGTH_SHORT
             ).show()
@@ -282,6 +323,10 @@ class MainActivity : ComponentActivity() {
                 onRequestAddCurrentWifi = { requestCurrentWifiSsidForTrustedList() },
                 onExportConfigFile = { exportConfigLauncher.launch("sieve-backup.json") },
                 onImportConfigFile = { importConfigLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                onSaveDiagReportFile = {
+                    val ts = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+                    exportDiagLogsLauncher.launch("sieve-diagnostic-$ts.txt")
+                },
                 importedBackupJson = importedBackupJsonState.value,
                 importedBackupJsonNonce = importedBackupJsonNonce.intValue,
             )
@@ -413,6 +458,7 @@ private fun SieveRootApp(
     onRequestAddCurrentWifi: () -> Unit = {},
     onExportConfigFile: () -> Unit = {},
     onImportConfigFile: () -> Unit = {},
+    onSaveDiagReportFile: () -> Unit = {},
     importedBackupJson: String? = null,
     importedBackupJsonNonce: Int = 0,
 ) {
@@ -457,6 +503,33 @@ private fun SieveRootApp(
     var liveUploadBps by remember { androidx.compose.runtime.mutableLongStateOf(SieveVpnService.liveUploadBps) }
     var isWifiClientConnected by remember { mutableStateOf(SieveVpnService.isWifiClientConnected) }
     var connectedSinceMs by remember { androidx.compose.runtime.mutableLongStateOf(SieveVpnService.connectedSinceMs) }
+    var showDiagMarkerDialog by remember { mutableStateOf(false) }
+    var showDiagLogsDialog by remember { mutableStateOf(false) }
+    var diagLogFiles by remember { mutableStateOf<List<DailyLogFileInfo>>(emptyList()) }
+    var selectedDiagLogFile by remember { mutableStateOf<DailyLogFileInfo?>(null) }
+    var diagLogSizeKb by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var diagLogFileCount by remember { mutableIntStateOf(0) }
+
+    val refreshDiagLogMeta: () -> Unit = {
+        scope.launch {
+            val (files, sizeKb) = withContext(Dispatchers.IO) {
+                val f = FieldTestLogger.listDailyLogs(context)
+                f to FieldTestLogger.totalLogSizeKb(context)
+            }
+            diagLogFiles = files
+            diagLogFileCount = files.size
+            diagLogSizeKb = sizeKb
+            if (selectedDiagLogFile == null || files.none { it.fileName == selectedDiagLogFile?.fileName }) {
+                selectedDiagLogFile = files.firstOrNull()
+            }
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 4) {
+            refreshDiagLogMeta()
+        }
+    }
 
     // Adapt system bars to Light vs Dark themes
     LaunchedEffect(config.themeMode) {
@@ -651,6 +724,7 @@ private fun SieveRootApp(
                     }
                 }
                 healthScan = res
+                FieldTestLogger.logHealthScan(res)
                 isScanning = false
             }
         }
@@ -886,6 +960,7 @@ private fun SieveRootApp(
                                     }
                                 }
                                 wifiAudit = res
+                                FieldTestLogger.logWifiAudit(res)
                                 isAuditingWifi = false
                             }
                         },
@@ -1234,10 +1309,153 @@ private fun SieveRootApp(
                         },
                         onAddCurrentTrustedWifi = onRequestAddCurrentWifi,
                         onReplayOnboarding = { onboardingCompleted = false },
-                        currentWifiSsid = liveWifiSsid
+                        currentWifiSsid = liveWifiSsid,
+                        diagLogSizeKb = diagLogSizeKb,
+                        diagLogFileCount = diagLogFileCount,
+                        onToggleDiagnosticLogs = { enabled ->
+                            applyConfig(config.copy(diagnosticLogsEnabled = enabled))
+                            scope.launch(Dispatchers.IO) {
+                                FieldTestLogger.setEnabled(context, enabled)
+                                withContext(Dispatchers.Main) { refreshDiagLogMeta() }
+                            }
+                        },
+                        onOpenDiagMarkerDialog = { showDiagMarkerDialog = true },
+                        onOpenDiagLogsViewer = {
+                            refreshDiagLogMeta()
+                            showDiagLogsDialog = true
+                        },
+                        onShareDiagReport = {
+                            scope.launch {
+                                val report = withContext(Dispatchers.IO) {
+                                    FieldTestLogger.buildMergedReportFile(context, config, status)
+                                }
+                                FieldTestLogger.shareLogFile(context, report, preferWhatsApp = false)
+                            }
+                        },
+                        onShareDiagReportWhatsApp = {
+                            scope.launch {
+                                val report = withContext(Dispatchers.IO) {
+                                    FieldTestLogger.buildMergedReportFile(context, config, status)
+                                }
+                                FieldTestLogger.shareLogFile(context, report, preferWhatsApp = true)
+                            }
+                        },
+                        onCopyDiagReport = {
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    FieldTestLogger.copyReportToClipboard(context, config, status)
+                                }
+                                Toast.makeText(
+                                    context,
+                                    if (ok) strings.pick(
+                                        "Gizlilik korumalı tanı raporu panoya kopyalandı.",
+                                        "Privacy-safe diagnostic report copied to clipboard.",
+                                        "تم نسخ تقرير التشخيص إلى الحافظة.",
+                                        "Отчет диагностики скопирован в буфер обмена."
+                                    ) else strings.pick(
+                                        "Rapor kopyalanamadı.",
+                                        "Could not copy report.",
+                                        "تعذر نسخ التقرير.",
+                                        "Не удалось скопировать отчет."
+                                    ),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onSaveDiagReportFile = onSaveDiagReportFile,
                     )
                 }
             }
+        }
+        if (showDiagMarkerDialog) {
+            DiagnosticMarkerDialog(
+                lang = strings.lang,
+                onDismiss = { showDiagMarkerDialog = false },
+                onSubmit = { category, note ->
+                    showDiagMarkerDialog = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            FieldTestLogger.logUserMarker(
+                                context = context,
+                                category = category,
+                                note = note,
+                                cfg = config,
+                                status = status,
+                                transport = SieveVpnService.activeTransportLabel,
+                                autoKyk = SieveVpnService.autoKykActive
+                            )
+                        }
+                        refreshDiagLogMeta()
+                        Toast.makeText(
+                            context,
+                            strings.pick(
+                                "Sorun işareti kaydedildi: $category",
+                                "Issue marker saved: $category",
+                                "تم حفظ علامة المشكلة: $category",
+                                "Метка сохранена: $category"
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            )
+        }
+        if (showDiagLogsDialog) {
+            DiagnosticLogsViewerDialog(
+                lang = strings.lang,
+                files = diagLogFiles,
+                selectedFile = selectedDiagLogFile,
+                onSelectFile = { selectedDiagLogFile = it },
+                onShareFile = { info ->
+                    scope.launch {
+                        val snap = withContext(Dispatchers.IO) {
+                            FieldTestLogger.snapshot(context, info.file)
+                        }
+                        FieldTestLogger.shareLogFile(context, snap, preferWhatsApp = false)
+                    }
+                },
+                onShareAll = {
+                    scope.launch {
+                        val report = withContext(Dispatchers.IO) {
+                            FieldTestLogger.buildMergedReportFile(context, config, status)
+                        }
+                        FieldTestLogger.shareLogFile(context, report, preferWhatsApp = false)
+                    }
+                },
+                onCopyPage = { text ->
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("Sieve Diagnostic Log", text))
+                    Toast.makeText(
+                        context,
+                        strings.pick(
+                            "Log sayfası panoya kopyalandı.",
+                            "Log page copied to clipboard.",
+                            "تم نسخ صفحة السجل إلى الحافظة.",
+                            "Страница журнала скопирована."
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                onClearAll = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            FieldTestLogger.clearAllLogs(context)
+                        }
+                        refreshDiagLogMeta()
+                        Toast.makeText(
+                            context,
+                            strings.pick(
+                                "Tüm tanı kayıtları temizlendi.",
+                                "All diagnostic logs cleared.",
+                                "تم مسح جميع سجلات التشخيص.",
+                                "Все журналы диагностики очищены."
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                },
+                onDismiss = { showDiagLogsDialog = false }
+            )
         }
         }
     }

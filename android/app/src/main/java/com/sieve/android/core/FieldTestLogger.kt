@@ -1,24 +1,34 @@
 package com.sieve.android.core
 
 import android.app.ActivityManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
+import android.os.StatFs
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import com.sieve.android.BuildConfig
 import java.io.File
 import java.io.FileOutputStream
-import java.time.*
-import java.time.format.DateTimeFormatter
+import java.io.OutputStream
+import java.io.Writer
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -30,22 +40,36 @@ data class DailyLogFileInfo(
     val byteCount: Long = file.length(),
 )
 
-// Archive only structured diagnostics. Raw engine messages may contain private traffic.
-// Disabled for stable v1.0.0 release (kept as no-op on disk per project policy).
+/**
+ * Privacy-focused, ultra-detailed local diagnostic logger for Sieve Android.
+ *
+ * PRIVACY INVARIANTS:
+ * - Never records domain names, URLs, IP addresses, Wi-Fi SSIDs/BSSIDs, credentials, or user traffic content.
+ * - All free-form strings pass through [sanitizeLine] before touching disk.
+ * - Stored strictly in app-private storage (`filesDir/field_logs`), auto-pruned (14 days / 12 MB cap).
+ * - Never leaves the device unless the user explicitly taps Share / Copy / Save.
+ */
 object FieldTestLogger {
-    val isEnabled: Boolean = false
+    @Volatile
+    var isEnabled: Boolean = true
+        private set
 
     private const val LOG_DIR_NAME = "field_logs"
     private const val META_PREF = "sieve_field_log_meta"
     private const val KEY_LAST_EXIT_TS = "last_exit_ts"
+    private const val KEY_LOGGING_ENABLED = "diagnostic_logging_enabled_v1"
     private const val WHATSAPP_PKG = "com.whatsapp"
     private const val WHATSAPP_BUSINESS_PKG = "com.whatsapp.w4b"
+    private const val MAX_DAILY_FILES = 14
+    private const val MAX_TOTAL_BYTES = 12L * 1024L * 1024L // 12 MB cap
+    private const val MAX_CLIPBOARD_CHARS = 120_000
 
     private val initialized = AtomicBoolean(false)
+    private val crashHandlerInstalled = AtomicBoolean(false)
     private val writerLock = Any()
     private val writerExecutor by lazy {
         Executors.newSingleThreadScheduledExecutor { r ->
-            Thread(r, "sieve-field-log-writer").apply { isDaemon = true }
+            Thread(r, "sieve-diag-log-writer").apply { isDaemon = true }
         }
     }
 
@@ -57,26 +81,81 @@ object FieldTestLogger {
     private var installed = LocalDate.now()
     private var activeFile: File? = null
     private var activeDay: LocalDate? = null
-    @Volatile var writeFailed = false
+    @Volatile
+    var writeFailed = false
         private set
 
     private val archiving = AtomicBoolean(false)
+    @Volatile
+    private var drainTask: ScheduledFuture<*>? = null
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        val appCtx = context.applicationContext
+        appFilesDir = appCtx.filesDir
+        appCtx.getSharedPreferences(META_PREF, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_LOGGING_ENABLED, enabled)
+        }
+        val wasEnabled = isEnabled
+        isEnabled = enabled
+        if (SieveNative.ensureLoaded()) {
+            try {
+                SieveNative.nativeSetFieldEventsEnabled(enabled)
+            } catch (_: Throwable) {
+                if (enabled) {
+                    try { SieveNative.nativeEnableFieldEvents() } catch (_: Throwable) {}
+                }
+            }
+        }
+        if (enabled) {
+            if (!initialized.get()) {
+                init(appCtx)
+            } else if (!wasEnabled) {
+                startEngineArchive()
+                logEvent("LOG", "Diagnostic logging enabled by user")
+            }
+        } else {
+            if (wasEnabled) {
+                enqueueAndFlush {
+                    drainEngine()
+                    writeRawSync(appCtx.filesDir, formatLine("LOG", "Diagnostic logging paused by user"))
+                }
+            }
+            stopEngineArchive()
+        }
+    }
 
     fun startEngineArchive() {
-        if (!isEnabled || !archiving.compareAndSet(false, true)) return
-        SieveNative.nativeEnableFieldEvents()
-        writerExecutor.scheduleWithFixedDelay({ drainEngine() }, 1, 1, TimeUnit.SECONDS)
+        if (!isEnabled) return
+        if (!archiving.compareAndSet(false, true)) return
+        try {
+            SieveNative.nativeSetFieldEventsEnabled(true)
+        } catch (_: Throwable) {
+            try { SieveNative.nativeEnableFieldEvents() } catch (_: Throwable) {}
+        }
+        drainTask?.cancel(false)
+        drainTask = writerExecutor.scheduleWithFixedDelay({ drainEngine() }, 1, 2, TimeUnit.SECONDS)
+    }
+
+    private fun stopEngineArchive() {
+        archiving.set(false)
+        drainTask?.cancel(false)
+        drainTask = null
     }
 
     private fun drainEngine() {
-        if (!archiving.get()) return
+        if (!archiving.get() || !isEnabled) return
         val dir = appFilesDir ?: return
         try {
             val batch = SieveNative.nativeDrainFieldEvents()
             if (batch.isEmpty()) return
-            batch.lineSequence().filter { it.isNotBlank() }.groupBy { it.substring(1, 11) }
+            batch.lineSequence()
+                .filter { it.isNotBlank() }
+                .groupBy { if (it.length >= 11) it.substring(1, 11) else "" }
                 .forEach { (_, lines) ->
-                    val time = LocalDateTime.parse(lines.first().substring(1, 24).replace(' ', 'T'))
+                    val first = lines.first()
+                    val time = runCatching {
+                        LocalDateTime.parse(first.substring(1, 24).replace(' ', 'T'))
+                    }.getOrDefault(LocalDateTime.now())
                     writeRawSync(dir, lines.joinToString("\n"), time)
                 }
         } catch (_: Exception) {
@@ -85,36 +164,44 @@ object FieldTestLogger {
     }
 
     fun init(context: Context) {
-        if (!isEnabled) return
-        if (!initialized.compareAndSet(false, true)) return
         val appCtx = context.applicationContext
         appFilesDir = appCtx.filesDir
+        val prefs = appCtx.getSharedPreferences(META_PREF, Context.MODE_PRIVATE)
+        isEnabled = prefs.getBoolean(KEY_LOGGING_ENABLED, true)
+        if (!isEnabled) return
+        if (!initialized.compareAndSet(false, true)) return
 
         @Suppress("DEPRECATION")
         installed = runCatching {
             val millis = appCtx.packageManager.getPackageInfo(appCtx.packageName, 0).firstInstallTime
             Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
         }.getOrDefault(LocalDate.now())
+
         enqueue {
+            pruneOldLogs(ensureLogDir(appCtx.filesDir))
             writeHeader(appCtx)
             recordHistoricalExitReasons(appCtx)
         }
 
-        // Install chained crash handler writing synchronously before process exits
-        val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            try {
-                val stack = throwable.stackTrace.take(24).joinToString("\n") {
-                    "${it.className}.${it.methodName}:${it.lineNumber}"
+        if (crashHandlerInstalled.compareAndSet(false, true)) {
+            val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+                if (isEnabled) {
+                    try {
+                        val stack = throwable.stackTrace.take(32).joinToString("\n") {
+                            "  at ${it.className}.${it.methodName}:${it.lineNumber}"
+                        }
+                        val cause = throwable.cause?.javaClass?.name?.let { " causedBy=$it" } ?: ""
+                        drainEngine()
+                        writeRawSync(
+                            appCtx.filesDir,
+                            formatLine("CRASH", "thread=${thread.name} exc=${throwable.javaClass.name}$cause\n$stack")
+                        )
+                    } catch (_: Throwable) {
+                    }
                 }
-                drainEngine()
-                writeRawSync(
-                    appCtx.filesDir,
-                    formatLine("CRASH", "${throwable.javaClass.name}\n$stack")
-                )
-            } catch (_: Throwable) {
+                prevHandler?.uncaughtException(thread, throwable)
             }
-            prevHandler?.uncaughtException(thread, throwable)
         }
     }
 
@@ -131,18 +218,61 @@ object FieldTestLogger {
 
     fun logConfigSnapshot(tag: String, cfg: AndroidConfigModel) {
         if (!isEnabled) return
-        val customDohSummary = cfg.customDohUrl.isNotBlank()
-        val tunnelSummary = cfg.upstreamTunnelEnabled
         val msg = "op=${cfg.operationMode} isp=${cfg.ispPreset}(wifi=${cfg.wifiIspPreset},mob=${cfg.mobileIspPreset}) " +
-            "bypass=${cfg.bypassMode} doh=${cfg.dohProvider}(custom=$customDohSummary) " +
+            "bypass=${cfg.bypassMode} doh=${cfg.dohProvider}(custom=${cfg.customDohUrl.isNotBlank()}) " +
             "adblock=${cfg.adBlockEnabled}(wl=${cfg.adblockWhitelist.size},bl=${cfg.adblockCustomBlock.size}) " +
             "kyk=${cfg.kykMode}(auto=${cfg.autoKykDetect}) quic=${cfg.blockQuic} ipv6=${cfg.ipv6Enabled} " +
+            "crisis=${cfg.socialMediaCrisisMode} groups=${cfg.customGroups.size} splitDns=${cfg.splitDnsSuffixes.size} " +
             "route=${cfg.appRoutingMode}(excl=${cfg.excludedPackages.size},incl=${cfg.includedPackages.size}) " +
             "packs=${cfg.enabledPackIds.size} customDom=${cfg.customDomains.size} " +
-            "wifiShield=${cfg.publicWifiShieldEnabled}(bankDns=${cfg.bankSafeDnsEnabled},strictHttp=${cfg.strictHttpsPublicWifi}) " +
-            "tunnel=$tunnelSummary hotspot=${cfg.hotspotProxyEnabled}:${cfg.hotspotProxyPort} " +
-            "boot=${cfg.bootAutoStart} notifStats=${cfg.liveNotificationStats}"
+            "wifiShield=${cfg.publicWifiShieldEnabled}(bankDns=${cfg.bankSafeDnsEnabled},strictHttp=${cfg.strictHttpsPublicWifi},trusted=${cfg.trustedWifiSsids.size}) " +
+            "tunnel=${cfg.upstreamTunnelEnabled}(${cfg.upstreamTunnelMode}) hotspot=${cfg.hotspotProxyEnabled}:${cfg.hotspotProxyPort} " +
+            "boot=${cfg.bootAutoStart} notif=${cfg.showStatusNotification}(live=${cfg.liveNotificationStats}) " +
+            "theme=${cfg.themeMode} lang=${cfg.language}"
         logEvent(tag, msg)
+    }
+
+    fun logNetworkState(
+        transport: String,
+        metered: Boolean,
+        validated: Boolean,
+        hasIpv4: Boolean,
+        hasIpv6: Boolean,
+        captivePortal: Boolean,
+        autoKyk: Boolean,
+        autoEduroam: Boolean,
+        autoBankShield: Boolean,
+        wifiTrusted: Boolean,
+        underlyingCount: Int,
+    ) {
+        if (!isEnabled) return
+        val msg = "transport=$transport metered=$metered validated=$validated " +
+            "ipv4=$hasIpv4 ipv6=$hasIpv6 captive=$captivePortal " +
+            "autoKyk=$autoKyk autoEduroam=$autoEduroam autoBank=$autoBankShield " +
+            "wifiTrusted=$wifiTrusted underlyingNets=$underlyingCount"
+        logEvent("NET_STATE", msg)
+    }
+
+    fun logHealthScan(scan: HealthScanModel) {
+        if (!isEnabled) return
+        val dohOk = scan.dohPings.count { it.ok }
+        val dohTotal = scan.dohPings.size
+        val fastest = scan.fastestDoh?.take(32) ?: "none"
+        val strat = scan.recommendedStrategy?.take(32) ?: "none"
+        logEvent(
+            "HEALTH_SCAN",
+            "dnsPoisoned=${scan.ispDnsPoisoned} fastestDoh=$fastest strategy=$strat " +
+                "dohOk=$dohOk/$dohTotal elapsed=${scan.elapsedMs}ms"
+        )
+    }
+
+    fun logWifiAudit(audit: WifiSecurityAuditModel) {
+        if (!isEnabled) return
+        logEvent(
+            "WIFI_AUDIT",
+            "risk=${audit.riskLevel} dnsHijack=${audit.dnsHijackDetected} " +
+                "tlsMitm=${audit.tlsMitmDetected} elapsed=${audit.elapsedMs}ms"
+        )
     }
 
     fun logHeartbeat(
@@ -150,6 +280,8 @@ object FieldTestLogger {
         status: EngineStatusModel,
         transport: String,
         autoKyk: Boolean,
+        dlBps: Long = 0L,
+        ulBps: Long = 0L,
     ) {
         if (!isEnabled) return
         lastStatusSnap = status
@@ -157,16 +289,15 @@ object FieldTestLogger {
         val javaUsedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
         val nativeMb = Debug.getNativeHeapAllocatedSize() / (1024 * 1024)
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val ignoringBatt = try {
-            pm?.isIgnoringBatteryOptimizations(context.packageName) == true
-        } catch (_: Throwable) {
-            false
-        }
+        val ignoringBatt = runCatching { pm?.isIgnoringBatteryOptimizations(context.packageName) == true }.getOrDefault(false)
+        val powerSave = runCatching { pm?.isPowerSaveMode == true }.getOrDefault(false)
+        val doze = runCatching { pm?.isDeviceIdleMode == true }.getOrDefault(false)
         val msg = "running=${status.running} transport=$transport autoKyk=$autoKyk " +
             "conns=${status.activeConnections} tls=${status.bypassedCount} ads=${status.adsBlocked} " +
             "threats=${status.threatsBlocked} dns=${status.dnsQueries} learned=${status.learnedStrategies} " +
             "avgLat=${status.avgLatencyMs}ms tx=${status.txBytes}B rx=${status.rxBytes}B " +
-            "javaHeap=${javaUsedMb}MB nativeHeap=${nativeMb}MB battExempt=$ignoringBatt " +
+            "dlBps=$dlBps ulBps=$ulBps javaHeap=${javaUsedMb}MB nativeHeap=${nativeMb}MB " +
+            "battExempt=$ignoringBatt powerSave=$powerSave doze=$doze " +
             "hotspot=${status.hotspotProxyRunning}:${status.hotspotProxyPort} tunnel=${status.upstreamTunnelActive}"
         logEvent("HEARTBEAT", msg)
     }
@@ -174,33 +305,53 @@ object FieldTestLogger {
     fun logUserMarker(
         context: Context,
         category: String,
+        note: String = "",
         cfg: AndroidConfigModel,
         status: EngineStatusModel?,
         transport: String,
         autoKyk: Boolean,
     ) {
-        if (!isEnabled) return
         val dirRoot = appFilesDir ?: context.applicationContext.filesDir
         val effStatus = status ?: lastStatusSnap
-        val cleanCat = category
+        val cleanCat = sanitizeLine(category).take(80)
+        val cleanNote = sanitizeLine(note.trim()).take(240)
         val rt = Runtime.getRuntime()
         val javaUsedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
         val nativeMb = Debug.getNativeHeapAllocatedSize() / (1024 * 1024)
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val battExempt = runCatching { pm?.isIgnoringBatteryOptimizations(context.packageName) == true }.getOrDefault(false)
+        val powerSave = runCatching { pm?.isPowerSaveMode == true }.getOrDefault(false)
         val block = buildString {
             appendLine("========== USER MARKER ==========")
             appendLine(formatLine("MARKER", "category=\"$cleanCat\""))
-            appendLine(formatLine("MARKER", "transport=$transport autoKyk=$autoKyk javaHeap=${javaUsedMb}MB nativeHeap=${nativeMb}MB"))
+            if (cleanNote.isNotEmpty()) {
+                appendLine(formatLine("MARKER", "note=\"$cleanNote\""))
+            }
+            appendLine(
+                formatLine(
+                    "MARKER",
+                    "transport=$transport autoKyk=$autoKyk javaHeap=${javaUsedMb}MB nativeHeap=${nativeMb}MB battExempt=$battExempt powerSave=$powerSave"
+                )
+            )
             if (effStatus != null) {
                 appendLine(
                     formatLine(
                         "MARKER",
                         "status running=${effStatus.running} conns=${effStatus.activeConnections} " +
                             "tls=${effStatus.bypassedCount} ads=${effStatus.adsBlocked} threats=${effStatus.threatsBlocked} " +
-                            "dns=${effStatus.dnsQueries} avgLat=${effStatus.avgLatencyMs}ms tx=${effStatus.txBytes} rx=${effStatus.rxBytes}"
+                            "dns=${effStatus.dnsQueries} learned=${effStatus.learnedStrategies} avgLat=${effStatus.avgLatencyMs}ms " +
+                            "tx=${effStatus.txBytes}B rx=${effStatus.rxBytes}B"
                     )
                 )
             }
-            appendLine(formatLine("MARKER", "cfg op=${cfg.operationMode} isp=${cfg.ispPreset} bypass=${cfg.bypassMode} doh=${cfg.dohProvider} kyk=${cfg.kykMode} ipv6=${cfg.ipv6Enabled} route=${cfg.appRoutingMode}"))
+            appendLine(
+                formatLine(
+                    "MARKER",
+                    "cfg op=${cfg.operationMode} isp=${cfg.ispPreset}(w=${cfg.wifiIspPreset},m=${cfg.mobileIspPreset}) " +
+                        "bypass=${cfg.bypassMode} doh=${cfg.dohProvider} kyk=${cfg.kykMode} ipv6=${cfg.ipv6Enabled} " +
+                        "quic=${cfg.blockQuic} route=${cfg.appRoutingMode} crisis=${cfg.socialMediaCrisisMode}"
+                )
+            )
             append("=================================")
         }
         enqueueAndFlush {
@@ -209,27 +360,24 @@ object FieldTestLogger {
     }
 
     fun listDailyLogs(context: Context): List<DailyLogFileInfo> {
-        if (!isEnabled) return emptyList()
         flushPending()
         val dir = ensureLogDir(context.filesDir)
-        val files = dir.listFiles { f ->
-            isDaily(f)
-        } ?: return emptyList()
+        val files = dir.listFiles { f -> isDaily(f) } ?: return emptyList()
         return files
             .sortedByDescending { it.lastModified() }
             .map { f ->
-                val dateLbl = f.name.removePrefix("sieve-").removeSuffix(".txt")
+                val dateLbl = f.name
+                    .removePrefix("sieve-diag-")
+                    .removePrefix("sieve-")
+                    .removeSuffix(".txt")
                 val kb = ((f.length() + 1023L) / 1024L).coerceAtLeast(if (f.length() > 0) 1L else 0L)
                 DailyLogFileInfo(f.name, dateLbl, kb, f)
             }
     }
 
     fun totalLogSizeKb(context: Context): Long {
-        if (!isEnabled) return 0L
         val dir = File(context.filesDir, LOG_DIR_NAME)
-        val files = dir.listFiles { f ->
-            isDaily(f)
-        } ?: return 0L
+        val files = dir.listFiles { f -> isDaily(f) } ?: return 0L
         val totalBytes = files.sumOf { it.length() }
         return if (totalBytes == 0L) 0L else ((totalBytes + 1023L) / 1024L)
     }
@@ -237,11 +385,12 @@ object FieldTestLogger {
     const val PAGE_BYTES = 16384L
 
     fun readPage(file: File, page: Int): String {
-        if (!isEnabled || !isDaily(file)) return ""
+        if (!isDaily(file)) return ""
         return runCatching {
             java.io.RandomAccessFile(file, "r").use { input ->
                 fun boundary(offset: Long): Long {
-                    input.seek(offset)
+                    val clamped = offset.coerceIn(0L, input.length())
+                    input.seek(clamped)
                     while (input.filePointer < input.length()) {
                         val pos = input.filePointer
                         if (input.read() and 192 != 128) return pos
@@ -250,10 +399,62 @@ object FieldTestLogger {
                 }
                 val start = boundary(page * PAGE_BYTES)
                 val end = boundary((page + 1L) * PAGE_BYTES)
+                if (end <= start) return@use ""
                 input.seek(start)
                 String(ByteArray((end - start).toInt()).also { input.readFully(it) }, Charsets.UTF_8)
             }
-        }.getOrDefault("Okunamadı")
+        }.getOrDefault("Okunamadı / Could not read")
+    }
+
+    private fun writeReportBody(
+        context: Context,
+        cfg: AndroidConfigModel,
+        status: EngineStatusModel?,
+        w: Writer,
+    ) {
+        val dir = ensureLogDir(context.filesDir)
+        val dailyFiles = dir.listFiles { isDaily(it) }
+            ?.sortedBy { it.lastModified() }.orEmpty()
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val battExempt = runCatching { pm?.isIgnoringBatteryOptimizations(context.packageName) == true }.getOrDefault(false)
+        val powerSave = runCatching { pm?.isPowerSaveMode == true }.getOrDefault(false)
+        val rt = Runtime.getRuntime()
+        val javaUsedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
+        val nativeMb = Debug.getNativeHeapAllocatedSize() / (1024 * 1024)
+
+        w.appendLine("############################################################")
+        w.appendLine("# Sieve NetTools Android — Gizlilik Odaklı Tanı Raporu")
+        w.appendLine("# Privacy-Focused Diagnostic Report")
+        w.appendLine("# Oluşturulma / Created: ${timestampStr()} (${TimeZone.getDefault().id})")
+        w.appendLine("# Sürüm / Version: ${BuildConfig.VERSION_NAME} (code=${BuildConfig.VERSION_CODE})")
+        w.appendLine("# Cihaz / Device: ${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        w.appendLine("# ABI: ${Build.SUPPORTED_ABIS.joinToString(",")} | Locale: ${Locale.getDefault()}")
+        w.appendLine("# Pil / Power: battExempt=$battExempt powerSave=$powerSave | Heap: java=${javaUsedMb}MB native=${nativeMb}MB")
+        w.appendLine("# Gizlilik / Privacy: Alan adları, URL'ler, IP adresleri, Wi-Fi SSID ve tüm sırlar gizlenmiştir.")
+        w.appendLine("# Gün sayısı / Log files: ${dailyFiles.size} | Kayıt aktif / Enabled: $isEnabled")
+        w.appendLine(
+            "# Config: op=${cfg.operationMode} isp=${cfg.ispPreset}(w=${cfg.wifiIspPreset},m=${cfg.mobileIspPreset}) " +
+                "bypass=${cfg.bypassMode} doh=${cfg.dohProvider}(custom=${cfg.customDohUrl.isNotBlank()}) " +
+                "kyk=${cfg.kykMode}(auto=${cfg.autoKykDetect}) ipv6=${cfg.ipv6Enabled} quic=${cfg.blockQuic} " +
+                "route=${cfg.appRoutingMode}(excl=${cfg.excludedPackages.size},incl=${cfg.includedPackages.size}) " +
+                "adblock=${cfg.adBlockEnabled} crisis=${cfg.socialMediaCrisisMode} " +
+                "wifiShield=${cfg.publicWifiShieldEnabled}(trusted=${cfg.trustedWifiSsids.size}) " +
+                "tunnel=${cfg.upstreamTunnelEnabled}(${cfg.upstreamTunnelMode}) hotspot=${cfg.hotspotProxyEnabled}:${cfg.hotspotProxyPort}"
+        )
+        if (status != null) {
+            w.appendLine(
+                "# Anlık Durum / Status: running=${status.running} tls=${status.bypassedCount} ads=${status.adsBlocked} " +
+                    "threats=${status.threatsBlocked} dns=${status.dnsQueries} learned=${status.learnedStrategies} " +
+                    "conns=${status.activeConnections} avgLat=${status.avgLatencyMs}ms tx=${status.txBytes}B rx=${status.rxBytes}B"
+            )
+        }
+        w.appendLine("############################################################")
+        w.appendLine()
+        for (f in dailyFiles) {
+            w.appendLine("==================== ${f.name} (${f.length()} B) ====================")
+            f.bufferedReader(Charsets.UTF_8).use { reader -> reader.copyTo(w) }
+            w.appendLine()
+        }
     }
 
     fun buildMergedReportFile(
@@ -261,39 +462,57 @@ object FieldTestLogger {
         cfg: AndroidConfigModel,
         status: EngineStatusModel?,
     ): File {
-        check(isEnabled)
         flushPending()
-        val dir = ensureLogDir(context.filesDir)
-        val out = File.createTempFile("sieve-report-", ".txt", ensureLogDir(context.cacheDir))
-        val dailyFiles = dir.listFiles { isDaily(it) && !it.name.startsWith("sieve-") }
-            ?.sortedBy { it.lastModified() }.orEmpty()
-
+        val ts = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+        val cacheDir = ensureLogDir(context.cacheDir)
+        // Clean stale temp report files in cache
+        cacheDir.listFiles { it.isFile && it.name.startsWith("sieve-report-") }?.forEach {
+            runCatching { it.delete() }
+        }
+        val out = File(cacheDir, "sieve-report-$ts.txt")
         FileOutputStream(out, false).bufferedWriter(Charsets.UTF_8).use { w ->
-            w.appendLine("############################################################")
-            w.appendLine("# Sieve Android Field-Test (Beta) Raporu")
-            w.appendLine("# Oluşturulma: ${timestampStr()}")
-            w.appendLine("# Sürüm: ${BuildConfig.VERSION_NAME} (code=${BuildConfig.VERSION_CODE})")
-            w.appendLine("# Cihaz: ${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            w.appendLine("# ABI: ${Build.SUPPORTED_ABIS.joinToString(",")}")
-            w.appendLine("# Gizlilik: [direct] ve [bank_safe] alan adları ile tüm URL sırları maskelenmiştir.")
-            w.appendLine("# Gün sayısı: ${dailyFiles.size}")
-            w.appendLine("# Config: op=${cfg.operationMode} isp=${cfg.ispPreset} bypass=${cfg.bypassMode} doh=${cfg.dohProvider} kyk=${cfg.kykMode} ipv6=${cfg.ipv6Enabled} route=${cfg.appRoutingMode} adblock=${cfg.adBlockEnabled}")
-            if (status != null) {
-                w.appendLine("# Anlık Durum: running=${status.running} tls=${status.bypassedCount} ads=${status.adsBlocked} threats=${status.threatsBlocked} dns=${status.dnsQueries} conns=${status.activeConnections} avgLat=${status.avgLatencyMs}ms")
-            }
-            w.appendLine("############################################################")
-            w.appendLine()
-            for (f in dailyFiles) {
-                w.appendLine("==================== ${f.name} (${f.length()} B) ====================")
-                f.bufferedReader(Charsets.UTF_8).use { reader -> reader.copyTo(w) }
-                w.appendLine()
-            }
+            writeReportBody(context, cfg, status, w)
         }
         return out
     }
 
+    fun writeReportToStream(
+        context: Context,
+        cfg: AndroidConfigModel,
+        status: EngineStatusModel?,
+        outputStream: OutputStream,
+    ) {
+        flushPending()
+        outputStream.bufferedWriter(Charsets.UTF_8).use { w ->
+            writeReportBody(context, cfg, status, w)
+        }
+    }
+
+    fun copyReportToClipboard(
+        context: Context,
+        cfg: AndroidConfigModel,
+        status: EngineStatusModel?,
+    ): Boolean {
+        return try {
+            val file = buildMergedReportFile(context, cfg, status)
+            val fullText = file.readText(Charsets.UTF_8)
+            val text = if (fullText.length > MAX_CLIPBOARD_CHARS) {
+                val head = fullText.take(2500)
+                val tail = fullText.takeLast(MAX_CLIPBOARD_CHARS - 2600)
+                "$head\n\n... [orta kısım pano limiti için kısaltıldı / middle truncated for clipboard] ...\n\n$tail"
+            } else {
+                fullText
+            }
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+            cm.setPrimaryClip(ClipData.newPlainText("Sieve Diagnostic Report", text))
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun snapshot(context: Context, source: File): File {
-        check(isEnabled && daily.matches(source.name) && source.parentFile == File(context.filesDir, LOG_DIR_NAME))
+        check(isDaily(source) && source.parentFile == File(context.filesDir, LOG_DIR_NAME))
         flushPending()
         val out = File.createTempFile(source.nameWithoutExtension + "-", ".txt", ensureLogDir(context.cacheDir))
         source.inputStream().use { input ->
@@ -303,7 +522,6 @@ object FieldTestLogger {
     }
 
     fun shareLogFile(context: Context, file: File, preferWhatsApp: Boolean) {
-        if (!isEnabled) return
         if (!file.isFile || file.parentFile != File(context.cacheDir, LOG_DIR_NAME)) {
             Toast.makeText(context, "Paylaşılacak log dosyası bulunamadı.", Toast.LENGTH_SHORT).show()
             return
@@ -317,10 +535,10 @@ object FieldTestLogger {
             val baseIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Sieve Beta Test Log - ${file.name}")
+                putExtra(Intent.EXTRA_SUBJECT, "Sieve NetTools Tanı Raporu - ${file.name}")
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "Sieve Android Beta saha testi log dosyası (${file.name}). Alan adları gizlenmiştir."
+                    "Sieve NetTools v${BuildConfig.VERSION_NAME} gizlilik korumalı tanı raporu (${file.name}). Alan adları, IP adresleri ve sırlar maskelenmiştir."
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -332,7 +550,7 @@ object FieldTestLogger {
                     return
                 }
             }
-            context.startActivity(Intent.createChooser(baseIntent, "Sieve Log Dosyasını Paylaş"))
+            context.startActivity(Intent.createChooser(baseIntent, "Sieve Tanı Raporunu Paylaş"))
         } catch (t: Throwable) {
             try {
                 val uri = FileProvider.getUriForFile(
@@ -345,7 +563,7 @@ object FieldTestLogger {
                     putExtra(Intent.EXTRA_STREAM, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(Intent.createChooser(fallback, "Sieve Log Dosyasını Paylaş"))
+                context.startActivity(Intent.createChooser(fallback, "Sieve Tanı Raporunu Paylaş"))
             } catch (_: Throwable) {
                 Toast.makeText(context, "Paylaşım açılamadı: ${t.message}", Toast.LENGTH_SHORT).show()
             }
@@ -353,41 +571,52 @@ object FieldTestLogger {
     }
 
     fun clearAllLogs(context: Context) {
-        if (!isEnabled) return
         enqueueAndFlush {
             drainEngine()
-            listOf(context.filesDir, context.cacheDir).flatMap { File(it, LOG_DIR_NAME).listFiles().orEmpty().toList() }.forEach { f ->
-                if (f.isFile) {
-                    try { f.delete() } catch (_: Throwable) {}
+            listOf(context.filesDir, context.cacheDir)
+                .flatMap { File(it, LOG_DIR_NAME).listFiles().orEmpty().toList() }
+                .forEach { f ->
+                    if (f.isFile) {
+                        runCatching { f.delete() }
+                    }
                 }
-            }
             activeFile = null
-            writeRawSync(
-                context.filesDir,
-                formatLine("LOG", "Günlük loglar kullanıcı tarafından temizlendi.")
-            )
+            activeDay = null
+            if (isEnabled) {
+                writeRawSync(
+                    context.filesDir,
+                    formatLine("LOG", "Diagnostic logs cleared by user.")
+                )
+            }
         }
     }
 
-    private val sensitive = Regex("""(?i)\S*(?:://|@|\.[a-z]{2,}\b|\d+\.\d+\.\d+|:[\da-f]*:)\S*|(?:authorization|password|token|secret|ssid|domain|localDns)\s*[:=].*""")
+    private val sensitive = Regex(
+        """(?i)\S*(?:://|@|\.[a-z]{2,}\b|\b\d{1,3}(?:\.\d{1,3}){3}\b|(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|:[0-9a-f]*:)\S*|(?:authorization|password|passwd|token|secret|ssid|bssid|domain|localDns|cookie|bearer|uuid)\s*[:=]\S*"""
+    )
+
     internal fun sanitizeLine(raw: String): String =
         sensitive.replace(raw.take(4096).replace('\n', ' ').replace('\r', ' '), "[private]")
 
     private fun writeHeader(context: Context) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val battExempt = try {
-            pm?.isIgnoringBatteryOptimizations(context.packageName) == true
-        } catch (_: Throwable) {
-            false
-        }
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val battExempt = runCatching { pm?.isIgnoringBatteryOptimizations(context.packageName) == true }.getOrDefault(false)
+        val powerSave = runCatching { pm?.isPowerSaveMode == true }.getOrDefault(false)
+        val memClassMb = runCatching { am?.memoryClass ?: 0 }.getOrDefault(0)
+        val freeStorageMb = runCatching {
+            val st = StatFs(context.filesDir.path)
+            (st.availableBlocksLong * st.blockSizeLong) / (1024L * 1024L)
+        }.getOrDefault(-1L)
+        val patch = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) Build.VERSION.SECURITY_PATCH else "n/a"
         val header = buildString {
             appendLine("---------- APP START ----------")
             appendLine(
                 formatLine(
                     "DEVICE",
-                    "${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) | " +
+                    "${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}, patch=$patch) | " +
                         "ABI=${Build.SUPPORTED_ABIS.joinToString(",")} | app=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) | " +
-                        "pkg=${context.packageName} | locale=${Locale.getDefault()} | battExempt=$battExempt"
+                        "locale=${Locale.getDefault()} | battExempt=$battExempt powerSave=$powerSave memClass=${memClassMb}MB freeDisk=${freeStorageMb}MB"
                 )
             )
         }
@@ -407,7 +636,6 @@ object FieldTestLogger {
                 newestTs = maxOf(newestTs, info.timestamp)
                 val tsFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(info.timestamp))
                 val reasonName = exitReasonName(info.reason)
-                val desc = "[private]"
                 val pssMb = info.pss / 1024L
                 val rssMb = info.rss / 1024L
                 writeRawSync(
@@ -415,7 +643,7 @@ object FieldTestLogger {
                     formatLine(
                         "EXIT_INFO",
                         "prevExitAt=$tsFmt reason=$reasonName(${info.reason}) status=${info.status} " +
-                            "importance=${info.importance} pss=${pssMb}MB rss=${rssMb}MB desc=\"$desc\""
+                            "importance=${info.importance} pss=${pssMb}MB rss=${rssMb}MB desc=\"[private]\""
                     )
                 )
             }
@@ -466,11 +694,25 @@ object FieldTestLogger {
         return dir
     }
 
+    private fun pruneOldLogs(dir: File) {
+        val files = dir.listFiles { isDaily(it) }?.sortedByDescending { it.lastModified() } ?: return
+        var total = 0L
+        files.forEachIndexed { index, file ->
+            total += file.length()
+            if (index >= MAX_DAILY_FILES || total > MAX_TOTAL_BYTES) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
+    private val isoDateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
     private val dayFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT)
     private val timeFormat = DateTimeFormatter.ofPattern("HH.mm", Locale.ROOT)
+    private val diagDaily = Regex("""sieve-diag-\d{4}-\d\d-\d\d\.txt""")
     private val legacy = Regex("""sieve-\d{4}-\d\d-\d\d\.txt""")
     private val daily = Regex("""\d\d\.\d\d\.\d{4}-\d\d\.\d\d-\d+\.gün-.+\.txt""")
-    private fun isDaily(file: File) = file.isFile && (legacy.matches(file.name) || daily.matches(file.name))
+    private fun isDaily(file: File) =
+        file.isFile && (diagDaily.matches(file.name) || legacy.matches(file.name) || daily.matches(file.name))
 
     internal fun archiveName(first: LocalDate, now: LocalDateTime, model: String): String {
         val day = (now.toLocalDate().toEpochDay() - first.toEpochDay()).coerceAtLeast(0) + 1
@@ -482,12 +724,12 @@ object FieldTestLogger {
         synchronized(writerLock) {
             try {
                 val date = now.toLocalDate()
-                if (activeDay != date || activeFile == null) {
+                if (activeDay != date || activeFile == null || activeFile?.exists() == false) {
                     val dir = ensureLogDir(filesDir)
-                    activeFile = dir.listFiles()?.firstOrNull {
-                        it.name.startsWith(now.format(dayFormat) + "-") && isDaily(it)
-                    } ?: File(dir, archiveName(installed, now, Build.MODEL))
+                    val fileName = "sieve-diag-${date.format(isoDateFormat)}.txt"
+                    activeFile = File(dir, fileName)
                     activeDay = date
+                    pruneOldLogs(dir)
                 }
                 appendBytes(checkNotNull(activeFile), content + "\n")
                 writeFailed = false
@@ -518,7 +760,6 @@ object FieldTestLogger {
                 try { task() } catch (_: Throwable) {}
             }.get(2, TimeUnit.SECONDS)
         } catch (_: Throwable) {
-            // The queued task can still finish after a timeout. Do not run it twice.
         }
     }
 
@@ -535,6 +776,4 @@ object FieldTestLogger {
 
     private fun timestampStr(): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
-
-
 }

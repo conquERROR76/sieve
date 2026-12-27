@@ -913,7 +913,14 @@ class SieveVpnService : VpnService() {
                     if (nowFt - lastHeartbeatMs >= 60_000L) {
                         lastHeartbeatMs = nowFt
                         val full = EngineStatusModel.fromJson(SieveNative.nativeGetStatusJson())
-                        FieldTestLogger.logHeartbeat(this@SieveVpnService, full, activeTransportLabel, autoKykActive)
+                        FieldTestLogger.logHeartbeat(
+                            this@SieveVpnService,
+                            full,
+                            activeTransportLabel,
+                            autoKykActive,
+                            liveDownloadBps,
+                            liveUploadBps
+                        )
                     }
                 }
 
@@ -975,7 +982,16 @@ class SieveVpnService : VpnService() {
             if (FieldTestLogger.isEnabled && wasRunning) {
                 try {
                     val full = EngineStatusModel.fromJson(SieveNative.nativeGetStatusJson())
-                    FieldTestLogger.logHeartbeat(this, full, activeTransportLabel, autoKykActive)
+                    FieldTestLogger.logHeartbeat(
+                        this,
+                        full,
+                        activeTransportLabel,
+                        autoKykActive,
+                        liveDownloadBps,
+                        liveUploadBps
+                    )
+                    val uptimeSec = if (connectedSinceMs > 0L) (System.currentTimeMillis() - connectedSinceMs) / 1000L else 0L
+                    FieldTestLogger.logEvent("VPN_STOP", "uptime=${uptimeSec}s transport=$activeTransportLabel")
                 } catch (_: Throwable) {
                 }
             }

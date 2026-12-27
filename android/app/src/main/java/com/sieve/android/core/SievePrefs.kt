@@ -238,6 +238,7 @@ object SievePrefs {
         o.put("upstream_tunnel_mode", cfg.upstreamTunnelMode)
         o.put("theme_mode", cfg.themeMode)
         o.put("language", cfg.language)
+        o.put("diagnostic_logs_enabled", cfg.diagnosticLogsEnabled)
         return o.toString()
     }
 
@@ -324,6 +325,7 @@ object SievePrefs {
                 upstreamTunnelMode = sanitizeEnum(o.optString("upstream_tunnel_mode", "all_except_gov"), VALID_TUNNEL_MODES, "all_except_gov"),
                 themeMode = sanitizeEnum(o.optString("theme_mode", "bykyo"), VALID_THEMES, "bykyo"),
                 language = sanitizeEnum(o.optString("language", "system"), VALID_LANGUAGES, "system"),
+                diagnosticLogsEnabled = o.optBoolean("diagnostic_logs_enabled", true),
             )
         } catch (_: Throwable) {
             null

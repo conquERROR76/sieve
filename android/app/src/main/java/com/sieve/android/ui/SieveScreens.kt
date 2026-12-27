@@ -25,22 +25,27 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Memory
@@ -84,6 +89,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.sieve.android.core.DailyLogFileInfo
+import com.sieve.android.core.FieldTestLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -2358,6 +2367,15 @@ fun SettingsTab(
     onAddCurrentTrustedWifi: () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
     currentWifiSsid: String? = null,
+    diagLogSizeKb: Long = 0L,
+    diagLogFileCount: Int = 0,
+    onToggleDiagnosticLogs: (Boolean) -> Unit = {},
+    onOpenDiagMarkerDialog: () -> Unit = {},
+    onOpenDiagLogsViewer: () -> Unit = {},
+    onShareDiagReport: () -> Unit = {},
+    onShareDiagReportWhatsApp: () -> Unit = {},
+    onCopyDiagReport: () -> Unit = {},
+    onSaveDiagReportFile: () -> Unit = {},
 ) {
     val lang = strings.lang
     var showImportDialog by remember { mutableStateOf(false) }
@@ -3439,6 +3457,557 @@ fun SettingsTab(
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(lang.pick("Uygulama Turu", "App Tour", "جولة التطبيق", "Обзор приложения"), fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        // Privacy-Focused Diagnostic Logs (Always at the bottom of Settings)
+        item {
+            DiagnosticLogsSettingsCard(
+                lang = lang,
+                enabled = config.diagnosticLogsEnabled,
+                logSizeKb = diagLogSizeKb,
+                fileCount = diagLogFileCount,
+                onToggleEnabled = onToggleDiagnosticLogs,
+                onMarkIssue = onOpenDiagMarkerDialog,
+                onViewLogs = onOpenDiagLogsViewer,
+                onShareReport = onShareDiagReport,
+                onShareWhatsApp = onShareDiagReportWhatsApp,
+                onCopyReport = onCopyDiagReport,
+                onSaveReportFile = onSaveDiagReportFile,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DiagnosticLogsSettingsCard(
+    lang: AppLang,
+    enabled: Boolean,
+    logSizeKb: Long,
+    fileCount: Int,
+    onToggleEnabled: (Boolean) -> Unit,
+    onMarkIssue: () -> Unit,
+    onViewLogs: () -> Unit,
+    onShareReport: () -> Unit,
+    onShareWhatsApp: () -> Unit,
+    onCopyReport: () -> Unit,
+    onSaveReportFile: () -> Unit,
+) {
+    SettingsSectionCard(
+        title = lang.pick(
+            "Gizlilik Odaklı Tanı Kayıtları",
+            "Privacy-Focused Diagnostic Logs",
+            "سجلات التشخيص الخصوصية",
+            "Приватные журналы диагностики"
+        ),
+        icon = Icons.Rounded.BugReport
+    ) {
+        Surface(
+            color = SieveGreenDim,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(10.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = SieveGreen,
+                    modifier = Modifier.size(16.dp).padding(top = 2.dp)
+                )
+                Text(
+                    text = lang.pick(
+                        "Mahrem Kayıt Garantisi: Alan adları, URL'ler, IP adresleri, Wi-Fi adları ve tüm kişisel veriler asla kaydedilmez / otomatik maskelenir. Kayıtlar yalnızca cihazda tutulur (en fazla 14 gün); siz paylaşmadıkça dışarı çıkmaz.",
+                        "Privacy Guarantee: Domain names, URLs, IP addresses, Wi-Fi names, and secrets are never recorded / auto-masked. Stored locally only (max 14 days); never leaves your device unless you share it.",
+                        "ضمان الخصوصية: لا يتم تسجيل أسماء النطاقات أو الروابط أو عناوين IP أو أسماء الواي فاي أبداً. تُحفظ محلياً فقط (14 يوماً كحد أقصى) ولا تغادر جهازك إلا بمشاركتك.",
+                        "Гарантия приватности: домены, URL, IP-адреса, имена Wi-Fi и секреты никогда не записываются и маскируются автоматически. Хранится только на устройстве (до 14 дней)."
+                    ),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        SettingsSwitchRow(
+            title = lang.pick(
+                "Detaylı Tanı Kaydı",
+                "Detailed Diagnostic Logging",
+                "تسجيل التشخيص التفصيلي",
+                "Подробная диагностика"
+            ),
+            subtitle = lang.pick(
+                "Bağlantı yaşam döngüsü, ağ geçişleri, DPI strateji sayaçları, pil/bellek durumu ve çökme kayıtlarını anonim olarak tutar.",
+                "Anonymously records VPN lifecycle, network switches, DPI strategy counters, power/memory health, and crash traces.",
+                "يسجل دورة حياة VPN وتبديلات الشبكة وعدّادات استراتيجيات DPI وحالة الطاقة والذاكرة والأعطال بشكل مجهول.",
+                "Анонимно записывает цикл VPN, смену сети, счетчики стратегий DPI, питание/память и сбои."
+            ),
+            checked = enabled,
+            onCheckedChange = onToggleEnabled
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = lang.pick(
+                    "Depolama: $logSizeKb KB · $fileCount dosya",
+                    "Storage: $logSizeKb KB · $fileCount files",
+                    "التخزين: $logSizeKb KB · $fileCount ملفات",
+                    "Хранилище: $logSizeKb КБ · $fileCount файлов"
+                ),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            if (FieldTestLogger.writeFailed) {
+                Text(
+                    text = lang.pick("Yazma hatası", "Write error", "خطأ كتابة", "Ошибка записи"),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SieveRed
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onShareReport,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    lang.pick("Raporu Paylaş", "Share Report", "مشاركة التقرير", "Поделиться"),
+                    fontSize = 12.sp
+                )
+            }
+            OutlinedButton(
+                onClick = onShareWhatsApp,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("WhatsApp", fontSize = 12.sp)
+            }
+            OutlinedButton(
+                onClick = onViewLogs,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    lang.pick("Logları İncele", "View Logs", "عرض السجلات", "Просмотр"),
+                    fontSize = 12.sp
+                )
+            }
+            OutlinedButton(
+                onClick = onMarkIssue,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    lang.pick("Sorun İşaretle", "Mark Issue", "تحديد مشكلة", "Отметить сбой"),
+                    fontSize = 12.sp
+                )
+            }
+            OutlinedButton(
+                onClick = onCopyReport,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    lang.pick("Panoya Kopyala", "Copy", "نسخ", "Копировать"),
+                    fontSize = 12.sp
+                )
+            }
+            OutlinedButton(
+                onClick = onSaveReportFile,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    lang.pick("Dosyaya Kaydet", "Save .txt", "حفظ ملف", "Сохранить .txt"),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DiagnosticMarkerDialog(
+    lang: AppLang = AppLang.TR,
+    onDismiss: () -> Unit,
+    onSubmit: (category: String, note: String) -> Unit,
+) {
+    val presets = when (lang) {
+        AppLang.TR -> listOf(
+            "Bağlantı koptu",
+            "Site açılmıyor",
+            "Yavaş / 0 byte",
+            "Wi-Fi ↔ 4.5G geçişi",
+            "Pil / Arka plan donması",
+            "Reklam / Yanlış engel",
+            "Hotspot sorunu",
+            "Diğer"
+        )
+        AppLang.EN -> listOf(
+            "Connection dropped",
+            "Site won't load",
+            "Slow / 0 byte",
+            "Wi-Fi ↔ Cellular switch",
+            "Battery / Background freeze",
+            "AdBlock false positive",
+            "Hotspot issue",
+            "Other"
+        )
+        AppLang.AR -> listOf(
+            "انقطع الاتصال",
+            "الموقع لا يفتح",
+            "بطيء / 0 بايت",
+            "تبديل Wi-Fi ↔ بيانات",
+            "توقف في الخلفية",
+            "حظر خاطئ",
+            "مشكلة نقطة الاتصال",
+            "أخرى"
+        )
+        AppLang.RU -> listOf(
+            "Разрыв соединения",
+            "Сайт не открывается",
+            "Медленно / 0 байт",
+            "Переключение Wi-Fi ↔ 4G",
+            "Зависание в фоне",
+            "Ложная блокировка",
+            "Проблема точки доступа",
+            "Другое"
+        )
+    }
+    var selected by remember { mutableStateOf(presets.first()) }
+    var note by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                lang.pick(
+                    "Sorun İşaretle",
+                    "Mark Issue",
+                    "تحديد مشكلة",
+                    "Отметить проблему"
+                ),
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    lang.pick(
+                        "Bu ana özel bir tanı işareti ekler (anlık bellek, pil, ağ ve motor sayaçlarıyla). Yazacağınız nottaki site/IP/URL bilgileri otomatik gizlenir.",
+                        "Drops a timestamped diagnostic marker with live memory, power, network, and engine counters. Any URL/domain/IP in your note is auto-masked.",
+                        "يضيف علامة تشخيصية مؤرخة مع عدادات الذاكرة والطاقة والشبكة. يتم إخفاء أي نطاق أو IP تلقائياً.",
+                        "Добавляет метку диагностики со счетчиками памяти, питания и сети. Любые домены/IP в заметке скрываются автоматически."
+                    ),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    presets.forEach { preset ->
+                        FilterChip(
+                            selected = selected == preset,
+                            onClick = { selected = preset },
+                            label = { Text(preset, fontSize = 11.sp) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(200) },
+                    label = {
+                        Text(
+                            lang.pick(
+                                "Kısa not (isteğe bağlı)",
+                                "Short note (optional)",
+                                "ملاحظة قصيرة (اختياري)",
+                                "Короткая заметка (необязательно)"
+                            ),
+                            fontSize = 12.sp
+                        )
+                    },
+                    singleLine = false,
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSubmit(selected, note) }) {
+                Text(lang.pick("İşaretle", "Save Marker", "حفظ", "Сохранить"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(lang.pick("İptal", "Cancel", "إلغاء", "Отмена"))
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DiagnosticLogsViewerDialog(
+    lang: AppLang = AppLang.TR,
+    files: List<DailyLogFileInfo>,
+    selectedFile: DailyLogFileInfo?,
+    onSelectFile: (DailyLogFileInfo) -> Unit,
+    onShareFile: (DailyLogFileInfo) -> Unit,
+    onShareAll: () -> Unit,
+    onCopyPage: (String) -> Unit,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var confirmClear by remember { mutableStateOf(false) }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = {
+                Text(
+                    lang.pick(
+                        "Tüm Tanı Kayıtları Silinsin mi?",
+                        "Clear All Diagnostic Logs?",
+                        "مسح جميع سجلات التشخيص؟",
+                        "Удалить все журналы диагностики?"
+                    )
+                )
+            },
+            text = {
+                Text(
+                    lang.pick(
+                        "Cihazda saklanan tüm günlük tanı kayıtları kalıcı olarak temizlenecektir.",
+                        "All locally stored daily diagnostic logs will be permanently cleared.",
+                        "سيتم مسح جميع سجلات التشخيص المخزنة محلياً بشكل دائم.",
+                        "Все локальные журналы диагностики будут удалены."
+                    ),
+                    fontSize = 12.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmClear = false
+                        onClearAll()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SieveRed)
+                ) {
+                    Text(lang.pick("Temizle", "Clear", "مسح", "Очистить"), color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text(lang.pick("İptal", "Cancel", "إلغاء", "Отмена"))
+                }
+            }
+        )
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.Description,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = lang.pick(
+                                "Tanı Kayıtları (Mahrem)",
+                                "Diagnostic Logs (Private)",
+                                "سجلات التشخيص (خاصة)",
+                                "Журналы диагностики"
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = null)
+                    }
+                }
+
+                Text(
+                    text = if (FieldTestLogger.writeFailed) lang.pick(
+                        "Yazma hatası oluştu. Cihaz depolama alanını kontrol et.",
+                        "Write failed. Check device storage space.",
+                        "فشلت الكتابة. تحقق من مساحة التخزين.",
+                        "Ошибка записи. Проверьте свободное место."
+                    ) else lang.pick(
+                        "Paylaşmadan önce tam içeriği buradan inceleyebilirsin. Alan adları ve kişisel bilgiler gizlidir.",
+                        "Inspect exact contents before sharing. Domains and personal info are masked.",
+                        "يمكنك فحص المحتوى الكامل قبل المشاركة. النطاقات والمعلومات الشخصية مخفية.",
+                        "Проверьте содержимое перед отправкой. Домены и личные данные скрыты."
+                    ),
+                    fontSize = 11.sp,
+                    color = if (FieldTestLogger.writeFailed) SieveRed else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                if (files.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = lang.pick(
+                                "Henüz kayıtlı tanı dosyası yok.",
+                                "No diagnostic log files yet.",
+                                "لا توجد ملفات سجل حتى الآن.",
+                                "Файлов журналов пока нет."
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp
+                        )
+                    }
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        files.take(7).forEach { info ->
+                            FilterChip(
+                                selected = selectedFile?.fileName == info.fileName,
+                                onClick = { onSelectFile(info) },
+                                label = { Text("${info.dateLabel} (${info.sizeKb} KB)", fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    selectedFile?.let { info ->
+                        val lastPage = (((info.byteCount - 1L).coerceAtLeast(0L)) / FieldTestLogger.PAGE_BYTES).toInt()
+                        var page by remember(info) { androidx.compose.runtime.mutableIntStateOf(lastPage) }
+                        var preview by remember(info, page) { mutableStateOf("") }
+                        LaunchedEffect(info, page) {
+                            preview = withContext(Dispatchers.IO) { FieldTestLogger.readPage(info.file, page) }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = { page-- }, enabled = page > 0) {
+                                Text(lang.pick("‹ Önceki", "‹ Prev", "‹ السابق", "‹ Назад"), fontSize = 12.sp)
+                            }
+                            Text(
+                                text = "${page + 1} / ${lastPage + 1}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            TextButton(onClick = { page++ }, enabled = page < lastPage) {
+                                Text(lang.pick("Sonraki ›", "Next ›", "التالي ›", "Далее ›"), fontSize = 12.sp)
+                            }
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.background,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            val scrollState = rememberScrollState()
+                            Text(
+                                text = preview.ifBlank { "..." },
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(scrollState)
+                                    .padding(10.dp)
+                            )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { onShareFile(info) },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(lang.pick("Bu Günü Paylaş", "Share Day", "مشاركة اليوم", "Отправить день"), fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                onClick = onShareAll,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(lang.pick("Tam Raporu Paylaş", "Share Full Report", "مشاركة التقرير الكامل", "Полный отчет"), fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { onCopyPage(preview) },
+                                enabled = preview.isNotBlank(),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(lang.pick("Sayfayı Kopyala", "Copy Page", "نسخ الصفحة", "Копировать"), fontSize = 11.sp)
+                            }
+                            TextButton(
+                                onClick = { confirmClear = true },
+                                colors = ButtonDefaults.textButtonColors(contentColor = SieveRed)
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(lang.pick("Temizle", "Clear All", "مسح الكل", "Очистить"), fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
             }

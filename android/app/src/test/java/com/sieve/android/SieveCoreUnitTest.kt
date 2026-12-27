@@ -126,7 +126,7 @@ class SieveCoreUnitTest {
 
     @Test
     fun fieldTestLoggerRedactsSecrets() {
-        val raw = "vless://11111111-2222-3333-4444-555555555555@relay.example.com:443 socks5://ali:sifre123@1.2.3.4:1080 https://dns.nextdns.io/secret99"
+        val raw = "vless://11111111-2222-3333-4444-555555555555@relay.example.com:443 socks5://ali:sifre123@1.2.3.4:1080 https://dns.nextdns.io/secret99 ssid=EvWiFi bssid=aa:bb:cc:dd:ee:ff ipv6=2001:db8::1 discord.com"
         val clean = FieldTestLogger.sanitizeLine(raw)
         assertFalse(clean.contains("11111111-2222-3333-4444-555555555555"))
         assertFalse(clean.contains("sifre123"))
@@ -135,6 +135,10 @@ class SieveCoreUnitTest {
         assertFalse(clean.contains("ali"))
         assertFalse(clean.contains("1.2.3.4"))
         assertFalse(clean.contains("nextdns"))
+        assertFalse(clean.contains("EvWiFi"))
+        assertFalse(clean.contains("aa:bb:cc:dd:ee:ff"))
+        assertFalse(clean.contains("2001:db8"))
+        assertFalse(clean.contains("discord.com"))
     }
 
     @Test
@@ -236,6 +240,11 @@ class SieveCoreUnitTest {
         assertTrue(rustJson.contains("\"social_media_crisis_mode\":true"))
         assertTrue(rustJson.contains("\"always_relay\":true"))
         assertTrue(rustJson.contains("\"split_dns_suffixes\""))
-        assertFalse(FieldTestLogger.isEnabled)
+        assertTrue(FieldTestLogger.isEnabled)
+        assertTrue(restored.diagnosticLogsEnabled)
+
+        val disabledCfg = AndroidConfigModel(diagnosticLogsEnabled = false)
+        val restoredDisabled = SievePrefs.fromBackupJson(SievePrefs.toBackupJson(disabledCfg))!!
+        assertFalse(restoredDisabled.diagnosticLogsEnabled)
     }
 }
