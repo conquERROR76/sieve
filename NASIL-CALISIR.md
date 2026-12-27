@@ -1,5 +1,7 @@
 # Sieve v1 Nasıl Çalışır?
 
+> **Gürültüyü süz, İnterneti özgürleştir.** · *Filter the noise, free the internet.*
+
 Bu belge Sieve v1'in (Rust servis + WebView2 kontrol paneli) çalışma mantığını sade ve denetlenebilir şekilde açıklar.
 
 ## 1. İki Parçalı Güvenli Mimari

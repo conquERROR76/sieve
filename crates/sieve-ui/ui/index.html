@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
-<title>Sieve</title>
+<title>Sieve — Gürültüyü süz, İnterneti özgürleştir.</title>
 <style>
   :root {
     --bg: #0b0e14;
@@ -368,9 +368,12 @@
   .brand-logo.on .kalkan-bar-3,
   .brand-logo.on .kalkan-bar-2,
   .brand-logo.on .kalkan-bar-1 { opacity: 1; }
+  .brand-text-col { display: flex; flex-direction: column; min-width: 0; }
   .brand-name-row { display: flex; align-items: baseline; gap: 6px; }
   .brand-title { font-size: 18px; font-weight: 800; letter-spacing: -0.35px; line-height: 1; }
   .brand-ver { font-size: 10.5px; color: var(--muted); opacity: 0.62; font-weight: 500; font-family: var(--mono); }
+  .brand-slogan { font-size: 10px; color: var(--muted); line-height: 1.25; margin-top: 3px; letter-spacing: -0.05px; opacity: 0.88; }
+  :root[data-theme="bykyo"] .brand-slogan { color: rgba(250, 204, 21, 0.84); }
 
   /* Quick Controls Block (Top of Sidebar) */
   .qc-panel { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
@@ -895,6 +898,7 @@
       </svg>
     </div>
     <span class="tb-title">Sieve</span>
+    <span class="tb-sub">· Gürültüyü süz, İnterneti özgürleştir.</span>
   </div>
   <div class="tb-drag-spacer"></div>
   <div class="tb-controls">
@@ -932,9 +936,12 @@
           <circle class="kalkan-dot" cx="50" cy="76" r="5.5"/>
         </svg>
       </div>
-      <div class="brand-name-row">
-        <div class="brand-title">Sieve</div>
-        <span class="brand-ver" id="brandSub">v1.1</span>
+      <div class="brand-text-col">
+        <div class="brand-name-row">
+          <div class="brand-title">Sieve</div>
+          <span class="brand-ver" id="brandSub">v1.1</span>
+        </div>
+        <div class="brand-slogan">Gürültüyü süz, İnterneti özgürleştir.</div>
       </div>
     </div>
 
@@ -1924,6 +1931,8 @@ const PROFILE_EN = {
 };
 
 const EN_STATIC = {
+  "Gürültüyü süz, İnterneti özgürleştir.": "Filter the noise, free the internet.",
+  "· Gürültüyü süz, İnterneti özgürleştir.": "· Filter the noise, free the internet.",
   "Servis kontrol ediliyor…": "Checking service…",
   "Ayarlar · Sistem & Kalkan": "Settings · System & Shield",
   "Ayarlar": "Settings",

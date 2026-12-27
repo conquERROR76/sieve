@@ -35,7 +35,7 @@ CloseApplications=yes
 RestartApplications=no
 VersionInfoVersion=1.1.0.{#BuildNumber}
 VersionInfoCompany={#MyAppPublisher}
-VersionInfoDescription=Sieve Kurulum Sihirbazı
+VersionInfoDescription=Sieve Kurulum Sihirbazı — Gürültüyü süz, İnterneti özgürleştir.
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion=1.1.0.0
 

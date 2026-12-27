@@ -1,11 +1,16 @@
 <p align="center">
-  <img src="docs/images/sieve-hero.jpg" alt="Sieve NetTools — Sürücüsüz Yerel DPI & DNS Geçidi, Reklam Engelleyici, Sanal LAN ve Mobil Ağ Araçları" width="100%" />
+  <img src="docs/images/sieve-hero.jpg" alt="Sieve NetTools — Gürültüyü süz, İnterneti özgürleştir." width="100%" />
 </p>
 
 <h1 align="center">Sieve NetTools</h1>
 
 <p align="center">
-  <strong>Windows ve Android için ortak Rust çekirdekli, sürücüsüz, anti-cheat dostu yerel DPI &amp; DNS geçidi, Reklam Engelleyici, Sanal LAN Oyun Odası ve Mobil Ağ Araçları.</strong>
+  <strong>Gürültüyü süz, İnterneti özgürleştir.</strong><br />
+  <em>Filter the noise, free the internet.</em>
+</p>
+
+<p align="center">
+  Windows ve Android için ortak Rust çekirdekli, sürücüsüz, anti-cheat dostu yerel DPI &amp; DNS geçidi, Reklam Engelleyici, Sanal LAN Oyun Odası ve Mobil Ağ Araçları.
 </p>
 
 <p align="center">

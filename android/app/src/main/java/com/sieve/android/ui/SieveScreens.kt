@@ -198,6 +198,13 @@ fun HomeTab(
                         .padding(vertical = 24.dp, horizontal = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Text(
+                        text = strings.slogan,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isBykyo) BykyoGold.copy(alpha = 0.9f) else MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(14.dp))
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.size(152.dp)
@@ -2482,6 +2489,13 @@ fun SettingsTab(
                     fontWeight = FontWeight.SemiBold,
                     color = SieveBlue
                 )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = strings.slogan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = strings.updateSub,
@@ -3306,21 +3320,34 @@ fun OnboardingTourScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SieveKalkanLogo(modifier = Modifier.size(26.dp), active = false)
                     Spacer(Modifier.width(8.dp))
-                    Text("Sieve", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    if (isBetaBuild) {
-                        Spacer(Modifier.width(6.dp))
-                        Surface(
-                            color = SieveAmberDim,
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = "BETA",
-                                fontSize = 10.sp,
-                                color = SieveAmber,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Sieve", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            if (isBetaBuild) {
+                                Spacer(Modifier.width(6.dp))
+                                Surface(
+                                    color = SieveAmberDim,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "BETA",
+                                        fontSize = 10.sp,
+                                        color = SieveAmber,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
+                        Text(
+                            text = lang.pick(
+                                "Gürültüyü süz, İnterneti özgürleştir.",
+                                "Filter the noise, free the internet.",
+                                "صفِّ الضوضاء، حرِّر الإنترنت."
+                            ),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 TextButton(onClick = onFinish) {

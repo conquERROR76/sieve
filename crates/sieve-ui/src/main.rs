@@ -855,7 +855,7 @@ fn run_dashboard_mode() {
     }
 
     let mut wb = WindowBuilder::new()
-        .with_title("Sieve — Sürücüsüz Yerel DPI & DNS Geçidi")
+        .with_title("Sieve — Gürültüyü süz, İnterneti özgürleştir.")
         .with_decorations(false)
         .with_resizable(true)
         .with_inner_size(tao::dpi::LogicalSize::new(1080.0, 730.0))

@@ -1,5 +1,7 @@
 # Sieve Android
 
+> **Gürültüyü süz, İnterneti özgürleştir.** · *Filter the noise, free the internet.*
+
 [Android v1.1.1 Beta APK ve SHA-256](https://github.com/conquERROR76/sieve/releases/tag/android-v1.1.1-beta)
 
 Android 8.0 ve üzeri desteklenir. Özel DNS ayarı Android 9 ve üzeri gerektirir.
