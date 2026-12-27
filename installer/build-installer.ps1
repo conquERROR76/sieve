@@ -11,8 +11,7 @@ if (-not $verMatch.Success) {
 }
 $buildNumber = [uint16](Get-Content (Join-Path $repoRoot "BUILD_NUMBER") -Raw).Trim()
 $rawVer = $verMatch.Groups[1].Value.Trim()
-$shortVer = if ($rawVer.EndsWith(".0")) { $rawVer.Substring(0, $rawVer.Length - 2) } else { $rawVer }
-$ver = "v$shortVer"
+$ver = "v$rawVer"
 
 # Strip local user/repo paths from panic/debug strings and link MSVC CRT statically for clean Win10/11 launches
 $prevEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS

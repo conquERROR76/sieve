@@ -86,6 +86,7 @@ pub struct SieveEngine {
     pub discord_bridge: Arc<DiscordUpdateBridge>,
     pub ad_blocker: Arc<AdBlocker>,
     pub virtual_lan: Arc<VirtualLanManager>,
+    pub daily_stats: diagnostics::DailyStatsStore,
     running: AtomicBool,
     shutting_down: AtomicBool,
     want_auto_start: AtomicBool,
@@ -120,7 +121,9 @@ impl SieveEngine {
         let strategies = Arc::new(StrategyStore::new(true));
 
         let ad_blocker = Arc::new(AdBlocker::new(cfg.ad_block_enabled));
+        ad_blocker.set_custom_rules(cfg.adblock_whitelist.clone(), cfg.adblock_custom_block.clone());
         let virtual_lan = Arc::new(VirtualLanManager::new(Arc::clone(&doh)));
+        let daily_stats = diagnostics::DailyStatsStore::load();
 
         let dns_server = Arc::new(LocalDnsServer::new(
             Arc::clone(&matcher),
@@ -200,6 +203,7 @@ impl SieveEngine {
             discord_bridge,
             ad_blocker,
             virtual_lan,
+            daily_stats,
             running: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
             want_auto_start: AtomicBool::new(false),
@@ -667,6 +671,10 @@ impl SieveEngine {
 
     async fn apply_config_in_memory(&self, new_cfg: &SieveConfig, was_running: bool) {
         self.ad_blocker.set_enabled(new_cfg.ad_block_enabled);
+        self.ad_blocker.set_custom_rules(
+            new_cfg.adblock_whitelist.clone(),
+            new_cfg.adblock_custom_block.clone(),
+        );
         self.matcher.update_from_config(new_cfg);
         self.always_relay.update(new_cfg.all_always_relay_domains());
         self.shield.update_from_config(&new_cfg.exclusion_shield);
@@ -803,6 +811,11 @@ impl SieveEngine {
             .as_ref()
             .map(|ip| format!("http://{}:{}/setup", ip, port));
 
+        let metrics = self.sni_proxy.metrics();
+        let ad_block_count = self.ad_blocker.blocked_count();
+        self.daily_stats
+            .record_totals(metrics.total_bypassed, ad_block_count);
+
         EngineStatus {
             running: self.is_running(),
             gsb_auto_enabled: cfg.gsb_auto_enabled,
@@ -825,7 +838,7 @@ impl SieveEngine {
             hotspot_setup_url,
             hotspot_pac_url,
             hotspot_clients: hs.client_count,
-            metrics: self.sni_proxy.metrics(),
+            metrics,
             service_memory_mb: win_net::current_process_memory_mb(),
             doh_provider: cfg.gsb_dns_preference
                 .filter(|choice| cfg.isp_preset == IspPreset::GsbWifi && choice.provider == cfg.doh_provider)
@@ -834,10 +847,10 @@ impl SieveEngine {
             discord_bridge_running: self.discord_bridge.is_running(),
             discord_bridge_port: self.discord_bridge.port(),
             ad_block_enabled: self.ad_blocker.is_enabled(),
-            ad_block_count: self.ad_blocker.blocked_count(),
+            ad_block_count,
             ad_block_rules: self.ad_blocker.rule_count(),
             ui_language: cfg.ui_prefs.language.clone(),
-            version: format!("1 (Derleme {})", crate::BUILD.trim()),
+            version: format!("v{} (Derleme {})", env!("CARGO_PKG_VERSION"), crate::BUILD.trim()),
         }
     }
 
@@ -933,6 +946,37 @@ impl SieveEngine {
                 };
                 let pings: Vec<DohPingResult> = self.doh.ping_all_providers().await;
                 to_resp(pings)
+            }
+            IpcRequest::BenchmarkDns => {
+                let Ok(_permit) = Arc::clone(&self.diag_sem).try_acquire_owned() else {
+                    return IpcResponse::err("Başka bir DNS hız testi zaten sürüyor.");
+                };
+                let res = diagnostics::run_dns_benchmark().await;
+                to_resp(res)
+            }
+            IpcRequest::RunDnsLeakTest { extended } => {
+                let Ok(_permit) = Arc::clone(&self.diag_sem).try_acquire_owned() else {
+                    return IpcResponse::err("Başka bir DNS sızıntı testi zaten sürüyor.");
+                };
+                let res = diagnostics::run_dns_leak_test(extended).await;
+                to_resp(res)
+            }
+            IpcRequest::AuditWifiSecurity => {
+                let Ok(_permit) = Arc::clone(&self.diag_sem).try_acquire_owned() else {
+                    return IpcResponse::err("Başka bir Wi-Fi güvenlik denetimi zaten sürüyor.");
+                };
+                let ssid = tokio::task::spawn_blocking(crate::gsb_auto::current_wifi_ssid)
+                    .await
+                    .ok()
+                    .flatten();
+                let res = diagnostics::run_wifi_security_audit(&self.doh, Vec::new(), ssid).await;
+                to_resp(res)
+            }
+            IpcRequest::GetDailyStats => {
+                let metrics = self.sni_proxy.metrics();
+                self.daily_stats
+                    .record_totals(metrics.total_bypassed, self.ad_blocker.blocked_count());
+                to_resp(self.daily_stats.last_7_days())
             }
             IpcRequest::ScanMissingCdns { window_secs } => {
                 let Ok(_permit) = Arc::clone(&self.diag_sem).try_acquire_owned() else {

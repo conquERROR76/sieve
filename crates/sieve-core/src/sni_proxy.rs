@@ -760,8 +760,17 @@ impl SniProxy {
         sni_length: usize,
         allow_oob: bool,
     ) -> Option<UpstreamAttemptResult> {
-        self.establish_tls_bypass_ex(host, port, raw_hello, sni_offset, sni_length, allow_oob, false)
-            .await
+        self.establish_tls_bypass_with_fallback_ip(
+            host,
+            port,
+            raw_hello,
+            sni_offset,
+            sni_length,
+            allow_oob,
+            false,
+            None,
+        )
+        .await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -774,6 +783,31 @@ impl SniProxy {
         sni_length: usize,
         allow_oob: bool,
         skip_first: bool,
+    ) -> Option<UpstreamAttemptResult> {
+        self.establish_tls_bypass_with_fallback_ip(
+            host,
+            port,
+            raw_hello,
+            sni_offset,
+            sni_length,
+            allow_oob,
+            skip_first,
+            None,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn establish_tls_bypass_with_fallback_ip(
+        &self,
+        host: &str,
+        port: u16,
+        raw_hello: &[u8],
+        sni_offset: usize,
+        sni_length: usize,
+        allow_oob: bool,
+        skip_first: bool,
+        fallback_ip: Option<IpAddr>,
     ) -> Option<UpstreamAttemptResult> {
         let mut ips_v4: Vec<IpAddr> = self
             .doh
@@ -793,6 +827,19 @@ impl SniProxy {
                 .collect();
         }
         let mut initial_ips = interleave_ips(&ips_v4, &ips_v6, 4);
+        if let Some(fb) = fallback_ip {
+            let is_safe_fb = match fb {
+                IpAddr::V4(v4) => crate::doh::is_public_routable_ipv4(v4),
+                IpAddr::V6(v6) => crate::doh::is_public_routable_ipv6(v6),
+            };
+            if is_safe_fb && !initial_ips.contains(&fb) {
+                if initial_ips.is_empty() {
+                    initial_ips.push(fb);
+                } else if initial_ips.len() < 4 {
+                    initial_ips.push(fb);
+                }
+            }
+        }
         if initial_ips.is_empty() {
             return None;
         }

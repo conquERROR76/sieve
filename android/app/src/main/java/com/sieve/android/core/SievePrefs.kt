@@ -32,7 +32,7 @@ object SievePrefs {
         "bykyo", "dark", "amoled", "light",
         "emerald", "crimson", "violet", "ocean", "sunset"
     )
-    private val VALID_LANGUAGES = setOf("system", "tr", "en", "ar")
+    private val VALID_LANGUAGES = setOf("system", "tr", "en", "ar", "ru")
     private const val MAX_LIST_ENTRIES = 500
     private const val MAX_ENTRY_LEN = 253
 
@@ -212,6 +212,13 @@ object SievePrefs {
         o.put("app_routing_mode", cfg.appRoutingMode)
         o.put("enabled_pack_ids", JSONArray(cfg.enabledPackIds))
         o.put("custom_domains", JSONArray(cfg.customDomains))
+        o.put("social_media_crisis_mode", cfg.socialMediaCrisisMode)
+        val groupsArr = JSONArray()
+        for (g in cfg.customGroups) {
+            groupsArr.put(g.toJsonObject())
+        }
+        o.put("custom_groups", groupsArr)
+        o.put("split_dns_suffixes", JSONArray(cfg.splitDnsSuffixes))
         o.put("adblock_whitelist", JSONArray(cfg.adblockWhitelist))
         o.put("adblock_custom_block", JSONArray(cfg.adblockCustomBlock))
         o.put("excluded_packages", JSONArray(cfg.excludedPackages))
@@ -273,6 +280,13 @@ object SievePrefs {
             val safeTunnelUrl = if (!isRedacted && isValidTunnelUrl(rawTunnelUrl)) rawTunnelUrl else ""
             val tunnelEnabled = rawTunnelEnabled && safeTunnelUrl.isNotEmpty()
 
+            val splitSuffixes = if (o.has("split_dns_suffixes")) {
+                sanitizeSplitDnsSuffixes(jsonArrayToList(o.optJSONArray("split_dns_suffixes")))
+            } else {
+                DEFAULT_SPLIT_DNS_SUFFIXES
+            }
+            val parsedGroups = parseCustomGroups(o.optJSONArray("custom_groups"))
+
             AndroidConfigModel(
                 operationMode = opMode,
                 ispPreset = isp,
@@ -292,6 +306,9 @@ object SievePrefs {
                 appRoutingMode = sanitizeEnum(o.optString("app_routing_mode", "exclude_selected"), VALID_ROUTING_MODES, "exclude_selected"),
                 enabledPackIds = packs,
                 customDomains = custom,
+                socialMediaCrisisMode = o.optBoolean("social_media_crisis_mode", false),
+                customGroups = parsedGroups,
+                splitDnsSuffixes = splitSuffixes,
                 adblockWhitelist = jsonArrayToList(o.optJSONArray("adblock_whitelist")),
                 adblockCustomBlock = jsonArrayToList(o.optJSONArray("adblock_custom_block")),
                 excludedPackages = excluded,
@@ -326,6 +343,7 @@ object SievePrefs {
             }
         }
         val customDomains = mutableListOf<String>()
+        val parsedGroups = parseCustomGroups(o.optJSONArray("custom_groups"))
         val groups = o.optJSONArray("custom_groups")
         if (groups != null) {
             for (i in 0 until groups.length()) {
@@ -333,6 +351,11 @@ object SievePrefs {
                 if (!g.optBoolean("enabled", true)) continue
                 customDomains.addAll(jsonArrayToList(g.optJSONArray("domains")))
             }
+        }
+        val splitSuffixes = if (o.has("split_dns_suffixes")) {
+            sanitizeSplitDnsSuffixes(jsonArrayToList(o.optJSONArray("split_dns_suffixes")))
+        } else {
+            DEFAULT_SPLIT_DNS_SUFFIXES
         }
         val rawCustomDoh = o.optString("custom_dns_url", "").trim()
         val safeCustomDoh = if (isValidCustomDohUrl(rawCustomDoh)) rawCustomDoh else ""
@@ -363,6 +386,9 @@ object SievePrefs {
             ipv6Enabled = o.optBoolean("enable_ipv6_dns", true),
             enabledPackIds = enabledPacks.ifEmpty { defaultPackIds },
             customDomains = customDomains.distinct(),
+            socialMediaCrisisMode = o.optBoolean("social_media_crisis_mode", false),
+            customGroups = parsedGroups,
+            splitDnsSuffixes = splitSuffixes,
             excludedPackages = DEFAULT_EXCLUDED_PACKAGES.toList().sorted(),
             hotspotProxyPort = o.optJSONObject("hotspot_sharing")?.optInt("proxy_port", 8080)?.coerceIn(1024, 65535) ?: 8080,
             upstreamTunnelEnabled = tunnelEnabled,
@@ -441,6 +467,34 @@ object SievePrefs {
         if (u.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F }) return false
         return u.startsWith("vless://") || u.startsWith("https://") ||
             u.startsWith("http://") || u.startsWith("socks5://")
+    }
+
+    fun sanitizeSplitDnsSuffixes(list: List<String>): List<String> {
+        val seen = HashSet<String>()
+        val out = ArrayList<String>()
+        for (raw in list) {
+            val clean = raw.trim().trimStart('.').lowercase()
+            if (clean.isEmpty() || clean.length > 64) continue
+            if (clean.any { !it.isLetterOrDigit() && it != '.' && it != '-' }) continue
+            if (seen.add(clean)) {
+                out.add(clean)
+                if (out.size >= 50) break
+            }
+        }
+        return out
+    }
+
+    private fun parseCustomGroups(arr: JSONArray?): List<DomainGroupModel> {
+        if (arr == null) return emptyList()
+        val seenIds = HashSet<String>()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                if (size >= 50) break
+                val obj = arr.optJSONObject(i) ?: continue
+                val g = DomainGroupModel.fromJsonObject(obj) ?: continue
+                if (seenIds.add(g.id)) add(g)
+            }
+        }
     }
 
     private fun sanitizeEnum(value: String, allowed: Set<String>, fallback: String): String {

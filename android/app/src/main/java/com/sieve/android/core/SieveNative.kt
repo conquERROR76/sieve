@@ -49,4 +49,8 @@ object SieveNative {
     external fun nativeTestDomainJson(domain: String): String
     external fun nativeGetDefaultPacksJson(): String
     external fun nativeClearLogs()
+    external fun nativeScanMissingCdnsJson(windowSecs: Int): String
+    external fun nativeGetStrategiesJson(): String
+    external fun nativeResetStrategy(domain: String): Boolean
+    external fun nativeResetAllStrategies(): Boolean
 }

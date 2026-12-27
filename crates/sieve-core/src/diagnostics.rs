@@ -401,6 +401,13 @@ pub async fn scan_missing_cdns(
             break;
         }
     }
+    scan_missing_cdns_from_domains(candidates, doh).await
+}
+
+pub async fn scan_missing_cdns_from_domains(
+    mut candidates: Vec<String>,
+    doh: &Arc<DohClient>,
+) -> Vec<CdnCandidateResult> {
     candidates.truncate(15);
 
     let mut handles = Vec::new();
@@ -1581,5 +1588,635 @@ pub async fn run_discord_diagnostics(doh: &Arc<DohClient>) -> DiscordDiagResult 
         summary,
         elapsed_ms: start.elapsed().as_millis() as u64,
         steps,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 27 DNS Speed Benchmark (DoT :853)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DnsBenchmarkItem {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub ip: String,
+    pub dot_host: String,
+    pub doh_url: String,
+    pub provider_id: String,
+    pub ok: bool,
+    pub median_ms: u64,
+    pub min_ms: u64,
+    pub avg_ms: u64,
+    pub max_ms: u64,
+    pub success_count: u8,
+    pub total_count: u8,
+}
+
+struct DnsBenchProfile {
+    id: &'static str,
+    name: &'static str,
+    category: &'static str,
+    ip: &'static str,
+    dot_host: &'static str,
+    doh_url: &'static str,
+    provider_id: &'static str,
+}
+
+const DNS_BENCHMARK_PROFILES: &[DnsBenchProfile] = &[
+    DnsBenchProfile { id: "cloudflare", name: "Cloudflare", category: "fast", ip: "1.1.1.1", dot_host: "one.one.one.one", doh_url: "https://1.1.1.1/dns-query", provider_id: "cloudflare" },
+    DnsBenchProfile { id: "cloudflare_sec", name: "Cloudflare Security", category: "security", ip: "1.1.1.2", dot_host: "security.cloudflare-dns.com", doh_url: "https://security.cloudflare-dns.com/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "cloudflare_family", name: "Cloudflare Family", category: "family", ip: "1.1.1.3", dot_host: "family.cloudflare-dns.com", doh_url: "https://family.cloudflare-dns.com/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "google", name: "Google Public DNS", category: "fast", ip: "8.8.8.8", dot_host: "dns.google", doh_url: "https://8.8.8.8/dns-query", provider_id: "google" },
+    DnsBenchProfile { id: "google_2", name: "Google Secondary", category: "fast", ip: "8.8.4.4", dot_host: "dns.google", doh_url: "https://8.8.4.4/dns-query", provider_id: "google" },
+    DnsBenchProfile { id: "adguard_unfiltered", name: "AdGuard Unfiltered", category: "privacy", ip: "94.140.14.140", dot_host: "unfiltered.adguard-dns.com", doh_url: "https://94.140.14.140/dns-query", provider_id: "ad_guard" },
+    DnsBenchProfile { id: "adguard_adblock", name: "AdGuard AdBlock", category: "adblock", ip: "94.140.14.14", dot_host: "dns.adguard-dns.com", doh_url: "https://94.140.14.14/dns-query", provider_id: "ad_guard_ad_block" },
+    DnsBenchProfile { id: "adguard_family", name: "AdGuard Family", category: "family", ip: "94.140.14.15", dot_host: "family.adguard-dns.com", doh_url: "https://family.adguard-dns.com/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "quad9", name: "Quad9 Security", category: "security", ip: "9.9.9.9", dot_host: "dns.quad9.net", doh_url: "https://dns.quad9.net/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "quad9_ecs", name: "Quad9 ECS", category: "security", ip: "9.9.9.11", dot_host: "dns11.quad9.net", doh_url: "https://dns11.quad9.net/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "quad9_unsecured", name: "Quad9 Unfiltered", category: "fast", ip: "9.9.9.10", dot_host: "dns10.quad9.net", doh_url: "https://dns10.quad9.net/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "opendns", name: "Cisco OpenDNS", category: "security", ip: "208.67.222.222", dot_host: "dns.opendns.com", doh_url: "https://208.67.222.222/dns-query", provider_id: "open_dns" },
+    DnsBenchProfile { id: "opendns_family", name: "OpenDNS FamilyShield", category: "family", ip: "208.67.222.123", dot_host: "familyshield.opendns.com", doh_url: "https://doh.familyshield.opendns.com/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "mullvad", name: "Mullvad DNS", category: "privacy", ip: "194.242.2.2", dot_host: "dns.mullvad.net", doh_url: "https://dns.mullvad.net/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "mullvad_adblock", name: "Mullvad AdBlock", category: "adblock", ip: "194.242.2.3", dot_host: "adblock.dns.mullvad.net", doh_url: "https://adblock.dns.mullvad.net/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "mullvad_base", name: "Mullvad Base", category: "adblock", ip: "194.242.2.4", dot_host: "base.dns.mullvad.net", doh_url: "https://base.dns.mullvad.net/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "controld_p0", name: "Control D Unfiltered", category: "fast", ip: "76.76.2.0", dot_host: "p0.freedns.controld.com", doh_url: "https://freedns.controld.com/p0", provider_id: "custom" },
+    DnsBenchProfile { id: "controld_p1", name: "Control D Malware", category: "security", ip: "76.76.2.1", dot_host: "p1.freedns.controld.com", doh_url: "https://freedns.controld.com/p1", provider_id: "custom" },
+    DnsBenchProfile { id: "controld_p2", name: "Control D AdBlock", category: "adblock", ip: "76.76.2.2", dot_host: "p2.freedns.controld.com", doh_url: "https://freedns.controld.com/p2", provider_id: "custom" },
+    DnsBenchProfile { id: "nextdns", name: "NextDNS Anycast", category: "privacy", ip: "45.90.28.0", dot_host: "dns.nextdns.io", doh_url: "https://dns.nextdns.io", provider_id: "custom" },
+    DnsBenchProfile { id: "cleanbrowsing_sec", name: "CleanBrowsing Security", category: "security", ip: "185.228.168.9", dot_host: "security-filter-dns.cleanbrowsing.org", doh_url: "https://doh.cleanbrowsing.org/doh/security-filter/", provider_id: "custom" },
+    DnsBenchProfile { id: "cleanbrowsing_fam", name: "CleanBrowsing Family", category: "family", ip: "185.228.168.168", dot_host: "family-filter-dns.cleanbrowsing.org", doh_url: "https://doh.cleanbrowsing.org/doh/family-filter/", provider_id: "custom" },
+    DnsBenchProfile { id: "dnssb", name: "DNS.SB", category: "privacy", ip: "185.222.222.222", dot_host: "dot.sb", doh_url: "https://doh.dns.sb/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "dns0", name: "dns0.eu (EU)", category: "privacy", ip: "193.110.81.0", dot_host: "dns0.eu", doh_url: "https://dns0.eu", provider_id: "custom" },
+    DnsBenchProfile { id: "cira", name: "CIRA Canadian Shield", category: "privacy", ip: "149.112.121.10", dot_host: "private.canadianshield.cira.ca", doh_url: "https://private.canadianshield.cira.ca/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "libredns", name: "LibreDNS", category: "privacy", ip: "116.202.176.26", dot_host: "dot.libredns.gr", doh_url: "https://doh.libredns.gr/dns-query", provider_id: "custom" },
+    DnsBenchProfile { id: "uncensored", name: "UncensoredDNS", category: "privacy", ip: "91.239.100.100", dot_host: "anycast.censurfridns.dk", doh_url: "https://anycast.uncensoreddns.org/dns-query", provider_id: "custom" },
+];
+
+async fn probe_dot_once(
+    connector: &TlsConnector,
+    ip: IpAddr,
+    dot_host: &str,
+    query: &[u8],
+) -> Option<u64> {
+    let start = Instant::now();
+    let tcp = connect_with_timeout(ip, 853, Duration::from_millis(1600)).await.ok()?;
+    let _ = tcp.set_nodelay(true);
+    let server_name = rustls_pki_types::ServerName::try_from(dot_host.to_string()).ok()?;
+    let mut tls = tokio::time::timeout(
+        Duration::from_millis(1800),
+        connector.connect(server_name, tcp),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    let mut framed = Vec::with_capacity(2 + query.len());
+    framed.extend_from_slice(&(query.len() as u16).to_be_bytes());
+    framed.extend_from_slice(query);
+    tokio::time::timeout(Duration::from_millis(1500), async {
+        tls.write_all(&framed).await?;
+        tls.flush().await?;
+        let mut len_buf = [0u8; 2];
+        tls.read_exact(&mut len_buf).await?;
+        let rlen = u16::from_be_bytes(len_buf) as usize;
+        if rlen < 12 || rlen > 4096 {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "bad dns len"));
+        }
+        let mut resp = vec![0u8; rlen];
+        tls.read_exact(&mut resp).await?;
+        Ok::<(), std::io::Error>(())
+    })
+    .await
+    .ok()?
+    .ok()?;
+    Some(start.elapsed().as_millis().max(1) as u64)
+}
+
+pub async fn run_dns_benchmark() -> Vec<DnsBenchmarkItem> {
+    let mut root_store = RootCertStore::empty();
+    root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let tls_cfg = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("rustls versions")
+        .with_root_certificates(root_store)
+        .with_no_client_auth();
+    let connector = Arc::new(TlsConnector::from(Arc::new(tls_cfg)));
+    let query = Arc::new(build_dns_query("cloudflare.com", 1));
+
+    let mut futs = FuturesUnordered::new();
+    for p in DNS_BENCHMARK_PROFILES {
+        let conn = Arc::clone(&connector);
+        let q = Arc::clone(&query);
+        futs.push(async move {
+            let ip: IpAddr = p.ip.parse().unwrap_or(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)));
+            let mut samples = Vec::with_capacity(3);
+            for _ in 0..3 {
+                if let Some(ms) = probe_dot_once(&conn, ip, p.dot_host, &q).await {
+                    samples.push(ms);
+                }
+            }
+            samples.sort_unstable();
+            let ok = !samples.is_empty();
+            let min_ms = samples.first().copied().unwrap_or(0);
+            let max_ms = samples.last().copied().unwrap_or(0);
+            let median_ms = if samples.is_empty() {
+                0
+            } else {
+                samples[samples.len() / 2]
+            };
+            let avg_ms = if samples.is_empty() {
+                0
+            } else {
+                samples.iter().sum::<u64>() / samples.len() as u64
+            };
+            DnsBenchmarkItem {
+                id: p.id.to_string(),
+                name: p.name.to_string(),
+                category: p.category.to_string(),
+                ip: p.ip.to_string(),
+                dot_host: p.dot_host.to_string(),
+                doh_url: p.doh_url.to_string(),
+                provider_id: p.provider_id.to_string(),
+                ok,
+                median_ms,
+                min_ms,
+                avg_ms,
+                max_ms,
+                success_count: samples.len() as u8,
+                total_count: 3,
+            }
+        });
+    }
+
+    let mut out = Vec::with_capacity(DNS_BENCHMARK_PROFILES.len());
+    while let Some(item) = futs.next().await {
+        out.push(item);
+    }
+    out.sort_by(|a, b| {
+        b.ok.cmp(&a.ok)
+            .then_with(|| a.median_ms.cmp(&b.median_ms))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Local DNS Leak Test (bash.ws)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DnsLeakServerItem {
+    pub ip: String,
+    pub country: String,
+    pub asn: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DnsLeakTestResult {
+    pub ok: bool,
+    pub extended: bool,
+    pub client_ip: String,
+    pub client_country: String,
+    pub client_asn: String,
+    pub dns_servers: Vec<DnsLeakServerItem>,
+    pub conclusion: String,
+    pub error: Option<String>,
+    pub elapsed_ms: u64,
+}
+
+pub async fn run_dns_leak_test(extended: bool) -> DnsLeakTestResult {
+    let start = Instant::now();
+    let mut rnd = [0u8; 4];
+    let _ = getrandom::getrandom(&mut rnd);
+    let test_id: u32 = 100_000 + (u32::from_be_bytes(rnd) % 899_999);
+    let probe_count = if extended { 24usize } else { 6usize };
+
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .user_agent("SieveNetTools/1.0")
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            return DnsLeakTestResult {
+                ok: false,
+                extended,
+                client_ip: String::new(),
+                client_country: String::new(),
+                client_asn: String::new(),
+                dns_servers: Vec::new(),
+                conclusion: String::new(),
+                error: Some(e.to_string()),
+                elapsed_ms: start.elapsed().as_millis() as u64,
+            };
+        }
+    };
+
+    // Trigger system DNS lookups to <idx>.<test_id>.bash.ws in parallel
+    let mut probe_futs = FuturesUnordered::new();
+    for i in 1..=probe_count {
+        let host = format!("{}.{}.bash.ws:80", i, test_id);
+        probe_futs.push(async move {
+            let _ = tokio::time::timeout(
+                Duration::from_millis(2500),
+                tokio::net::lookup_host(host),
+            )
+            .await;
+        });
+    }
+    while probe_futs.next().await.is_some() {}
+
+    // Fetch observed resolvers from fixed trusted endpoint https://bash.ws (capped at 64 KiB)
+    let url = format!("https://bash.ws/dnsleak/test/{}?json", test_id);
+    let body = match client.get(&url).send().await {
+        Ok(resp) => match resp.bytes().await {
+            Ok(b) if b.len() <= 64 * 1024 => String::from_utf8_lossy(&b).into_owned(),
+            Ok(_) => {
+                return DnsLeakTestResult {
+                    ok: false,
+                    extended,
+                    client_ip: String::new(),
+                    client_country: String::new(),
+                    client_asn: String::new(),
+                    dns_servers: Vec::new(),
+                    conclusion: String::new(),
+                    error: Some("Response too large".into()),
+                    elapsed_ms: start.elapsed().as_millis() as u64,
+                };
+            }
+            Err(e) => {
+                return DnsLeakTestResult {
+                    ok: false,
+                    extended,
+                    client_ip: String::new(),
+                    client_country: String::new(),
+                    client_asn: String::new(),
+                    dns_servers: Vec::new(),
+                    conclusion: String::new(),
+                    error: Some(e.to_string()),
+                    elapsed_ms: start.elapsed().as_millis() as u64,
+                };
+            }
+        },
+        Err(e) => {
+            return DnsLeakTestResult {
+                ok: false,
+                extended,
+                client_ip: String::new(),
+                client_country: String::new(),
+                client_asn: String::new(),
+                dns_servers: Vec::new(),
+                conclusion: String::new(),
+                error: Some(e.to_string()),
+                elapsed_ms: start.elapsed().as_millis() as u64,
+            };
+        }
+    };
+
+    let arr: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap_or_default();
+    let mut client_ip = String::new();
+    let mut client_country = String::new();
+    let mut client_asn = String::new();
+    let mut dns_servers = Vec::new();
+    let mut conclusion = String::new();
+
+    for entry in arr {
+        let typ = entry.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        let ip = entry.get("ip").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let country = entry.get("country_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let asn = entry.get("asn").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        match typ {
+            "ip" => {
+                client_ip = ip;
+                client_country = country;
+                client_asn = asn;
+            }
+            "dns" if !ip.is_empty() => {
+                if !dns_servers.iter().any(|s: &DnsLeakServerItem| s.ip == ip) {
+                    dns_servers.push(DnsLeakServerItem { ip, country, asn });
+                }
+            }
+            "conclusion" => {
+                conclusion = ip;
+            }
+            _ => {}
+        }
+    }
+
+    DnsLeakTestResult {
+        ok: true,
+        extended,
+        client_ip,
+        client_country,
+        client_asn,
+        dns_servers,
+        conclusion,
+        error: None,
+        elapsed_ms: start.elapsed().as_millis() as u64,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Public Wi-Fi Security Audit (DNS Hijack + TLS MITM) — Shared Core
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WifiSecurityAuditResult {
+    pub risk_level: String, // "safe" | "caution" | "danger"
+    pub dns_hijack_detected: bool,
+    pub dns_detail: String,
+    pub tls_mitm_detected: bool,
+    pub tls_detail: String,
+    pub current_ssid: Option<String>,
+    pub summary: String,
+    pub elapsed_ms: u64,
+}
+
+enum AuditTlsOutcome {
+    Valid,
+    Mitm(String),
+    Unreachable,
+}
+
+async fn audit_probe_tls_ip(ip: IpAddr, host: &str) -> AuditTlsOutcome {
+    let Ok(tcp) = connect_with_timeout(ip, 443, Duration::from_secs(3)).await else {
+        return AuditTlsOutcome::Unreachable;
+    };
+    let mut root_store = RootCertStore::empty();
+    root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let cfg = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("rustls versions")
+        .with_root_certificates(root_store)
+        .with_no_client_auth();
+    let connector = TlsConnector::from(Arc::new(cfg));
+    let Ok(server_name) = rustls_pki_types::ServerName::try_from(host.to_string()) else {
+        return AuditTlsOutcome::Unreachable;
+    };
+    match tokio::time::timeout(Duration::from_secs(4), connector.connect(server_name, tcp)).await {
+        Ok(Ok(_)) => AuditTlsOutcome::Valid,
+        Ok(Err(e)) => {
+            let msg = e.to_string();
+            let lower = msg.to_ascii_lowercase();
+            if lower.contains("invalid")
+                || lower.contains("certificate")
+                || lower.contains("unknown issuer")
+                || lower.contains("not valid for name")
+                || lower.contains("expired")
+            {
+                AuditTlsOutcome::Mitm(msg)
+            } else {
+                AuditTlsOutcome::Unreachable
+            }
+        }
+        Err(_) => AuditTlsOutcome::Unreachable,
+    }
+}
+
+async fn audit_probe_tls(doh: &DohClient, host: &str) -> AuditTlsOutcome {
+    let ip = match doh.resolve_a(host, false).await.into_iter().next() {
+        Some(v4) => IpAddr::V4(v4),
+        None => return AuditTlsOutcome::Unreachable,
+    };
+    audit_probe_tls_ip(ip, host).await
+}
+
+pub async fn run_wifi_security_audit(
+    doh: &Arc<DohClient>,
+    local_dns_override: Vec<Ipv4Addr>,
+    current_ssid: Option<String>,
+) -> WifiSecurityAuditResult {
+    let sw = Instant::now();
+    #[cfg(windows)]
+    let local_dns = if local_dns_override.is_empty() {
+        tokio::task::spawn_blocking(win_net::collect_dhcp_v4_dns)
+            .await
+            .unwrap_or_default()
+    } else {
+        local_dns_override
+    };
+    #[cfg(not(windows))]
+    let local_dns = local_dns_override;
+
+    let (health, tls_cf, tls_bank) = tokio::join!(
+        run_health_scan_with_sys_dns(doh, local_dns.clone()),
+        audit_probe_tls(doh, "cloudflare.com"),
+        audit_probe_tls(doh, "www.garantibbva.com.tr"),
+    );
+
+    let mut dns_hijack = health.isp_dns_poisoned;
+    let mut tls_mitm = false;
+    let mut mitm_notes: Vec<String> = Vec::new();
+    let mut dns_detail = if local_dns.is_empty() {
+        "Yerel ağ DNS sunucusu okunamadı; Sieve tüm sorguları şifreli DoH ile koruyor.".into()
+    } else {
+        format!(
+            "Yerel ağ DNS ({}) kontrol edildi; Sieve tüm sorguları şifreli DoH ile koruyor.",
+            local_dns[0]
+        )
+    };
+
+    if let Some(&dns_ip) = local_dns.first() {
+        for target in ["cloudflare.com", "www.garantibbva.com.tr"] {
+            let q = build_dns_query(target, 1);
+            let (udp_res, doh_ips) = tokio::join!(
+                query_udp_dns_single(dns_ip, 53, &q, Duration::from_millis(1200)),
+                doh.resolve_a(target, true),
+            );
+            if let Some(resp) = udp_res {
+                let rcode = resp.get(3).map(|b| b & 0x0F).unwrap_or(0);
+                let udp_ips = parse_a_records_unfiltered(&resp);
+                let poisoned_addr = udp_ips
+                    .iter()
+                    .any(|ip| !crate::doh::is_public_routable_ipv4(*ip));
+                if poisoned_addr || (rcode == 3 && !doh_ips.is_empty()) {
+                    dns_hijack = true;
+                    dns_detail = format!(
+                        "Yerel ağ DNS ({}) {} için müdahaleli/sahte yanıt döndü! Sieve şifreli DoH ile koruyor.",
+                        dns_ip, target
+                    );
+                } else if !doh_ips.is_empty() {
+                    for ip in udp_ips.into_iter().filter(|i| !doh_ips.contains(i)).take(1) {
+                        if let AuditTlsOutcome::Mitm(msg) =
+                            audit_probe_tls_ip(IpAddr::V4(ip), target).await
+                        {
+                            tls_mitm = true;
+                            mitm_notes.push(format!("{target} ({ip}): {msg}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if health.isp_dns_poisoned && !local_dns.is_empty() {
+        dns_detail = format!(
+            "Yerel ağ DNS trafiğine müdahale ediyor ({}). Sieve şifreli DoH ile koruyor.",
+            health.isp_dns_detail
+        );
+    }
+
+    let tls_detail = match (&tls_cf, &tls_bank) {
+        (AuditTlsOutcome::Mitm(msg), _) => {
+            tls_mitm = true;
+            format!("TEHLİKE: Sahte TLS sertifikası (MITM) algılandı! ({msg})")
+        }
+        (_, AuditTlsOutcome::Mitm(msg)) => {
+            tls_mitm = true;
+            format!("TEHLİKE: Banka TLS sertifikasında MITM algılandı! ({msg})")
+        }
+        _ if tls_mitm => format!(
+            "TEHLİKE: Yerel DNS yönlendirmesi sahte TLS sertifikasına çıktı! ({})",
+            mitm_notes.join("; ")
+        ),
+        (AuditTlsOutcome::Valid, AuditTlsOutcome::Valid) => {
+            "Cloudflare ve Türk bankası TLS sertifika zincirleri doğrulandı (MITM yok).".into()
+        }
+        (AuditTlsOutcome::Valid, AuditTlsOutcome::Unreachable)
+        | (AuditTlsOutcome::Unreachable, AuditTlsOutcome::Valid) => {
+            "TLS sertifika zinciri doğrulandı (MITM bulgusu yok).".into()
+        }
+        (AuditTlsOutcome::Unreachable, AuditTlsOutcome::Unreachable) => {
+            "TLS doğrulama uç noktalarına ulaşılamadı (captive portal veya internet kesintisi olabilir).".into()
+        }
+    };
+
+    let (risk_level, summary) = if tls_mitm {
+        (
+            "danger".into(),
+            "Bu ağda HTTPS araya girme (MITM) şüphesi var! Hassas işlemler için tünel veya güvenli ağ kullanın.".into(),
+        )
+    } else if dns_hijack {
+        (
+            "caution".into(),
+            "Ağ DNS müdahalesi yapıyor ancak Sieve Şifreli DoH aktif; güvenle devam edebilirsiniz.".into(),
+        )
+    } else if local_dns.is_empty() {
+        (
+            "caution".into(),
+            "Yerel DNS sunucusu okunamadı (tam DNS denetimi yapılamadı). Sieve şifreli DoH aktif.".into(),
+        )
+    } else {
+        (
+            "safe".into(),
+            "Ağ temiz görünüyor. Şifreli DoH ve sertifika doğrulaması sağlıklı.".into(),
+        )
+    };
+
+    WifiSecurityAuditResult {
+        risk_level,
+        dns_hijack_detected: dns_hijack,
+        dns_detail,
+        tls_mitm_detected: tls_mitm,
+        tls_detail,
+        current_ssid,
+        summary,
+        elapsed_ms: sw.elapsed().as_millis() as u64,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7-Day Daily Stats Store (Bypass + AdBlock)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DailyStatEntry {
+    pub date: String, // YYYY-MM-DD
+    pub bypassed: u64,
+    pub ads_blocked: u64,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct DailyStatsFile {
+    days: Vec<DailyStatEntry>,
+}
+
+pub struct DailyStatsStore {
+    inner: std::sync::Mutex<DailyStatsState>,
+}
+
+struct DailyStatsState {
+    days: Vec<DailyStatEntry>,
+    last_bypass_total: u64,
+    last_ads_total: u64,
+    last_saved: Instant,
+}
+
+impl DailyStatsStore {
+    pub fn load() -> Self {
+        let path = crate::paths::AppPaths::get().data_dir.join("daily-stats.json");
+        let days = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<DailyStatsFile>(&s).ok())
+            .map(|f| f.days)
+            .unwrap_or_default();
+        Self {
+            inner: std::sync::Mutex::new(DailyStatsState {
+                days,
+                last_bypass_total: 0,
+                last_ads_total: 0,
+                last_saved: Instant::now() - Duration::from_secs(60),
+            }),
+        }
+    }
+
+    pub fn record_totals(&self, bypassed_total: u64, ads_total: u64) {
+        let mut st = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let d_bypass = bypassed_total.saturating_sub(st.last_bypass_total);
+        let d_ads = ads_total.saturating_sub(st.last_ads_total);
+        st.last_bypass_total = bypassed_total;
+        st.last_ads_total = ads_total;
+        if d_bypass == 0 && d_ads == 0 {
+            return;
+        }
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        if let Some(entry) = st.days.iter_mut().find(|e| e.date == today) {
+            entry.bypassed = entry.bypassed.saturating_add(d_bypass);
+            entry.ads_blocked = entry.ads_blocked.saturating_add(d_ads);
+        } else {
+            st.days.push(DailyStatEntry {
+                date: today,
+                bypassed: d_bypass,
+                ads_blocked: d_ads,
+            });
+            st.days.sort_by(|a, b| a.date.cmp(&b.date));
+            if st.days.len() > 14 {
+                let drop_n = st.days.len() - 14;
+                st.days.drain(..drop_n);
+            }
+        }
+        if st.last_saved.elapsed() >= Duration::from_secs(15) {
+            st.last_saved = Instant::now();
+            let file = DailyStatsFile { days: st.days.clone() };
+            drop(st);
+            if let Ok(json) = serde_json::to_string_pretty(&file) {
+                let path = crate::paths::AppPaths::get().data_dir.join("daily-stats.json");
+                let _ = crate::paths::atomic_write_string(&path, &json);
+            }
+        }
+    }
+
+    pub fn last_7_days(&self) -> Vec<DailyStatEntry> {
+        let st = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let today = chrono::Local::now().date_naive();
+        let mut out = Vec::with_capacity(7);
+        for offset in (0..7).rev() {
+            let d = today - chrono::Duration::days(offset);
+            let key = d.format("%Y-%m-%d").to_string();
+            if let Some(found) = st.days.iter().find(|e| e.date == key) {
+                out.push(found.clone());
+            } else {
+                out.push(DailyStatEntry {
+                    date: key,
+                    bypassed: 0,
+                    ads_blocked: 0,
+                });
+            }
+        }
+        out
     }
 }

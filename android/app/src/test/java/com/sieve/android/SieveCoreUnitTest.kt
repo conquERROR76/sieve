@@ -199,4 +199,43 @@ class SieveCoreUnitTest {
         assertTrue(UpdateChecker.compareSemver("1.1.3", normFieldTest) > 0)
         assertEquals("1.2.0-beta.1", UpdateChecker.normalizeInstalledVersion("1.2.0-beta.1"))
     }
+
+    @Test
+    fun russianLanguageAndNewPcPortedConfigFieldsRoundTrip() {
+        val ruStrings = SieveStrings.resolve("ru")
+        assertEquals(AppLang.RU, ruStrings.lang)
+        assertTrue(ruStrings.isRu)
+        assertFalse(ruStrings.isRtl)
+        assertEquals("ПОДКЛЮЧИТЬ", ruStrings.connect)
+
+        val grp = com.sieve.android.core.DomainGroupModel(
+            id = "grp_work",
+            name = "Work",
+            enabled = true,
+            alwaysRelay = true,
+            domains = listOf("corp.example.com", "git.example.com"),
+            note = "Office tools",
+        )
+        val cfg = AndroidConfigModel(
+            language = "ru",
+            socialMediaCrisisMode = true,
+            customGroups = listOf(grp),
+            splitDnsSuffixes = listOf("local", "corp", "office.lan"),
+        )
+        val backup = SievePrefs.toBackupJson(cfg, includeSecrets = false)
+        val restored = SievePrefs.fromBackupJson(backup)!!
+        assertEquals("ru", restored.language)
+        assertTrue(restored.socialMediaCrisisMode)
+        assertEquals(1, restored.customGroups.size)
+        assertEquals("Work", restored.customGroups[0].name)
+        assertTrue(restored.customGroups[0].alwaysRelay)
+        assertEquals(listOf("corp.example.com", "git.example.com"), restored.customGroups[0].domains)
+        assertEquals(listOf("local", "corp", "office.lan"), restored.splitDnsSuffixes)
+
+        val rustJson = restored.toRustJson()
+        assertTrue(rustJson.contains("\"social_media_crisis_mode\":true"))
+        assertTrue(rustJson.contains("\"always_relay\":true"))
+        assertTrue(rustJson.contains("\"split_dns_suffixes\""))
+        assertFalse(FieldTestLogger.isEnabled)
+    }
 }

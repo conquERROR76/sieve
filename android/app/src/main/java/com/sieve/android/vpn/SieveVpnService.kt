@@ -40,6 +40,7 @@ import java.net.NetworkInterface
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 class SieveVpnService : VpnService() {
@@ -47,10 +48,12 @@ class SieveVpnService : VpnService() {
     companion object {
         private const val TAG = "SieveVpnService"
         private const val CHANNEL_ID = "sieve_vpn_channel"
+        private const val SILENT_CHANNEL_ID = "sieve_vpn_silent_channel"
         private const val THREAT_CHANNEL_ID = "sieve_threat_channel"
         private const val NOTIFICATION_ID = 1001
         private const val THREAT_NOTIFICATION_ID = 1002
         private const val WIFI_AP_STATE_CHANGED_ACTION = "android.net.wifi.WIFI_AP_STATE_CHANGED"
+        private const val CONFIG_UPDATE_DEBOUNCE_MS = 250L
 
         const val ACTION_START = "com.sieve.android.action.START"
         const val ACTION_STOP = "com.sieve.android.action.STOP"
@@ -296,6 +299,9 @@ class SieveVpnService : VpnService() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var hotspotApReceiver: BroadcastReceiver? = null
     private var statsExecutor: ScheduledExecutorService? = null
+    private var configDebounceExecutor: ScheduledExecutorService? = null
+    private var pendingConfigUpdate: ScheduledFuture<*>? = null
+    private val configDebounceLock = Any()
     private var lastNetworkId: Long = -1L
     @Volatile
     private var lastTxBytes: Long = -1L
@@ -312,6 +318,8 @@ class SieveVpnService : VpnService() {
     @Volatile
     private var cachedConfig: AndroidConfigModel? = null
     @Volatile
+    private var lastPushedConfigJson: String = ""
+    @Volatile
     private var hasPublishedInitialStats: Boolean = false
     @Volatile
     private var lastPublishedBypassed: Long = -1L
@@ -325,6 +333,8 @@ class SieveVpnService : VpnService() {
     private var notificationDismissedByUser: Boolean = false
     @Volatile
     private var isInForeground: Boolean = false
+    @Volatile
+    private var isShowingMinimalNotification: Boolean = false
     @Volatile
     private var lastKnownLocalDns: List<String> = emptyList()
 
@@ -345,19 +355,16 @@ class SieveVpnService : VpnService() {
             }
             ACTION_NOTIFICATION_DISMISSED -> {
                 // Swiping away the notification MUST NEVER stop VPN or cut internet!
+                // Keep foreground with minimal silent notification so Android 15 never freezes sockets.
                 notificationDismissedByUser = true
-                FieldTestLogger.logEvent("VPN", "Notification dismissed by user — keeping VPN tunnel alive")
+                if (isRunning) {
+                    syncNotificationState()
+                }
                 return START_STICKY
             }
             ACTION_UPDATE_CONFIG -> {
                 if (isRunning && SieveNative.ensureLoaded()) {
-                    val cfg = SievePrefs.load(this)
-                    cachedConfig = cfg
-                    if (cfg.showStatusNotification) {
-                        notificationDismissedByUser = false
-                    }
-                    pushEffectiveConfigToRust()
-                    syncNotificationState(cfg = cfg)
+                    scheduleDebouncedConfigUpdate()
                 }
                 return START_STICKY
             }
@@ -420,21 +427,57 @@ class SieveVpnService : VpnService() {
         isInForeground = false
     }
 
+    private fun scheduleDebouncedConfigUpdate() {
+        synchronized(configDebounceLock) {
+            pendingConfigUpdate?.cancel(false)
+            val exec = configDebounceExecutor ?: Executors.newSingleThreadScheduledExecutor { r ->
+                Thread(r, "sieve-cfg-debounce").apply { isDaemon = true }
+            }.also { configDebounceExecutor = it }
+            pendingConfigUpdate = exec.schedule({
+                if (!isRunning || !SieveNative.ensureLoaded()) return@schedule
+                try {
+                    val cfg = SievePrefs.load(this@SieveVpnService)
+                    cachedConfig = cfg
+                    if (cfg.showStatusNotification) {
+                        notificationDismissedByUser = false
+                    }
+                    pushEffectiveConfigToRust(force = false)
+                    syncNotificationState(cfg = cfg)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Debounced config update failed", t)
+                }
+            }, CONFIG_UPDATE_DEBOUNCE_MS, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun applyUnderlyingNetwork(net: Network?) {
+        try {
+            setUnderlyingNetworks(if (net != null) arrayOf(net) else null)
+        } catch (t: Throwable) {
+            Log.w(TAG, "setUnderlyingNetworks failed", t)
+        }
+    }
+
     private fun syncNotificationState(liveLine: String? = null, cfg: AndroidConfigModel? = null) {
         val effectiveCfg = cfg ?: cachedConfig ?: SievePrefs.load(this).also { cachedConfig = it }
-        if (!effectiveCfg.showStatusNotification) {
-            if (isInForeground) {
-                detachForegroundSafely()
+        // CRITICAL (Android 15 / ColorOS): While VPN is running, NEVER call stopForeground / detachForegroundSafely!
+        // Dropping foreground triggers OS background network freeze. Use minimal IMPORTANCE_MIN notification instead.
+        val useMinimal = !effectiveCfg.showStatusNotification || notificationDismissedByUser
+        if (useMinimal) {
+            if (isInForeground && isShowingMinimalNotification) {
+                return
+            }
+            val minimal = buildMinimalSilentNotification(effectiveCfg)
+            if (!isInForeground) {
+                startForegroundSafely(minimal)
             } else {
+                val mgr = getSystemService(NotificationManager::class.java) ?: return
                 try {
-                    getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
-                } catch (_: Throwable) {
+                    mgr.notify(NOTIFICATION_ID, minimal)
+                } catch (_: SecurityException) {
                 }
             }
-            return
-        }
-        if (notificationDismissedByUser) {
-            // Respect user dismissing the notification; keep VPN running silently without spamming it back
+            isShowingMinimalNotification = true
             return
         }
         val notif = buildNotification(liveLine, effectiveCfg)
@@ -447,6 +490,7 @@ class SieveVpnService : VpnService() {
             } catch (_: SecurityException) {
             }
         }
+        isShowingMinimalNotification = false
     }
 
     private fun detectLocalDnsIpv4s(): List<String> {
@@ -555,11 +599,15 @@ class SieveVpnService : VpnService() {
         )
     }
 
-    private fun pushEffectiveConfigToRust() {
+    private fun pushEffectiveConfigToRust(force: Boolean = false) {
         val cfg = SievePrefs.load(this)
         cachedConfig = cfg
-        FieldTestLogger.logConfigSnapshot("VPN_CFG", cfg)
-        SieveNative.nativeUpdateConfig(resolveEffectiveConfigJson(cfg))
+        val json = resolveEffectiveConfigJson(cfg)
+        if (!force && json == lastPushedConfigJson) {
+            return
+        }
+        lastPushedConfigJson = json
+        SieveNative.nativeUpdateConfig(json)
     }
 
     private fun probeInitialNetworkState() {
@@ -616,7 +664,7 @@ class SieveVpnService : VpnService() {
             hasWifi -> "Wi-Fi"
             hasCell -> "4.5G / 5G"
             hasEth -> "Ethernet"
-            else -> lang.pick("Ağ", "Network", "الشبكة")
+            else -> lang.pick("Ağ", "Network", "الشبكة", "Сеть")
         }
         return true
     }
@@ -632,7 +680,14 @@ class SieveVpnService : VpnService() {
         cachedConfig = cfg
         notificationDismissedByUser = false
         probeInitialNetworkState()
-        startForegroundSafely(buildNotification(cfg = cfg))
+        val initialNotif = if (cfg.showStatusNotification) {
+            isShowingMinimalNotification = false
+            buildNotification(cfg = cfg)
+        } else {
+            isShowingMinimalNotification = true
+            buildMinimalSilentNotification(cfg)
+        }
+        startForegroundSafely(initialNotif)
 
         if (!SieveNative.ensureInitialized(filesDir.absolutePath)) {
             Log.e(TAG, "Rust native library could not be loaded.")
@@ -731,10 +786,13 @@ class SieveVpnService : VpnService() {
         }
 
         tunInterface = pfd
-        val ok = SieveNative.nativeStartVpn(pfd.fd, resolveEffectiveConfigJson(cfg))
+        // Bind VPN sockets cleanly to the active physical network (Android 15+ requirement)
+        applyUnderlyingNetwork(underlyingNetwork)
+        val initialJson = resolveEffectiveConfigJson(cfg)
+        lastPushedConfigJson = initialJson
+        val ok = SieveNative.nativeStartVpn(pfd.fd, initialJson)
         if (!ok) {
             Log.e(TAG, "Rust TUN engine failed to start.")
-            FieldTestLogger.logEvent("ERROR", "nativeStartVpn returned false")
             stopVpnInternal()
             stopSelf()
             return
@@ -754,8 +812,7 @@ class SieveVpnService : VpnService() {
         registerNetworkChangeGuard()
         registerHotspotApReceiver()
 
-        // If user disabled the status notification in Settings, detach foreground NOW
-        // (after TUN is established — Android ConnectivityService keeps VpnService bound & alive!)
+        // Keep VPN in foreground at all times (uses silent minimal channel when showStatusNotification=false)
         syncNotificationState(cfg = cfg)
 
         requestTileAndWidgetRefresh()
@@ -891,7 +948,7 @@ class SieveVpnService : VpnService() {
                 lastPublishedAds = st.adsBlocked
                 lastSpeedTickMs = now
                 if (cfg.showStatusNotification && cfg.liveNotificationStats && !notificationDismissedByUser) {
-                    val adWord = currentAppLang(cfg).pick("Reklam", "Ads", "إعلان")
+                    val adWord = currentAppLang(cfg).pick("Reklam", "Ads", "إعلان", "Реклама")
                     syncNotificationState(
                         liveLine = "↓ ${formatRate(downBps)} ↑ ${formatRate(upBps)} · ${st.bypassedCount} TLS · ${st.adsBlocked} $adWord",
                         cfg = cfg
@@ -939,9 +996,9 @@ class SieveVpnService : VpnService() {
         isCurrentWifiTrusted = false
         currentWifiSsid = null
         lastHotspotSignature = ""
-        if (wasRunning) {
-            FieldTestLogger.logEvent("VPN", "STOPPED")
-        }
+        lastPushedConfigJson = ""
+        isShowingMinimalNotification = false
+        applyUnderlyingNetwork(null)
         requestTileAndWidgetRefresh()
         detachForegroundSafely()
     }
@@ -955,7 +1012,10 @@ class SieveVpnService : VpnService() {
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
                     handleCapabilitiesChanged(network, caps)
                 override fun onLost(network: Network) {
-                    FieldTestLogger.logEvent("NET", "onLost net=${network.networkHandle} running=$isRunning")
+                    if (underlyingNetwork == network) {
+                        underlyingNetwork = null
+                        applyUnderlyingNetwork(null)
+                    }
                 }
             }
         } else {
@@ -964,7 +1024,10 @@ class SieveVpnService : VpnService() {
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
                     handleCapabilitiesChanged(network, caps)
                 override fun onLost(network: Network) {
-                    FieldTestLogger.logEvent("NET", "onLost net=${network.networkHandle} running=$isRunning")
+                    if (underlyingNetwork == network) {
+                        underlyingNetwork = null
+                        applyUnderlyingNetwork(null)
+                    }
                 }
             }
         }
@@ -983,17 +1046,13 @@ class SieveVpnService : VpnService() {
         }
         val netId = network.networkHandle
         underlyingNetwork = network
+        applyUnderlyingNetwork(network)
         updateTransportFromCapabilities(caps)
-        FieldTestLogger.logEvent(
-            "NET",
-            "onAvailable net=$netId prev=$lastNetworkId transport=$activeTransportLabel " +
-                "wifi=$isWifiActive captive=$captivePortalDetected dnsCount=${detectLocalDnsIpv4s().size}"
-        )
         if (lastNetworkId != -1L && lastNetworkId != netId && isRunning) {
             Log.i(TAG, "Network changed ($lastNetworkId -> $netId), refreshing Rust caches & ISP profile")
             if (SieveNative.ensureLoaded()) {
                 SieveNative.nativeOnNetworkChanged()
-                pushEffectiveConfigToRust()
+                pushEffectiveConfigToRust(force = true)
                 syncNotificationState()
                 triggerBackgroundWifiAuditIfNeeded()
             }
@@ -1007,13 +1066,12 @@ class SieveVpnService : VpnService() {
         val prevPortal = captivePortalDetected
         val prevSsid = currentWifiSsid
         if (!updateTransportFromCapabilities(caps)) return
-        underlyingNetwork = network
+        if (underlyingNetwork != network) {
+            underlyingNetwork = network
+            applyUnderlyingNetwork(network)
+        }
         if ((prevWifi != isWifiActive || prevPortal != captivePortalDetected || prevSsid != currentWifiSsid) && SieveNative.ensureLoaded()) {
-            FieldTestLogger.logEvent(
-                "NET",
-                "onCapabilitiesChanged wifi=$prevWifi->$isWifiActive captive=$prevPortal->$captivePortalDetected ssidChanged=${prevSsid != currentWifiSsid} transport=$activeTransportLabel"
-            )
-            pushEffectiveConfigToRust()
+            pushEffectiveConfigToRust(force = true)
             syncNotificationState()
             if (autoBankingShieldActive && (!prevWifi || prevSsid != currentWifiSsid)) {
                 triggerBackgroundWifiAuditIfNeeded()
@@ -1038,7 +1096,12 @@ class SieveVpnService : VpnService() {
     }
 
     override fun onDestroy() {
-        FieldTestLogger.logEvent("VPN", "onDestroy")
+        synchronized(configDebounceLock) {
+            pendingConfigUpdate?.cancel(false)
+            pendingConfigUpdate = null
+            configDebounceExecutor?.shutdownNow()
+            configDebounceExecutor = null
+        }
         stopVpnInternal()
         super.onDestroy()
     }
@@ -1085,7 +1148,14 @@ class SieveVpnService : VpnService() {
         )
         val alert = NotificationCompat.Builder(this, THREAT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_sieve_tile)
-            .setContentTitle(lang.pick("Sieve Wi-Fi Güvenlik Uyarısı", "Sieve Wi-Fi Security Alert", "تنبيه أمان الواي فاي من Sieve"))
+            .setContentTitle(
+                lang.pick(
+                    "Sieve Wi-Fi Güvenlik Uyarısı",
+                    "Sieve Wi-Fi Security Alert",
+                    "تنبيه أمان الواي فاي من Sieve",
+                    "Предупреждение безопасности Wi-Fi Sieve"
+                )
+            )
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -1103,29 +1173,64 @@ class SieveVpnService : VpnService() {
         val lang = currentAppLang()
         val channel = NotificationChannel(
             CHANNEL_ID,
-            lang.pick("Sieve Koruma Durumu", "Sieve Protection Status", "حالة حماية Sieve"),
+            lang.pick("Sieve Koruma Durumu", "Sieve Protection Status", "حالة حماية Sieve", "Статус защиты Sieve"),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
             description = lang.pick(
                 "Yerel DPI & Şifreli DNS geçidi aktifken gösterilir.",
                 "Shown while the local DPI & encrypted DNS gateway is active.",
-                "يظهر أثناء تشغيل بوابة DPI و DNS المشفر المحلية."
+                "يظهر أثناء تشغيل بوابة DPI و DNS المشفر المحلية.",
+                "Отображается, пока активен локальный шлюз DPI и шифрованного DNS."
+            )
+            setShowBadge(false)
+        }
+        val silentChannel = NotificationChannel(
+            SILENT_CHANNEL_ID,
+            lang.pick("Sieve Arka Plan Hizmeti", "Sieve Background Service", "خدمة Sieve في الخلفية", "Фоновая служба Sieve"),
+            NotificationManager.IMPORTANCE_MIN
+        ).apply {
+            description = lang.pick(
+                "Bildirim gizlendiğinde Android ağ bağlantısını canlı tutmak için sessiz servis kanalı.",
+                "Minimal silent channel keeping VPN sockets alive when status notification is hidden.",
+                "قناة صامتة تحافظ على نشاط اتصال VPN عند إخفاء إشعار الحالة.",
+                "Тихий минимальный канал для поддержания VPN при скрытом уведомлении."
             )
             setShowBadge(false)
         }
         val threatChannel = NotificationChannel(
             THREAT_CHANNEL_ID,
-            lang.pick("Wi-Fi Güvenlik Uyarıları", "Wi-Fi Security Alerts", "تنبيهات أمان الواي فاي"),
+            lang.pick("Wi-Fi Güvenlik Uyarıları", "Wi-Fi Security Alerts", "تنبيهات أمان الواي فاي", "Уведомления безопасности Wi-Fi"),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = lang.pick(
                 "Halka açık Wi-Fi ağlarında MITM / sahte sertifika algılandığında uyarır.",
                 "Alerts when MITM or certificate spoofing is detected on public Wi-Fi.",
-                "ينبه عند اكتشاف هجوم MITM أو شهادة مزيفة على شبكات الواي فاي العامة."
+                "ينبه عند اكتشاف هجوم MITM أو شهادة مزيفة على شبكات الواي فاي العامة.",
+                "Предупреждает об атаке MITM или подмене сертификата в публичном Wi-Fi."
             )
         }
         mgr.createNotificationChannel(channel)
+        mgr.createNotificationChannel(silentChannel)
         mgr.createNotificationChannel(threatChannel)
+    }
+
+    private fun buildMinimalSilentNotification(cfg: AndroidConfigModel): Notification {
+        val lang = currentAppLang(cfg)
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(this, SILENT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_sieve_tile)
+            .setContentTitle(lang.pick("Sieve Aktif", "Sieve Active", "Sieve نشط", "Sieve активен"))
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openIntent)
+            .build()
     }
 
     private fun buildNotification(liveLine: String? = null, cfg: AndroidConfigModel? = null): Notification {
@@ -1158,9 +1263,9 @@ class SieveVpnService : VpnService() {
                     else -> "DPI + DoH"
                 }
             )
-            if (autoBankingShieldActive) add(lang.pick("Banka Kalkanı", "Bank Shield", "درع البنوك"))
+            if (autoBankingShieldActive) add(lang.pick("Banka Kalkanı", "Bank Shield", "درع البنوك", "Щит банков"))
             if (effectiveCfg.ipv6Enabled) add("IPv6")
-            if (effectiveCfg.adBlockEnabled) add(lang.pick("Reklam Engel", "AdBlock", "مانع الإعلانات"))
+            if (effectiveCfg.adBlockEnabled) add(lang.pick("Reklam Engel", "AdBlock", "مانع الإعلانات", "Реклама"))
             if (effectiveCfg.hotspotProxyEnabled && lastHotspotSignature.isNotBlank()) {
                 add("Hotspot:${effectiveCfg.hotspotProxyPort}")
             }
@@ -1169,7 +1274,8 @@ class SieveVpnService : VpnService() {
         val activeTitle = lang.pick(
             "Sieve Aktif · $activeTransportLabel",
             "Sieve Active · $activeTransportLabel",
-            "Sieve نشط · $activeTransportLabel"
+            "Sieve نشط · $activeTransportLabel",
+            "Sieve активен · $activeTransportLabel"
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -1181,7 +1287,7 @@ class SieveVpnService : VpnService() {
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
             .setDeleteIntent(dismissIntent)
-            .addAction(0, lang.pick("Durdur", "Stop", "إيقاف"), stopIntent)
+            .addAction(0, lang.pick("Durdur", "Stop", "إيقاف", "Стоп"), stopIntent)
             .build()
     }
 

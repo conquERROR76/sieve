@@ -59,6 +59,7 @@ object DailyStatsStore {
         val locale = when (lang) {
             AppLang.EN -> Locale.US
             AppLang.AR -> Locale.forLanguageTag("ar")
+            AppLang.RU -> Locale.forLanguageTag("ru-RU")
             AppLang.TR -> Locale.forLanguageTag("tr-TR")
         }
         val dayFmt = SimpleDateFormat("EE", locale)

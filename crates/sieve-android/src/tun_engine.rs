@@ -769,13 +769,15 @@ async fn run_tcp_upstream(
                     // Only if direct connection actually failed/blocked -> use safe TLS split (no OOB)
                     if let Some(res) = engine
                         .sni_proxy
-                        .establish_tls_bypass(
+                        .establish_tls_bypass_with_fallback_ip(
                             &host,
                             443,
                             &first_buf,
                             sni_info.offset,
                             sni_info.length,
                             false,
+                            false,
+                            Some(dst_ip_addr),
                         )
                         .await
                     {
@@ -794,13 +796,15 @@ async fn run_tcp_upstream(
                 } else if known_blocked {
                     if let Some(res) = engine
                         .sni_proxy
-                        .establish_tls_bypass(
+                        .establish_tls_bypass_with_fallback_ip(
                             &host,
                             443,
                             &first_buf,
                             sni_info.offset,
                             sni_info.length,
                             allow_oob,
+                            false,
+                            Some(dst_ip_addr),
                         )
                         .await
                     {
@@ -842,13 +846,15 @@ async fn run_tcp_upstream(
                         // On GSBWiFi/KYK try preferred fast DPI strategy before plain ClientHello
                         if let Some(res) = engine
                             .sni_proxy
-                            .establish_tls_bypass(
+                            .establish_tls_bypass_with_fallback_ip(
                                 &host,
                                 443,
                                 &first_buf,
                                 sni_info.offset,
                                 sni_info.length,
                                 allow_oob,
+                                false,
+                                Some(dst_ip_addr),
                             )
                             .await
                         {
@@ -886,13 +892,15 @@ async fn run_tcp_upstream(
                         // Direct probe failed/reset -> run DPI bypass and remember for this session
                         if let Some(res) = engine
                             .sni_proxy
-                            .establish_tls_bypass(
+                            .establish_tls_bypass_with_fallback_ip(
                                 &host,
                                 443,
                                 &first_buf,
                                 sni_info.offset,
                                 sni_info.length,
                                 allow_oob,
+                                false,
+                                Some(dst_ip_addr),
                             )
                             .await
                         {
@@ -1322,7 +1330,7 @@ async fn try_direct_tls_passthrough(
     from_upstream: &mpsc::Sender<Vec<u8>>,
     wake: &Arc<WakeFd>,
 ) -> bool {
-    let Ok(mut stream) = connect_with_timeout(ip, port, Duration::from_millis(1800)).await else {
+    let Ok(mut stream) = connect_with_timeout(ip, port, Duration::from_millis(2500)).await else {
         return false;
     };
     let _ = stream.set_nodelay(true);
@@ -1712,6 +1720,7 @@ async fn handle_dns_query_raw(engine: &AndroidEngine, query: &[u8]) -> Option<Ve
 
     let (domain, qtype) = parse_dns_question(query)?;
     let domain_lower = domain.to_ascii_lowercase();
+    engine.record_dns_query(&domain_lower);
 
     // 1. AdBlock + Whitelist + Custom Blocklist check
     if engine.is_ad_blocked_with_rules(&domain_lower) {

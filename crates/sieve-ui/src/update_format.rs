@@ -18,8 +18,7 @@ pub struct Release {
 #[allow(dead_code)]
 pub fn default_setup_filename() -> String {
     let raw = env!("CARGO_PKG_VERSION").trim();
-    let short = raw.strip_suffix(".0").unwrap_or(raw);
-    format!("SieveSetup-v{short}.exe")
+    format!("SieveSetup-v{raw}.exe")
 }
 
 fn is_valid_setup_filename(name: &str) -> bool {

@@ -5,16 +5,19 @@ import java.util.Locale
 enum class AppLang {
     TR,
     EN,
-    AR;
+    AR,
+    RU;
 
     val isEn: Boolean get() = this == EN
     val isAr: Boolean get() = this == AR
+    val isRu: Boolean get() = this == RU
     val isRtl: Boolean get() = this == AR
 
-    fun pick(tr: String, en: String, ar: String): String = when (this) {
+    fun pick(tr: String, en: String, ar: String, ru: String): String = when (this) {
         TR -> tr
         EN -> en
         AR -> ar
+        RU -> ru
     }
 }
 
@@ -86,20 +89,23 @@ data class SieveStrings(
     val close: String,
 ) {
     val isAr: Boolean get() = lang == AppLang.AR
+    val isRu: Boolean get() = lang == AppLang.RU
     val isRtl: Boolean get() = lang.isRtl
 
-    fun pick(tr: String, en: String, ar: String): String = lang.pick(tr, en, ar)
+    fun pick(tr: String, en: String, ar: String, ru: String): String = lang.pick(tr, en, ar, ru)
 
     companion object {
         fun resolveLang(langPref: String): AppLang = when (langPref) {
             "tr" -> AppLang.TR
             "en" -> AppLang.EN
             "ar" -> AppLang.AR
+            "ru" -> AppLang.RU
             else -> {
                 val sys = Locale.getDefault().language.lowercase(Locale.ROOT)
                 when {
                     sys == "tr" -> AppLang.TR
                     sys == "ar" -> AppLang.AR
+                    sys == "ru" -> AppLang.RU
                     else -> AppLang.EN
                 }
             }
@@ -110,6 +116,7 @@ data class SieveStrings(
                 AppLang.TR -> tr()
                 AppLang.EN -> en()
                 AppLang.AR -> ar()
+                AppLang.RU -> ru()
             }
         }
 
@@ -315,6 +322,74 @@ data class SieveStrings(
             hotspotNoIface = "لم يتم العثور على نقطة اتصال نشطة. لا يُفتح البروكسي على الواي فاي العام.",
             hotspotPortLabel = "منفذ البروكسي (1024–65535)",
             close = "إغلاق",
+        )
+
+        private fun ru() = SieveStrings(
+            lang = AppLang.RU,
+            isEn = false,
+            tabHome = "Главная",
+            tabPacks = "Пакеты",
+            tabApps = "Прилож.",
+            tabLive = "Монитор",
+            tabSettings = "Настройки",
+            connect = "ПОДКЛЮЧИТЬ",
+            stop = "СТОП",
+            statusActive = "Защита активна",
+            statusReady = "Готово",
+            slogan = "Фильтруй шум, освободи интернет.",
+            heroSubIdle = "Без удалённых серверов — трафик остаётся на телефоне",
+            netGuardBadge = "Защита при смене сети активна",
+            autoKykBadge = "Режим общежития / GSBWiFi активен",
+            metricTls = "Обход TLS",
+            metricAds = "Реклама",
+            metricLatency = "Задержка",
+            quickControls = "Быстрое управление",
+            adBlock = "Блокировка рекламы",
+            adBlockOnSub = "DNS-фильтр активен",
+            kykMode = "KYK / Общежитие",
+            kykModeOnSub = "Режим общежития вкл.",
+            kykModeOffSub = "Обычная линия",
+            quicGuard = "Защита QUIC",
+            quicOnSub = "Принудительно TCP:443",
+            quicOffSub = "HTTP/3 разрешён",
+            smartAuto = "Умный авто",
+            smartAutoOnSub = "Сначала напрямую, затем DPI",
+            smartAutoOffSub = "Только список",
+            off = "Выкл",
+            last7DaysTitle = "Статистика за 7 дней",
+            wifiShieldTitle = "Щит Wi-Fi и банков",
+            wifiShieldAuditBtn = "Проверить эту сеть Wi-Fi",
+            wifiShieldAuditing = "Проверка Wi-Fi...",
+            batteryTitle = "Оптимизация батареи включена",
+            batterySub = "Добавьте Sieve в исключения для стабильной работы в фоне.",
+            batteryBtn = "Исключить",
+            packsTitle = "Пакеты сайтов и правила рекламы",
+            packsSub = "Управляйте сайтами, группами доменов, пакетами и фильтрами рекламы.",
+            appsTitle = "Приложения",
+            appsExcludeChip = "Исключить",
+            appsIncludeChip = "Только выбранные",
+            appsSearchHint = "Поиск приложения...",
+            appsSystemChip = "Системные",
+            liveHealthTitle = "Быстрая диагностика линии",
+            liveScanBtn = "Сканировать",
+            liveDomainTestTitle = "Проверка доступа к сайту",
+            liveTestBtn = "Проверить",
+            liveTrafficTab = "Трафик",
+            liveLogsTab = "Журнал",
+            liveEmptyIdle = "Подключитесь на Главной, чтобы видеть трафик в реальном времени.",
+            liveEmptyRunning = "Ожидание трафика. Откройте сайт или приложение.",
+            liveLogsEmpty = "Записей пока нет.",
+            themeTitle = "Тема",
+            languageTitle = "Язык",
+            customDohHint = "Свой DoH / DoT URL (напр. https://dns.nextdns.io/xxxx)",
+            save = "Сохранить",
+            updateTitle = "Обновления",
+            checkUpdates = "Проверить",
+            updateSub = "Проверяет наличие новой версии в зависимости от источника установки.",
+            qrTooLarge = "Резервная копия слишком велика для QR. Используйте экспорт или копирование JSON.",
+            hotspotNoIface = "Активная точка доступа не найдена. Прокси никогда не открывается в обычном Wi-Fi.",
+            hotspotPortLabel = "Порт прокси (1024–65535)",
+            close = "Закрыть",
         )
     }
 }

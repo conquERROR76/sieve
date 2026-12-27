@@ -23,29 +23,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import com.sieve.android.core.FieldTestLogger
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
@@ -99,14 +101,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sieve.android.core.AndroidConfigModel
 import com.sieve.android.core.AppLang
-import com.sieve.android.core.DailyLogFileInfo
+import com.sieve.android.core.DEFAULT_SPLIT_DNS_SUFFIXES
 import com.sieve.android.core.DailyStatPoint
 import com.sieve.android.core.DiagnoseResultModel
+import com.sieve.android.core.DomainGroupModel
 import com.sieve.android.core.EngineStatusModel
 import com.sieve.android.core.HealthScanModel
 import com.sieve.android.core.InstalledAppInfo
 import com.sieve.android.core.LiveTrafficItem
+import com.sieve.android.core.MissingCdnCandidateModel
 import com.sieve.android.core.ServicePackModel
+import com.sieve.android.core.SievePrefs
 import com.sieve.android.core.SieveStrings
 import com.sieve.android.core.TunnelTestResultModel
 import com.sieve.android.core.UpdateCheckResult
@@ -147,11 +152,6 @@ fun HomeTab(
     liveUploadBps: Long = 0L,
     connectedSinceMs: Long = 0L,
     onApplyCustomDns: (String) -> Unit = {},
-    showFieldTest: Boolean = false,
-    fieldLogSizeKb: Long = 0L,
-    onOpenMarkerDialog: () -> Unit = {},
-    onShareFieldLogsWhatsApp: () -> Unit = {},
-    onOpenFieldLogsDialog: () -> Unit = {},
 ) {
     val lang = strings.lang
     val active = status.running
@@ -169,13 +169,13 @@ fun HomeTab(
         label = "haloScale"
     )
     val dohDisplayLabel = when (config.dohProvider) {
-        "auto" -> lang.pick("Otomatik DoH", "Auto DoH", "DoH تلقائي")
+        "auto" -> lang.pick("Otomatik DoH", "Auto DoH", "DoH تلقائي", "Авто DoH")
         "cloudflare" -> "Cloudflare"
         "google" -> "Google"
         "ad_guard" -> "AdGuard"
-        "ad_guard_ad_block" -> lang.pick("AdGuard Reklam Engel", "AdGuard AdBlock", "AdGuard مانع الإعلانات")
+        "ad_guard_ad_block" -> lang.pick("AdGuard Reklam Engel", "AdGuard AdBlock", "AdGuard مانع الإعلانات", "AdGuard Блок рекламы")
         "open_dns" -> "OpenDNS"
-        "custom" -> lang.pick("Özel DoH", "Custom DoH", "DoH مخصص")
+        "custom" -> lang.pick("Özel DoH", "Custom DoH", "DoH مخصص", "Свой DoH")
         else -> status.dohProvider
     }
 
@@ -306,17 +306,20 @@ fun HomeTab(
                                     autoEduroamActive -> lang.pick(
                                         "Eduroam modu · Yerel reklam engel açık",
                                         "Eduroam mode · Local AdBlock on",
-                                        "وضع Eduroam · مانع الإعلانات المحلي نشط"
+                                        "وضع Eduroam · مانع الإعلانات المحلي نشط",
+                                        "Режим Eduroam · Локальный блок рекламы вкл."
                                     )
                                     autoBankingShieldActive -> lang.pick(
                                         "Bilinmeyen Wi-Fi · Banka modu açık",
                                         "Untrusted Wi-Fi · Bank Shield on",
-                                        "واي فاي غير موثوق · درع البنوك نشط"
+                                        "واي فاي غير موثوق · درع البنوك نشط",
+                                        "Неизвестный Wi-Fi · Щит банков вкл."
                                     )
                                     isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() -> lang.pick(
                                         "Güvenli Wi-Fi: $currentWifiSsid",
                                         "Trusted Wi-Fi: $currentWifiSsid",
-                                        "واي فاي موثوق: $currentWifiSsid"
+                                        "واي فاي موثوق: $currentWifiSsid",
+                                        "Доверенный Wi-Fi: $currentWifiSsid"
                                     )
                                     else -> strings.netGuardBadge
                                 },
@@ -384,7 +387,8 @@ fun HomeTab(
                 text = lang.pick(
                     "Not: Aşağıdaki 4 hızlı kontrol ve Wi-Fi / Banka Kalkanı, yalnızca yukarıdaki BAĞLAN tuşuyla Sieve açıldığında aktif olur.",
                     "Note: The 4 quick controls below and Wi-Fi / Bank Shield only take effect when Sieve is connected above.",
-                    "ملاحظة: عناصر التحكم الأربعة أدناه ودرع الواي فاي / البنوك تعمل فقط عند تشغيل Sieve من زر الاتصال أعلاه."
+                    "ملاحظة: عناصر التحكم الأربعة أدناه ودرع الواي فاي / البنوك تعمل فقط عند تشغيل Sieve من زر الاتصال أعلاه.",
+                    "Примечание: быстрые переключатели и Щит Wi-Fi / банков работают только при подключённом Sieve."
                 ),
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
@@ -451,19 +455,73 @@ fun HomeTab(
             }
         }
 
-        item { NetworkTools(lang, onApplyCustomDns) }
-        // Field-Test (Beta) Diagnostic & 1-Tap WhatsApp Log Card (hidden in release/debug)
-        if (showFieldTest) {
-            item {
-                FieldTestBetaCard(
-                    lang = lang,
-                    logSizeKb = fieldLogSizeKb,
-                    onMarkIssue = onOpenMarkerDialog,
-                    onShareWhatsApp = onShareFieldLogsWhatsApp,
-                    onViewLogs = onOpenFieldLogsDialog,
+        // 1-Tap Social Media Crisis Mode Card
+        item {
+            val crisisOn = config.socialMediaCrisisMode
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onUpdateConfig(config.copy(socialMediaCrisisMode = !crisisOn))
+                    },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (crisisOn) SieveRedDim else MaterialTheme.colorScheme.surface
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    if (crisisOn) SieveRed.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline
                 )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = null,
+                        tint = if (crisisOn) SieveRed else SieveAmber,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = lang.pick(
+                                "Sosyal Medya Kriz Modu (Tek Dokunuş)",
+                                "Social Media Crisis Mode (1-Tap)",
+                                "وضع أزمة التواصل الاجتماعي (بلمسة واحدة)",
+                                "Кризисный режим соцсетей (в 1 касание)"
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = if (crisisOn) SieveRed else MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = lang.pick(
+                                "Instagram, YouTube, WhatsApp, Ekşi Sözlük, X, TikTok ve Telegram için anında DPI aşımı",
+                                "Instant DPI bypass for Instagram, YouTube, WhatsApp, Ekşi Sözlük, X, TikTok & Telegram",
+                                "تجاوز DPI فوري لـ Instagram و YouTube و WhatsApp و Ekşi Sözlük و X و TikTok و Telegram",
+                                "Мгновенный обход DPI для Instagram, YouTube, WhatsApp, Ekşi Sözlük, X, TikTok и Telegram"
+                            ),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = crisisOn,
+                        onCheckedChange = { enabled ->
+                            onUpdateConfig(config.copy(socialMediaCrisisMode = enabled))
+                        }
+                    )
+                }
             }
         }
+
+        item { NetworkTools(lang, onApplyCustomDns) }
 
         // Wi-Fi & Bank Shield Card
         item {
@@ -584,7 +642,7 @@ private fun SessionTrafficCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = lang.pick("↓ İndirme", "↓ Download", "↓ التنزيل"),
+                        text = lang.pick("↓ İndirme", "↓ Download", "↓ التنزيل", "↓ Загрузка"),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -596,7 +654,7 @@ private fun SessionTrafficCard(
                         color = SieveGreen
                     )
                     Text(
-                        text = if (active) formatRateUi(downloadBps) else lang.pick("Beklemede", "Idle", "خامل"),
+                        text = if (active) formatRateUi(downloadBps) else lang.pick("Beklemede", "Idle", "خامل", "Ожидание"),
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -610,7 +668,7 @@ private fun SessionTrafficCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = lang.pick("↑ Yükleme", "↑ Upload", "↑ الرفع"),
+                        text = lang.pick("↑ Yükleme", "↑ Upload", "↑ الرفع", "↑ Отдача"),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -622,7 +680,7 @@ private fun SessionTrafficCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = if (active) formatRateUi(uploadBps) else lang.pick("Beklemede", "Idle", "خامل"),
+                        text = if (active) formatRateUi(uploadBps) else lang.pick("Beklemede", "Idle", "خامل", "Ожидание"),
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -638,7 +696,7 @@ private fun SessionTrafficCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = lang.pick("Bağlantı Süresi", "Session Uptime", "مدة الاتصال"),
+                    text = lang.pick("Bağlantı Süresi", "Session Uptime", "مدة الاتصال", "Время сессии"),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -776,6 +834,124 @@ fun PacksTab(
     var newDomain by remember { mutableStateOf("") }
     var newAdRule by remember { mutableStateOf("") }
     var adRuleIsWhitelist by remember { mutableStateOf(true) }
+    var editingGroup by remember { mutableStateOf<DomainGroupModel?>(null) }
+    var showGroupDialog by remember { mutableStateOf(false) }
+
+    if (showGroupDialog) {
+        val existing = editingGroup
+        var grpName by remember(existing) { mutableStateOf(existing?.name ?: "") }
+        var grpDomains by remember(existing) { mutableStateOf(existing?.domains?.joinToString("\n") ?: "") }
+        var grpNote by remember(existing) { mutableStateOf(existing?.note ?: "") }
+        var grpAlwaysRelay by remember(existing) { mutableStateOf(existing?.alwaysRelay ?: false) }
+
+        AlertDialog(
+            onDismissRequest = { showGroupDialog = false },
+            title = {
+                Text(
+                    text = if (existing == null) lang.pick(
+                        "Yeni Domain Grubu",
+                        "New Domain Group",
+                        "مجموعة نطاقات جديدة",
+                        "Новая группа доменов"
+                    ) else lang.pick(
+                        "Domain Grubunu Düzenle",
+                        "Edit Domain Group",
+                        "تعديل مجموعة النطاقات",
+                        "Редактировать группу доменов"
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = grpName,
+                        onValueChange = { grpName = it.take(80) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(lang.pick("Grup Adı", "Group Name", "اسم المجموعة", "Название группы")) },
+                        placeholder = { Text(lang.pick("ör. İş Siteleri", "e.g. Work Sites", "مثلاً مواقع العمل", "напр. Рабочие сайты")) }
+                    )
+                    OutlinedTextField(
+                        value = grpDomains,
+                        onValueChange = { grpDomains = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp),
+                        label = {
+                            Text(
+                                lang.pick(
+                                    "Alan Adları (satır veya virgül ile)",
+                                    "Domains (newline or comma separated)",
+                                    "النطاقات (سطر جديد أو فاصلة)",
+                                    "Домены (по строкам или через запятую)"
+                                )
+                            )
+                        },
+                        placeholder = { Text("example.com\napi.example.org") }
+                    )
+                    OutlinedTextField(
+                        value = grpNote,
+                        onValueChange = { grpNote = it.take(200) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(lang.pick("Not (isteğe bağlı)", "Note (optional)", "ملاحظة (اختياري)", "Заметка (необязательно)")) }
+                    )
+                    SettingsSwitchRow(
+                        title = lang.pick(
+                            "Her Zaman Tünelden Geçir (always_relay)",
+                            "Always Route via Tunnel (always_relay)",
+                            "التوجيه دائماً عبر النفق (always_relay)",
+                            "Всегда через туннель (always_relay)"
+                        ),
+                        subtitle = lang.pick(
+                            "BYO Tünel açıkken bu gruptaki siteler doğrudan tünel üzerinden çıkar",
+                            "Routes this group through your BYO Tunnel when enabled",
+                            "يوجّه هذه المجموعة عبر نفق BYO عند تفعيله",
+                            "Направляет эту группу через ваш BYO-туннель при его включении"
+                        ),
+                        checked = grpAlwaysRelay,
+                        onCheckedChange = { grpAlwaysRelay = it }
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val cleanName = grpName.trim()
+                    val parsedDoms = grpDomains
+                        .split('\n', ',', ';', ' ')
+                        .mapNotNull { cleanDomainInput(it) }
+                        .distinct()
+                    if (cleanName.isNotEmpty() && parsedDoms.isNotEmpty()) {
+                        val id = existing?.id ?: ("grp_" + cleanName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifEmpty { "custom" } + "_" + (System.currentTimeMillis() % 10000))
+                        val newGroup = DomainGroupModel(
+                            id = id,
+                            name = cleanName,
+                            enabled = existing?.enabled ?: true,
+                            alwaysRelay = grpAlwaysRelay,
+                            domains = parsedDoms,
+                            note = grpNote.trim(),
+                        )
+                        val updatedList = if (existing == null) {
+                            config.customGroups + newGroup
+                        } else {
+                            config.customGroups.map { if (it.id == existing.id) newGroup else it }
+                        }
+                        onUpdateConfig(config.copy(customGroups = updatedList))
+                        showGroupDialog = false
+                    }
+                }) {
+                    Text(strings.save)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGroupDialog = false }) {
+                    Text(lang.pick("İptal", "Cancel", "إلغاء", "Отмена"))
+                }
+            }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -811,7 +987,8 @@ fun PacksTab(
                         Text(lang.pick(
                             "Özel DPI sitesi ekle (ör. discord.com)",
                             "Add custom DPI domain (e.g. discord.com)",
-                            "أضف نطاق DPI مخصص (مثلاً discord.com)"
+                            "أضف نطاق DPI مخصص (مثلاً discord.com)",
+                            "Добавить свой домен DPI (напр. discord.com)"
                         ))
                     },
                     shape = RoundedCornerShape(14.dp)
@@ -827,7 +1004,7 @@ fun PacksTab(
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = lang.pick("Ekle", "Add", "إضافة"))
+                    Icon(Icons.Rounded.Add, contentDescription = lang.pick("Ekle", "Add", "إضافة", "Добавить"))
                 }
             }
         }
@@ -838,7 +1015,8 @@ fun PacksTab(
                     title = lang.pick(
                         "Özel DPI Siteleri (${config.customDomains.size})",
                         "Custom DPI Sites (${config.customDomains.size})",
-                        "مواقع DPI المخصصة (${config.customDomains.size})"
+                        "مواقع DPI المخصصة (${config.customDomains.size})",
+                        "Свои домены DPI (${config.customDomains.size})"
                     ),
                     domains = config.customDomains,
                     accent = SieveBlue,
@@ -847,6 +1025,166 @@ fun PacksTab(
                         onUpdateConfig(config.copy(customDomains = config.customDomains - d))
                     }
                 )
+            }
+        }
+
+        // Custom Domain Groups & Per-Group always_relay
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.FolderSpecial, contentDescription = null, tint = SievePurple, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = lang.pick(
+                                        "Özel Domain Grupları (${config.customGroups.size})",
+                                        "Custom Domain Groups (${config.customGroups.size})",
+                                        "مجموعات النطاقات المخصصة (${config.customGroups.size})",
+                                        "Группы доменов (${config.customGroups.size})"
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = lang.pick(
+                                        "Grup bazlı aç/kapa ve BYO Tünel (always_relay) yönlendirmesi",
+                                        "Per-group toggle and BYO Tunnel (always_relay) routing",
+                                        "تبديل لكل مجموعة وتوجيه نفق BYO (always_relay)",
+                                        "Управление по группам и маршрутизация через туннель (always_relay)"
+                                    ),
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        FilledTonalButtonOrOutlined(
+                            label = lang.pick("+ Grup", "+ Group", "+ مجموعة", "+ Группа"),
+                            onClick = {
+                                editingGroup = null
+                                showGroupDialog = true
+                            }
+                        )
+                    }
+                    if (config.customGroups.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        config.customGroups.forEach { grp ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (grp.enabled) SievePurple.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(grp.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                                if (grp.alwaysRelay) {
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Surface(
+                                                        color = SievePurple.copy(alpha = 0.18f),
+                                                        shape = RoundedCornerShape(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = lang.pick("TÜNEL", "RELAY", "نفق", "ТУННЕЛЬ"),
+                                                            color = SievePurple,
+                                                            fontSize = 9.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = "${grp.domains.size} ${lang.pick("alan adı", "domains", "نطاق", "домен.")}" +
+                                                    if (grp.note.isNotBlank()) " · ${grp.note}" else "",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                editingGroup = grp
+                                                showGroupDialog = true
+                                            },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Edit, contentDescription = lang.pick("Düzenle", "Edit", "تعديل", "Изменить"), modifier = Modifier.size(16.dp))
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                onUpdateConfig(config.copy(customGroups = config.customGroups.filterNot { it.id == grp.id }))
+                                            },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Delete", "حذف", "Удалить"), tint = SieveRed, modifier = Modifier.size(16.dp))
+                                        }
+                                        Switch(
+                                            checked = grp.enabled,
+                                            onCheckedChange = { on ->
+                                                onUpdateConfig(
+                                                    config.copy(
+                                                        customGroups = config.customGroups.map {
+                                                            if (it.id == grp.id) it.copy(enabled = on) else it
+                                                        }
+                                                    )
+                                                )
+                                            }
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = lang.pick(
+                                                "Her zaman tünelden geçir (always_relay)",
+                                                "Always route via tunnel (always_relay)",
+                                                "التوجيه دائماً عبر النفق (always_relay)",
+                                                "Всегда через туннель (always_relay)"
+                                            ),
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Switch(
+                                            checked = grp.alwaysRelay,
+                                            onCheckedChange = { relay ->
+                                                onUpdateConfig(
+                                                    config.copy(
+                                                        customGroups = config.customGroups.map {
+                                                            if (it.id == grp.id) it.copy(alwaysRelay = relay) else it
+                                                        }
+                                                    )
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -862,7 +1200,8 @@ fun PacksTab(
                         text = lang.pick(
                             "Reklam Engelleyici İzin & Özel Engel Listesi",
                             "Ad Blocker Allowlist & Custom Blocklist",
-                            "قائمة السماح والحظر المخصص للإعلانات"
+                            "قائمة السماح والحظر المخصص للإعلانات",
+                            "Исключения и свой список блокировки рекламы"
                         ),
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
@@ -877,7 +1216,8 @@ fun PacksTab(
                                     lang.pick(
                                         "İzin Ver (${config.adblockWhitelist.size})",
                                         "Allow (${config.adblockWhitelist.size})",
-                                        "سماح (${config.adblockWhitelist.size})"
+                                        "سماح (${config.adblockWhitelist.size})",
+                                        "Разрешить (${config.adblockWhitelist.size})"
                                     ),
                                     fontSize = 12.sp
                                 )
@@ -891,7 +1231,8 @@ fun PacksTab(
                                     lang.pick(
                                         "Engelle (${config.adblockCustomBlock.size})",
                                         "Block (${config.adblockCustomBlock.size})",
-                                        "حظر (${config.adblockCustomBlock.size})"
+                                        "حظر (${config.adblockCustomBlock.size})",
+                                        "Блокировать (${config.adblockCustomBlock.size})"
                                     ),
                                     fontSize = 12.sp
                                 )
@@ -914,11 +1255,13 @@ fun PacksTab(
                                     if (adRuleIsWhitelist) lang.pick(
                                         "Reklam engelinden muaf tut (ör. ads.example.com)",
                                         "Exempt from AdBlock (e.g. ads.example.com)",
-                                        "استثناء من مانع الإعلانات (مثلاً ads.example.com)"
+                                        "استثناء من مانع الإعلانات (مثلاً ads.example.com)",
+                                        "Исключить из блокировки (напр. ads.example.com)"
                                     ) else lang.pick(
                                         "Özel reklam/takipçi engelle (ör. tracker.site.com)",
                                         "Block custom ad/tracker (e.g. tracker.site.com)",
-                                        "حظر إعلان/متتبع مخصص (مثلاً tracker.site.com)"
+                                        "حظر إعلان/متتبع مخصص (مثلاً tracker.site.com)",
+                                        "Заблокировать трекер (напр. tracker.site.com)"
                                     )
                                 )
                             },
@@ -940,7 +1283,7 @@ fun PacksTab(
                             },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = lang.pick("Ekle", "Add", "إضافة"))
+                            Icon(Icons.Rounded.Add, contentDescription = lang.pick("Ekle", "Add", "إضافة", "Добавить"))
                         }
                     }
 
@@ -971,7 +1314,7 @@ fun PacksTab(
                                     },
                                     modifier = Modifier.size(28.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Remove", "حذف"), tint = SieveRed, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Remove", "حذف", "Удалить"), tint = SieveRed, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -1003,7 +1346,7 @@ fun PacksTab(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(pack.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         Text(
-                            text = "${pack.category} · ${pack.domains.size} ${lang.pick("alan adı", "domains", "نطاق")}",
+                            text = "${pack.category} · ${pack.domains.size} ${lang.pick("alan adı", "domains", "نطاق", "доменов")}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1018,6 +1361,17 @@ fun PacksTab(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FilledTonalButtonOrOutlined(label: String, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -1050,7 +1404,7 @@ private fun DomainListCard(
                         onClick = { onRemove(domain) },
                         modifier = Modifier.size(28.dp)
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Remove", "حذف"), tint = SieveRed, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Remove", "حذف", "Удалить"), tint = SieveRed, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -1115,11 +1469,13 @@ fun AppsTab(
                 text = if (isIncludeOnly) lang.pick(
                     "Ters Mod: Yalnızca işaretlediğin uygulamalar (ör. Discord, Roblox, Chrome) Sieve üzerinden geçer; diğer tüm uygulamalar dokunulmadan çalışır.",
                     "Include-Only Mode: Only selected apps (e.g. Discord, Roblox, Chrome) go through Sieve; all other apps remain untouched.",
-                    "وضع التضمين فقط: التطبيقات المحددة فقط (مثل Discord و Roblox و Chrome) تمر عبر Sieve؛ وتبقى باقي التطبيقات دون تغيير."
+                    "وضع التضمين فقط: التطبيقات المحددة فقط (مثل Discord و Roblox و Chrome) تمر عبر Sieve؛ وتبقى باقي التطبيقات دون تغيير.",
+                    "Режим включения: через Sieve проходят только выбранные приложения (напр. Discord, Roblox, Chrome); остальные работают напрямую."
                 ) else lang.pick(
                     "Hariç Tutma Modu: İşaretli uygulamalar (Türk bankaları, e-Devlet, oyunlar) sıfır gecikmeyle Sieve tüneli dışında kalır.",
                     "Exclude Mode: Selected apps (banks, e-Gov, games) bypass the Sieve tunnel with zero latency.",
-                    "وضع الاستثناء: التطبيقات المحددة (البنوك، الحكومة الإلكترونية، الألعاب) تتجاوز نفق Sieve بدون أي تأخير."
+                    "وضع الاستثناء: التطبيقات المحددة (البنوك، الحكومة الإلكترونية، الألعاب) تتجاوز نفق Sieve بدون أي تأخير.",
+                    "Режим исключения: выбранные приложения (банки, госуслуги, игры) идут напрямую в обход туннеля Sieve с нулевой задержкой."
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1144,11 +1500,13 @@ fun AppsTab(
                     text = if (isIncludeOnly) lang.pick(
                         "Sieve'e dahil: ${activeSelection.size} uygulama",
                         "Included in Sieve: ${activeSelection.size} apps",
-                        "مُضمّن في Sieve: ${activeSelection.size} تطبيق"
+                        "مُضمّن في Sieve: ${activeSelection.size} تطبيق",
+                        "Включено в Sieve: ${activeSelection.size} прилож."
                     ) else lang.pick(
                         "Hariç tutulan: ${activeSelection.size} paket",
                         "Excluded: ${activeSelection.size} apps",
-                        "مستثنى: ${activeSelection.size} تطبيق"
+                        "مستثنى: ${activeSelection.size} تطبيق",
+                        "Исключено: ${activeSelection.size} прилож."
                     ),
                     fontSize = 12.sp,
                     color = if (isIncludeOnly) SieveBlue else SieveGreen,
@@ -1196,7 +1554,7 @@ fun AppsTab(
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = strings.lang.pick("Kalkan", "Shield", "درع"),
+                                        text = strings.lang.pick("Kalkan", "Shield", "درع", "Щит"),
                                         color = SieveGreen,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1231,7 +1589,17 @@ fun LiveTab(
     isScanning: Boolean,
     testResult: DiagnoseResultModel?,
     isTestingDomain: Boolean,
+    customDomains: List<String> = emptyList(),
+    missingCdns: List<MissingCdnCandidateModel> = emptyList(),
+    isScanningCdns: Boolean = false,
+    hasScannedCdns: Boolean = false,
+    learnedStrategies: Map<String, String> = emptyMap(),
+    isLoadingStrategies: Boolean = false,
     onRunHealthScan: () -> Unit,
+    onScanMissingCdns: () -> Unit = {},
+    onLoadLearnedStrategies: () -> Unit = {},
+    onResetStrategy: (String) -> Unit = {},
+    onResetAllStrategies: () -> Unit = {},
     onTestDomain: (String) -> Unit,
     onAddCustomDomain: (String) -> Unit,
     onAllowAdDomain: (String) -> Unit,
@@ -1242,6 +1610,120 @@ fun LiveTab(
     var testInput by remember { mutableStateOf("discord.com") }
     var selectedItem by remember { mutableStateOf<LiveTrafficItem?>(null) }
     var showLogsMode by remember { mutableStateOf(false) }
+    var showStrategiesDialog by remember { mutableStateOf(false) }
+
+    if (showStrategiesDialog) {
+        AlertDialog(
+            onDismissRequest = { showStrategiesDialog = false },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = lang.pick(
+                            "Öğrenilen Stratejiler (${learnedStrategies.size})",
+                            "Learned Strategies (${learnedStrategies.size})",
+                            "الاستراتيجيات المتعلمة (${learnedStrategies.size})",
+                            "Изученные стратегии (${learnedStrategies.size})"
+                        ),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onLoadLearnedStrategies, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = lang.pick("Yenile", "Refresh", "تحديث", "Обновить"), modifier = Modifier.size(18.dp))
+                    }
+                }
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (isLoadingStrategies) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                        }
+                    } else if (learnedStrategies.isEmpty()) {
+                        Text(
+                            text = lang.pick(
+                                "Henüz kaydedilmiş domain stratejisi yok. Engelli bir site açtığında çalışan strateji burada görünür.",
+                                "No learned domain strategies yet. Working strategies appear here after opening restricted sites.",
+                                "لا توجد استراتيجيات متعلمة بعد. تظهر الاستراتيجيات الناجحة هنا عند فتح المواقع المحجوبة.",
+                                "Изученных стратегий пока нет. Рабочие стратегии появятся здесь после открытия заблокированных сайтов."
+                            ),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(learnedStrategies.entries.toList(), key = { it.key }) { (domain, strat) ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = domain,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = strat,
+                                                fontSize = 11.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = SieveGreen
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onResetStrategy(domain) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = lang.pick("Sıfırla", "Reset", "إعادة تعيين", "Сбросить"),
+                                                tint = SieveRed,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (learnedStrategies.isNotEmpty()) {
+                    TextButton(onClick = { onResetAllStrategies() }) {
+                        Text(
+                            lang.pick("Tümünü Sıfırla", "Reset All", "إعادة تعيين الكل", "Сбросить все"),
+                            color = SieveRed,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStrategiesDialog = false }) {
+                    Text(strings.close)
+                }
+            }
+        )
+    }
 
     // One-tap action dialog from Live Traffic Feed
     selectedItem?.let { item ->
@@ -1262,7 +1744,8 @@ fun LiveTab(
                         text = lang.pick(
                             "Son işlem: ${item.strategy} (${item.time})",
                             "Last action: ${item.strategy} (${item.time})",
-                            "آخر إجراء: ${item.strategy} (${item.time})"
+                            "آخر إجراء: ${item.strategy} (${item.time})",
+                            "Последнее действие: ${item.strategy} (${item.time})"
                         ),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1275,7 +1758,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(lang.pick("DPI Stratejisini Test Et", "Test DPI Strategy", "اختبار استراتيجية DPI"))
+                        Text(lang.pick("DPI Stratejisini Test Et", "Test DPI Strategy", "اختبار استراتيجية DPI", "Проверить стратегию DPI"))
                     }
                     OutlinedButton(
                         onClick = {
@@ -1284,7 +1767,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(lang.pick("Özel DPI Listesine Ekle", "Add to Custom DPI List", "إضافة إلى قائمة DPI المخصصة"))
+                        Text(lang.pick("Özel DPI Listesine Ekle", "Add to Custom DPI List", "إضافة إلى قائمة DPI المخصصة", "Добавить в список DPI"))
                     }
                     OutlinedButton(
                         onClick = {
@@ -1293,7 +1776,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(lang.pick("Reklam Engelinden Muaf Tut (İzin Ver)", "Exempt from AdBlock (Allow)", "استثناء من مانع الإعلانات (سماح)"))
+                        Text(lang.pick("Reklam Engelinden Muaf Tut (İzin Ver)", "Exempt from AdBlock (Allow)", "استثناء من مانع الإعلانات (سماح)", "Исключить из блокировки рекламы"))
                     }
                     OutlinedButton(
                         onClick = {
@@ -1302,7 +1785,7 @@ fun LiveTab(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(lang.pick("Özel Reklam Engeline Ekle", "Add to Custom AdBlock List", "إضافة إلى حظر الإعلانات المخصص"), color = SieveAmber)
+                        Text(lang.pick("Özel Reklam Engeline Ekle", "Add to Custom AdBlock List", "إضافة إلى حظر الإعلانات المخصص", "Добавить в блок рекламы"), color = SieveAmber)
                     }
                 }
             },
@@ -1363,7 +1846,8 @@ fun LiveTab(
                             text = lang.pick(
                                 "En Hızlı DoH: ${healthScan.fastestDoh ?: "Ölçülemedi"}",
                                 "Fastest DoH: ${healthScan.fastestDoh ?: "Unreachable"}",
-                                "أسرع DoH: ${healthScan.fastestDoh ?: "غير متاح"}"
+                                "أسرع DoH: ${healthScan.fastestDoh ?: "غير متاح"}",
+                                "Самый быстрый DoH: ${healthScan.fastestDoh ?: "Недоступно"}"
                             ),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1373,7 +1857,8 @@ fun LiveTab(
                             text = lang.pick(
                                 "Önerilen Strateji: ${healthScan.recommendedStrategy ?: "Otomatik"} (${healthScan.elapsedMs} ms)",
                                 "Recommended Strategy: ${healthScan.recommendedStrategy ?: "Auto"} (${healthScan.elapsedMs} ms)",
-                                "الاستراتيجية الموصى بها: ${healthScan.recommendedStrategy ?: "تلقائي"} (${healthScan.elapsedMs} ms)"
+                                "الاستراتيجية الموصى بها: ${healthScan.recommendedStrategy ?: "تلقائي"} (${healthScan.elapsedMs} ms)",
+                                "Рекомендуемая стратегия: ${healthScan.recommendedStrategy ?: "Авто"} (${healthScan.elapsedMs} мс)"
                             ),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface
@@ -1392,7 +1877,7 @@ fun LiveTab(
                                 ) {
                                     Text(ping.name, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
-                                        text = if (ping.ok) "${ping.latencyMs} ms" else lang.pick("Zaman aşımı", "Timeout", "انتهت المهلة"),
+                                        text = if (ping.ok) "${ping.latencyMs} ms" else lang.pick("Zaman aşımı", "Timeout", "انتهت المهلة", "Таймаут"),
                                         fontSize = 11.sp,
                                         fontFamily = FontFamily.Monospace,
                                         color = if (ping.ok) SieveGreen else SieveRed
@@ -1473,7 +1958,8 @@ fun LiveTab(
                                             text = lang.pick(
                                                 "Strateji: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}",
                                                 "Strategy: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}",
-                                                "الاستراتيجية: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}"
+                                                "الاستراتيجية: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}",
+                                                "Стратегия: ${testResult.strategy} · IP: ${testResult.resolvedIp ?: "-"}"
                                             ),
                                             fontSize = 11.sp,
                                             fontFamily = FontFamily.Monospace
@@ -1482,6 +1968,212 @@ fun LiveTab(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Missing CDN Catcher (Last 30s DNS)
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Radar, contentDescription = null, tint = SieveAmber)
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = lang.pick(
+                                        "Eksik CDN Yakalayıcı (Son 30 sn)",
+                                        "Missing CDN Catcher (Last 30s)",
+                                        "كاشف CDN المفقود (آخر 30 ثانية)",
+                                        "Поиск пропущенных CDN (30 сек)"
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = lang.pick(
+                                        "Yarım açılan sitelerin engelli yan alan adlarını tarar",
+                                        "Scans recent DNS queries for blocked sub-domains",
+                                        "يفحص استعلامات DNS الأخيرة لاكتشاف النطاقات الفرعية المحجوبة",
+                                        "Ищет заблокированные поддомены и CDN в недавних DNS-запросах"
+                                    ),
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = onScanMissingCdns,
+                            enabled = !isScanningCdns,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            if (isScanningCdns) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                            } else {
+                                Text(lang.pick("Yakala", "Scan", "فحص", "Найти"), fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    if (hasScannedCdns) {
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        Spacer(Modifier.height(8.dp))
+                        if (missingCdns.isEmpty()) {
+                            Text(
+                                text = lang.pick(
+                                    "Son 30 saniyede engelli eksik CDN adayı bulunamadı. Önce sorunlu siteyi açıp tekrar tara.",
+                                    "No blocked CDN candidates found in the last 30s. Open the target site first, then scan again.",
+                                    "لم يتم العثور على نطاقات CDN محجوبة في آخر 30 ثانية. افتح الموقع أولاً ثم افحص مجدداً.",
+                                    "За последние 30 сек заблокированных CDN не найдено. Откройте нужный сайт и повторите поиск."
+                                ),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                missingCdns.forEach { cand ->
+                                    val badgeColor = when (cand.status) {
+                                        "blocked_by_dpi" -> SieveRed
+                                        "failed_or_reset" -> SieveAmber
+                                        else -> SieveGreen
+                                    }
+                                    val badgeText = when (cand.status) {
+                                        "blocked_by_dpi" -> lang.pick("DPI ENGEL", "DPI BLOCK", "حظر DPI", "БЛОК DPI")
+                                        "failed_or_reset" -> lang.pick("KESİLDİ", "RESET", "مقطوع", "СБРОС")
+                                        else -> lang.pick("AÇIK", "OPEN", "مفتوح", "ОТКРЫТ")
+                                    }
+                                    val alreadyAdded = customDomains.contains(cand.domain)
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Surface(
+                                                        color = badgeColor.copy(alpha = 0.16f),
+                                                        shape = RoundedCornerShape(5.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = badgeText,
+                                                            color = badgeColor,
+                                                            fontSize = 9.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text(
+                                                        text = cand.domain,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                if (cand.detail.isNotBlank()) {
+                                                    Text(
+                                                        text = cand.detail + (if (!cand.strategy.isNullOrBlank()) " · ${cand.strategy}" else ""),
+                                                        fontSize = 10.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            Spacer(Modifier.width(6.dp))
+                                            OutlinedButton(
+                                                onClick = { onAddCustomDomain(cand.domain) },
+                                                enabled = !alreadyAdded,
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (alreadyAdded) lang.pick("Eklendi", "Added", "مضاف", "Добавлен")
+                                                    else lang.pick("+ Ekle", "+ Add", "+ إضافة", "+ Добавить"),
+                                                    fontSize = 11.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Learned Strategies Viewer & Reset Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = SievePurple)
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = lang.pick(
+                                "Öğrenilen Stratejiler (${status.learnedStrategies})",
+                                "Learned Strategies (${status.learnedStrategies})",
+                                "الاستراتيجيات المتعلمة (${status.learnedStrategies})",
+                                "Изученные стратегии (${status.learnedStrategies})"
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            text = lang.pick(
+                                "Siteler için kaydedilmiş DPI stratejilerini görüntüle veya sıfırla",
+                                "View or reset cached DPI strategies per domain",
+                                "عرض أو إعادة تعيين استراتيجيات DPI المحفوظة لكل نطاق",
+                                "Просмотр и сброс сохранённых стратегий DPI по доменам"
+                            ),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            onLoadLearnedStrategies()
+                            showStrategiesDialog = true
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(lang.pick("Yönet", "Manage", "إدارة", "Открыть"), fontSize = 12.sp)
                     }
                 }
             }
@@ -1507,7 +2199,7 @@ fun LiveTab(
                     )
                 }
                 IconButton(onClick = onClearLogs) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = lang.pick("Temizle", "Clear", "مسح"))
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = lang.pick("Temizle", "Clear", "مسح", "Очистить"))
                 }
             }
         }
@@ -1575,11 +2267,11 @@ fun LiveTab(
                 val tagLabel = when (item.action) {
                     "bypass" -> "TLS"
                     "adblock" -> "AD"
-                    "bank_safe" -> lang.pick("BANKA", "BANK", "بنك")
-                    "tunnel" -> lang.pick("TÜNEL", "TUNNEL", "نفق")
-                    "shield_http" -> lang.pick("KALKAN", "SHIELD", "درع")
-                    "fail" -> lang.pick("HATA", "ERR", "خطأ")
-                    else -> lang.pick("DİREKT", "DIRECT", "مباشر")
+                    "bank_safe" -> lang.pick("BANKA", "BANK", "بنك", "БАНК")
+                    "tunnel" -> lang.pick("TÜNEL", "TUNNEL", "نفق", "ТУННЕЛЬ")
+                    "shield_http" -> lang.pick("KALKAN", "SHIELD", "درع", "ЩИТ")
+                    "fail" -> lang.pick("HATA", "ERR", "خطأ", "ОШИБ")
+                    else -> lang.pick("DİREKT", "DIRECT", "مباشر", "ПРЯМО")
                 }
                 Row(
                     modifier = Modifier
@@ -1650,6 +2342,8 @@ fun SettingsTab(
     onTestTunnel: (String) -> Unit,
     onRequestBatteryWhitelist: () -> Unit,
     onOpenAlwaysOnVpnSettings: () -> Unit,
+    onExportConfigFile: () -> Unit = {},
+    onImportConfigFile: () -> Unit = {},
     onExportConfigShare: () -> Unit,
     onCopyConfigJson: () -> Unit,
     onCopyText: (String, String) -> Unit = { _, _ -> },
@@ -1674,7 +2368,16 @@ fun SettingsTab(
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
-            title = { Text(lang.pick("Ayar Yedeğini İçe Aktar", "Import Settings Backup", "استيراد نسخة الإعدادات الاحتياطية")) },
+            title = {
+                Text(
+                    lang.pick(
+                        "Ayar Yedeğini İçe Aktar",
+                        "Import Settings Backup",
+                        "استيراد نسخة الإعدادات الاحتياطية",
+                        "Импорт резервной копии настроек"
+                    )
+                )
+            },
             text = {
                 Column {
                     OutlinedTextField(
@@ -1687,7 +2390,14 @@ fun SettingsTab(
                             .fillMaxWidth()
                             .height(140.dp),
                         placeholder = {
-                            Text(lang.pick("Sieve JSON yedeğini buraya yapıştır...", "Paste Sieve JSON backup here...", "الصق نسخة Sieve JSON الاحتياطية هنا..."))
+                            Text(
+                                lang.pick(
+                                    "Sieve JSON yedeğini buraya yapıştır...",
+                                    "Paste Sieve JSON backup here...",
+                                    "الصق نسخة Sieve JSON الاحتياطية هنا...",
+                                    "Вставьте резервную копию Sieve JSON сюда..."
+                                )
+                            )
                         }
                     )
                     if (importError != null) {
@@ -1702,15 +2412,20 @@ fun SettingsTab(
                         showImportDialog = false
                         importText = ""
                     } else {
-                        importError = lang.pick("Geçersiz Sieve JSON formatı.", "Invalid Sieve JSON format.", "تنسيق Sieve JSON غير صالح.")
+                        importError = lang.pick(
+                            "Geçersiz Sieve JSON formatı.",
+                            "Invalid Sieve JSON format.",
+                            "تنسيق Sieve JSON غير صالح.",
+                            "Некорректный формат Sieve JSON."
+                        )
                     }
                 }) {
-                    Text(lang.pick("Geri Yükle", "Restore", "استعادة"))
+                    Text(lang.pick("Geri Yükle", "Restore", "استعادة", "Восстановить"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showImportDialog = false }) {
-                    Text(lang.pick("İptal", "Cancel", "إلغاء"))
+                    Text(lang.pick("İptal", "Cancel", "إلغاء", "Отмена"))
                 }
             }
         )
@@ -1728,14 +2443,23 @@ fun SettingsTab(
         }
         AlertDialog(
             onDismissRequest = { showBackupQr = false },
-            title = { Text(lang.pick("Ayar Senkronizasyon QR Kodu", "Settings Sync QR Code", "رمز QR لمزامنة الإعدادات")) },
+            title = {
+                Text(
+                    lang.pick(
+                        "Ayar Senkronizasyon QR Kodu",
+                        "Settings Sync QR Code",
+                        "رمز QR لمزامنة الإعدادات",
+                        "QR-код синхронизации настроек"
+                    )
+                )
+            },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     when {
                         !qrReady -> CircularProgressIndicator(modifier = Modifier.size(32.dp))
                         qrBmp != null -> Image(
                             bitmap = qrBmp!!,
-                            contentDescription = lang.pick("Ayar QR", "Settings QR", "رمز QR للإعدادات"),
+                            contentDescription = lang.pick("Ayar QR", "Settings QR", "رمز QR للإعدادات", "QR настроек"),
                             modifier = Modifier
                                 .size(220.dp)
                                 .clip(RoundedCornerShape(12.dp))
@@ -1753,7 +2477,8 @@ fun SettingsTab(
                         text = lang.pick(
                             "Sırlar gizlenmiş yedek QR kodu. Bu QR kodu veya JSON paylaşımını kullanarak ayarlarını başka bir telefona ya da Windows Sieve'e aktarabilirsin.",
                             "Secrets-redacted backup QR code. Scan this QR or share JSON to transfer your settings to another phone or Windows Sieve.",
-                            "رمز QR احتياطي مع إخفاء الأسرار. امسح هذا الرمز أو شارك JSON لنقل إعداداتك إلى هاتف آخر أو Windows Sieve."
+                            "رمز QR احتياطي مع إخفاء الأسرار. امسح هذا الرمز أو شارك JSON لنقل إعداداتك إلى هاتف آخر أو Windows Sieve.",
+                            "QR-код без секретных ключей. Отсканируйте его или передайте JSON на другой телефон или Windows Sieve."
                         ),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1775,15 +2500,15 @@ fun SettingsTab(
         item {
             SettingsSectionCard(title = strings.themeTitle, icon = Icons.Rounded.Tune) {
                 val themes = listOf(
-                    "bykyo" to lang.pick("Siyah Altın", "Black & Gold", "أسود وذهبي"),
-                    "dark" to lang.pick("Koyu Mavi", "Dark Blue", "أزرق داكن"),
+                    "bykyo" to lang.pick("Siyah Altın", "Black & Gold", "أسود وذهبي", "Чёрно-золотая"),
+                    "dark" to lang.pick("Koyu Mavi", "Dark Blue", "أزرق داكن", "Тёмно-синяя"),
                     "amoled" to "AMOLED",
-                    "light" to lang.pick("Açık", "Light", "فاتح"),
-                    "emerald" to lang.pick("Zümrüt", "Emerald", "زمردي"),
-                    "crimson" to lang.pick("Kızıl", "Crimson", "قرمزي"),
-                    "violet" to lang.pick("Mor Gece", "Violet", "بنفسجي"),
-                    "ocean" to lang.pick("Okyanus", "Ocean", "محيطي"),
-                    "sunset" to lang.pick("Gün Batımı", "Sunset", "غروب"),
+                    "light" to lang.pick("Açık", "Light", "فاتح", "Светлая"),
+                    "emerald" to lang.pick("Zümrüt", "Emerald", "زمردي", "Изумрудная"),
+                    "crimson" to lang.pick("Kızıl", "Crimson", "قرمزي", "Малиновая"),
+                    "violet" to lang.pick("Mor Gece", "Violet", "بنفسجي", "Фиолетовая"),
+                    "ocean" to lang.pick("Okyanus", "Ocean", "محيطي", "Океан"),
+                    "sunset" to lang.pick("Gün Batımı", "Sunset", "غروب", "Закат"),
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1801,10 +2526,11 @@ fun SettingsTab(
                 Text(strings.languageTitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(4.dp))
                 val langs = listOf(
-                    "system" to lang.pick("Sistem", "System", "النظام"),
+                    "system" to lang.pick("Sistem", "System", "النظام", "Система"),
                     "tr" to "Türkçe",
                     "en" to "English",
-                    "ar" to "العربية"
+                    "ar" to "العربية",
+                    "ru" to "Русский"
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     langs.forEach { (id, label) ->
@@ -1829,7 +2555,8 @@ fun SettingsTab(
                     text = lang.pick(
                         "Güvenli listende olmayan her Wi-Fi ağında banka güvenlik modu otomatik açılır. e-Devlet doğrudan bağlanır.",
                         "Bank Security Mode automatically activates on any Wi-Fi network not in your trusted list. e-Gov apps connect directly.",
-                        "يتم تفعيل وضع أمان البنوك تلقائياً على أي شبكة واي فاي غير موجودة في قائمتك الموثوقة. تتصل التطبيقات الحكومية مباشرة."
+                        "يتم تفعيل وضع أمان البنوك تلقائياً على أي شبكة واي فاي غير موجودة في قائمتك الموثوقة. تتصل التطبيقات الحكومية مباشرة.",
+                        "Режим защиты банков включается автоматически в любой незнакомой сети Wi-Fi. Госсервисы подключаются напрямую."
                     ),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1839,7 +2566,8 @@ fun SettingsTab(
                     text = lang.pick(
                         "Güvenli Wi-Fi Ağları (${config.trustedWifiSsids.size})",
                         "Trusted Wi-Fi Networks (${config.trustedWifiSsids.size})",
-                        "شبكات الواي فاي الموثوقة (${config.trustedWifiSsids.size})"
+                        "شبكات الواي فاي الموثوقة (${config.trustedWifiSsids.size})",
+                        "Доверенные сети Wi-Fi (${config.trustedWifiSsids.size})"
                     ),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1857,15 +2585,23 @@ fun SettingsTab(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         placeholder = {
-                            Text(lang.pick("Wi-Fi adı (ör. Ev_WiFi)", "Wi-Fi name (e.g. Home_WiFi)", "اسم الواي فاي (مثلاً Home_WiFi)"), fontSize = 12.sp)
+                            Text(
+                                lang.pick(
+                                    "Wi-Fi adı (ör. Ev_WiFi)",
+                                    "Wi-Fi name (e.g. Home_WiFi)",
+                                    "اسم الواي فاي (مثلاً Home_WiFi)",
+                                    "Имя Wi-Fi (напр. Home_WiFi)"
+                                ),
+                                fontSize = 12.sp
+                            )
                         },
                         shape = RoundedCornerShape(12.dp)
                     )
                     Button(
                         onClick = {
-                            val clean = com.sieve.android.core.SievePrefs.sanitizeSsid(newSsid)
+                            val clean = SievePrefs.sanitizeSsid(newSsid)
                             if (clean != null) {
-                                val next = com.sieve.android.core.SievePrefs.sanitizeSsidList(config.trustedWifiSsids + clean)
+                                val next = SievePrefs.sanitizeSsidList(config.trustedWifiSsids + clean)
                                 onUpdateConfig(config.copy(trustedWifiSsids = next))
                                 newSsid = ""
                             }
@@ -1873,7 +2609,7 @@ fun SettingsTab(
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = lang.pick("Ekle", "Add", "إضافة"))
+                        Icon(Icons.Rounded.Add, contentDescription = lang.pick("Ekle", "Add", "إضافة", "Добавить"))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -1888,11 +2624,13 @@ fun SettingsTab(
                         text = if (!currentWifiSsid.isNullOrBlank()) lang.pick(
                             "Şu anki ağı ekle: $currentWifiSsid",
                             "Add current network: $currentWifiSsid",
-                            "إضافة الشبكة الحالية: $currentWifiSsid"
+                            "إضافة الشبكة الحالية: $currentWifiSsid",
+                            "Добавить текущую сеть: $currentWifiSsid"
                         ) else lang.pick(
                             "Şu anki Wi-Fi'yı güvenli ekle",
                             "Add current Wi-Fi as trusted",
-                            "إضافة الواي فاي الحالي كموثوق"
+                            "إضافة الواي فاي الحالي كموثوق",
+                            "Добавить текущий Wi-Fi в доверенные"
                         ),
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -1913,7 +2651,7 @@ fun SettingsTab(
                                 },
                                 label = { Text(ssid, fontSize = 11.sp) },
                                 trailingIcon = {
-                                    Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Remove", "حذف"), modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Remove", "حذف", "Удалить"), modifier = Modifier.size(14.dp))
                                 }
                             )
                         }
@@ -1924,7 +2662,8 @@ fun SettingsTab(
                         text = lang.pick(
                             "Henüz güvenli Wi-Fi eklenmedi. Tüm Wi-Fi ağlarında banka güvenlik modu açık çalışır.",
                             "No trusted Wi-Fi added yet. Bank Security Mode stays active on all Wi-Fi networks.",
-                            "لم تتم إضافة واي فاي موثوق بعد. يظل وضع أمان البنوك نشطاً على جميع شبكات الواي فاي."
+                            "لم تتم إضافة واي فاي موثوق بعد. يظل وضع أمان البنوك نشطاً على جميع شبكات الواي فاي.",
+                            "Доверенные сети не добавлены. Режим защиты банков активен во всех сетях Wi-Fi."
                         ),
                         fontSize = 11.sp,
                         color = SieveAmber
@@ -1934,20 +2673,20 @@ fun SettingsTab(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Spacer(Modifier.height(6.dp))
                 SettingsSwitchRow(
-                    title = lang.pick("Yabancı Wi-Fi Kalkanı", "Public Wi-Fi Shield", "درع الواي فاي العام"),
-                    subtitle = lang.pick("DNS ve sertifika kontrolü yapar", "Checks DNS integrity and TLS certificates", "يتحقق من سلامة DNS وشهادات TLS"),
+                    title = lang.pick("Yabancı Wi-Fi Kalkanı", "Public Wi-Fi Shield", "درع الواي فاي العام", "Щит публичного Wi-Fi"),
+                    subtitle = lang.pick("DNS ve sertifika kontrolü yapar", "Checks DNS integrity and TLS certificates", "يتحقق من سلامة DNS وشهادات TLS", "Проверяет целостность DNS и TLS-сертификаты"),
                     checked = config.publicWifiShieldEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(publicWifiShieldEnabled = it)) }
                 )
                 SettingsSwitchRow(
-                    title = lang.pick("Bankalara Şifreli DNS", "Encrypted DNS for Banks", "DNS مشفّر للبنوك"),
-                    subtitle = lang.pick("Banka trafiğine DPI uygulamaz, sadece şifreli DNS kullanır", "No DPI mutation on banking traffic, encrypted DNS only", "بدون تعديل DPI لحركة البنوك، DNS مشفّر فقط"),
+                    title = lang.pick("Bankalara Şifreli DNS", "Encrypted DNS for Banks", "DNS مشفّر للبنوك", "Шифрованный DNS для банков"),
+                    subtitle = lang.pick("Banka trafiğine DPI uygulamaz, sadece şifreli DNS kullanır", "No DPI mutation on banking traffic, encrypted DNS only", "بدون تعديل DPI لحركة البنوك، DNS مشفّر فقط", "Без DPI-модификации для банков — только шифрованный DNS"),
                     checked = config.bankSafeDnsEnabled,
                     onCheckedChange = { onUpdateConfigAndRebuildTun(config.copy(bankSafeDnsEnabled = it)) }
                 )
                 SettingsSwitchRow(
-                    title = lang.pick("Şifresiz HTTP:80 Engeli", "Block Unencrypted HTTP:80", "حظر HTTP:80 غير المشفّر"),
-                    subtitle = lang.pick("Yabancı Wi-Fi'da şifresiz HTTP bağlantılarını keser", "Blocks plaintext HTTP on untrusted public Wi-Fi", "يحظر اتصالات HTTP غير المشفّرة على الواي فاي العام"),
+                    title = lang.pick("Şifresiz HTTP:80 Engeli", "Block Unencrypted HTTP:80", "حظر HTTP:80 غير المشفّر", "Блокировать HTTP:80 без шифрования"),
+                    subtitle = lang.pick("Yabancı Wi-Fi'da şifresiz HTTP bağlantılarını keser", "Blocks plaintext HTTP on untrusted public Wi-Fi", "يحظر اتصالات HTTP غير المشفّرة على الواي فاي العام", "Блокирует незашифрованный HTTP в незнакомом Wi-Fi"),
                     checked = config.strictHttpsPublicWifi,
                     onCheckedChange = { onUpdateConfig(config.copy(strictHttpsPublicWifi = it)) }
                 )
@@ -1958,29 +2697,32 @@ fun SettingsTab(
         item {
             var tunnelInput by remember(config.upstreamTunnelUrl) { mutableStateOf(config.upstreamTunnelUrl) }
             SettingsSectionCard(
-                title = lang.pick("Özel Tünel (İsteğe Bağlı)", "Custom Tunnel (Optional)", "نفق مخصص (اختياري)"),
+                title = lang.pick("Özel Tünel (İsteğe Bağlı)", "Custom Tunnel (Optional)", "نفق مخصص (اختياري)", "Свой туннель (необязательно)"),
                 icon = Icons.Rounded.VpnLock
             ) {
                 Text(
                     text = lang.pick(
                         "Kendi vless://, https://, http:// veya socks5:// sunucunu bağlayabilirsin. e-Devlet doğrudan çıkar.",
                         "Connect your own vless://, https://, http:// or socks5:// server. e-Gov apps bypass directly.",
-                        "اربط خادمك الخاص عبر vless:// أو https:// أو http:// أو socks5://. التطبيقات الحكومية تتصل مباشرة."
+                        "اربط خادمك الخاص عبر vless:// أو https:// أو http:// أو socks5://. التطبيقات الحكومية تتصل مباشرة.",
+                        "Подключите свой сервер vless://, https://, http:// или socks5://. Госсервисы идут напрямую."
                     ),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
                 SettingsSwitchRow(
-                    title = lang.pick("BYO Gizlilik Tünelini Etkinleştir", "Enable BYO Privacy Tunnel", "تفعيل نفق الخصوصية المخصص"),
+                    title = lang.pick("BYO Gizlilik Tünelini Etkinleştir", "Enable BYO Privacy Tunnel", "تفعيل نفق الخصوصية المخصص", "Включить BYO-туннель"),
                     subtitle = if (config.upstreamTunnelEnabled && config.upstreamTunnelUrl.isNotBlank()) lang.pick(
                         "Aktif · e-Devlet hariç şifreli tünel",
                         "Active · Encrypted tunnel (e-Gov excluded)",
-                        "نشط · نفق مشفّر (باستثناء التطبيقات الحكومية)"
+                        "نشط · نفق مشفّر (باستثناء التطبيقات الحكومية)",
+                        "Активен · Шифрованный туннель (кроме госсервисов)"
                     ) else lang.pick(
                         "Kapalı (yerel DPI + DoH modu)",
                         "Off (local DPI + DoH mode)",
-                        "متوقف (وضع DPI + DoH المحلي)"
+                        "متوقف (وضع DPI + DoH المحلي)",
+                        "Выкл (локальный режим DPI + DoH)"
                     ),
                     checked = config.upstreamTunnelEnabled,
                     onCheckedChange = { enabled ->
@@ -1989,16 +2731,16 @@ fun SettingsTab(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    lang.pick("Tünel Yönlendirme Modu", "Tunnel Routing Mode", "وضع توجيه النفق"),
+                    lang.pick("Tünel Yönlendirme Modu", "Tunnel Routing Mode", "وضع توجيه النفق", "Режим маршрутизации туннеля"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(4.dp))
                 val modes = listOf(
-                    "all_except_gov" to lang.pick("e-Devlet Hariç Tümü", "All Except e-Gov", "الكل عدا الحكومية"),
-                    "banks_only" to lang.pick("Sadece Bankalar", "Banks Only", "البنوك فقط"),
-                    "fallback_only" to lang.pick("Sadece DPI Yetmezse", "DPI Fallback Only", "بديل DPI فقط")
+                    "all_except_gov" to lang.pick("e-Devlet Hariç Tümü", "All Except e-Gov", "الكل عدا الحكومية", "Все кроме госсервисов"),
+                    "banks_only" to lang.pick("Sadece Bankalar", "Banks Only", "البنوك فقط", "Только банки"),
+                    "fallback_only" to lang.pick("Sadece DPI Yetmezse", "DPI Fallback Only", "بديل DPI فقط", "Только резерв DPI")
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2054,7 +2796,7 @@ fun SettingsTab(
                                 color = Color.White
                             )
                         } else {
-                            Text(lang.pick("Tüneli Test Et", "Test Tunnel", "اختبار النفق"), fontSize = 12.sp)
+                            Text(lang.pick("Tüneli Test Et", "Test Tunnel", "اختبار النفق", "Проверить туннель"), fontSize = 12.sp)
                         }
                     }
                 }
@@ -2079,41 +2821,42 @@ fun SettingsTab(
         // Automation, Notifications & Always-On VPN & IPv6
         item {
             SettingsSectionCard(
-                title = lang.pick("Otomasyon, Bildirim & Tünel", "Automation, Notifications & Tunnel", "الأتمتة والإشعارات والنفق"),
+                title = lang.pick("Otomasyon, Bildirim & Tünel", "Automation, Notifications & Tunnel", "الأتمتة والإشعارات والنفق", "Автоматизация, уведомления и туннель"),
                 icon = Icons.Rounded.VpnLock
             ) {
                 SettingsSwitchRow(
-                    title = lang.pick("Açılışta Otomatik Başlat", "Auto-Start on Boot", "التشغيل التلقائي عند الإقلاع"),
-                    subtitle = lang.pick("Telefon yeniden başladığında Sieve otomatik devreye girer", "Starts Sieve automatically after device restart", "يبدأ Sieve تلقائياً بعد إعادة تشغيل الجهاز"),
+                    title = lang.pick("Açılışta Otomatik Başlat", "Auto-Start on Boot", "التشغيل التلقائي عند الإقلاع", "Автозапуск при включении"),
+                    subtitle = lang.pick("Telefon yeniden başladığında Sieve otomatik devreye girer", "Starts Sieve automatically after device restart", "يبدأ Sieve تلقائياً بعد إعادة تشغيل الجهاز", "Sieve запускается автоматически после перезагрузки устройства"),
                     checked = config.bootAutoStart,
                     onCheckedChange = { onUpdateConfig(config.copy(bootAutoStart = it)) }
                 )
                 SettingsSwitchRow(
-                    title = lang.pick("Otomatik KYK / Captive Portal Algılama", "Auto KYK / Captive Portal Detection", "اكتشاف KYK / بوابة الدخول تلقائياً"),
-                    subtitle = lang.pick("Yurt/okul ağına bağlanınca otomatik KYK moduna geçer", "Automatically enables dorm mode on campus/dorm Wi-Fi", "يفعّل وضع السكن تلقائياً على شبكات الجامعات والسكن"),
+                    title = lang.pick("Otomatik KYK / Captive Portal Algılama", "Auto KYK / Captive Portal Detection", "اكتشاف KYK / بوابة الدخول تلقائياً", "Автоопределение KYK / Captive Portal"),
+                    subtitle = lang.pick("Yurt/okul ağına bağlanınca otomatik KYK moduna geçer", "Automatically enables dorm mode on campus/dorm Wi-Fi", "يفعّل وضع السكن تلقائياً على شبكات الجامعات والسكن", "Автоматически включает режим общежития в сетях кампусов"),
                     checked = config.autoKykDetect,
                     onCheckedChange = { onUpdateConfig(config.copy(autoKykDetect = it)) }
                 )
                 SettingsSwitchRow(
-                    title = lang.pick("Dual-Stack IPv6 Desteği", "Dual-Stack IPv6 Support", "دعم Dual-Stack IPv6"),
-                    subtitle = lang.pick("IPv4 + IPv6 tam tünel (operatör IPv6 sızıntısını önler)", "Full IPv4 + IPv6 tunnel (prevents carrier IPv6 leaks)", "نفق IPv4 + IPv6 كامل (يمنع تسرب IPv6 للمزود)"),
+                    title = lang.pick("Dual-Stack IPv6 Desteği", "Dual-Stack IPv6 Support", "دعم Dual-Stack IPv6", "Поддержка Dual-Stack IPv6"),
+                    subtitle = lang.pick("IPv4 + IPv6 tam tünel (operatör IPv6 sızıntısını önler)", "Full IPv4 + IPv6 tunnel (prevents carrier IPv6 leaks)", "نفق IPv4 + IPv6 كامل (يمنع تسرب IPv6 للمزود)", "Полный туннель IPv4 + IPv6 (защита от утечек IPv6 оператора)"),
                     checked = config.ipv6Enabled,
                     onCheckedChange = onToggleIpv6
                 )
                 SettingsSwitchRow(
-                    title = lang.pick("Üst Durum Bildirimini Göster", "Show Status Notification", "إظهار إشعار الحالة"),
+                    title = lang.pick("Üst Durum Bildirimini Göster", "Show Status Notification", "إظهار إشعار الحالة", "Показывать уведомление о статусе"),
                     subtitle = lang.pick(
-                        "Sieve açıkken üst bildirim çubuğunda durum kartı göster (kapatılsa da internet kesilmez)",
-                        "Show Sieve card in notification bar while active (internet stays on even if off or swiped away)",
-                        "عرض بطاقة Sieve في شريط الإشعارات أثناء التشغيل (لا ينقطع الإنترنت حتى لو تم إيقافه أو مسحه)"
+                        "Sieve açıkken üst bildirim çubuğunda durum kartı göster (kapatılsa da sessiz ön plan servisiyle bağlantı kesilmez)",
+                        "Show Sieve card in notification bar while active (uses silent foreground service when off so internet never freezes)",
+                        "عرض بطاقة Sieve في شريط الإشعارات أثناء التشغيل (يستخدم خدمة صامتة في الخلفية عند الإيقاف لضمان استمرار الإنترنت)",
+                        "Показывать карточку Sieve в шторке (при выключении работает тихий фоновый режим без разрыва сети)"
                     ),
                     checked = config.showStatusNotification,
                     onCheckedChange = { onUpdateConfig(config.copy(showStatusNotification = it)) }
                 )
                 if (config.showStatusNotification) {
                     SettingsSwitchRow(
-                        title = lang.pick("Bildirimde Canlı Hız & Sayaç", "Live Speed & Counters in Notification", "السرعة المباشرة والعدادات في الإشعار"),
-                        subtitle = lang.pick("↓↑ KB/s hızı, aşılan TLS ve reklam sayacını bildirimde göster", "Show ↓↑ KB/s speed, bypassed TLS and ad count in notification", "عرض سرعة ↓↑ وعدد تجاوز TLS والإعلانات في الإشعار"),
+                        title = lang.pick("Bildirimde Canlı Hız & Sayaç", "Live Speed & Counters in Notification", "السرعة المباشرة والعدادات في الإشعار", "Скорость и счётчики в уведомлении"),
+                        subtitle = lang.pick("↓↑ KB/s hızı, aşılan TLS ve reklam sayacını bildirimde göster", "Show ↓↑ KB/s speed, bypassed TLS and ad count in notification", "عرض سرعة ↓↑ وعدد تجاوز TLS والإعلانات في الإشعار", "Показывать скорость ↓↑, обходы TLS и блокировку рекламы"),
                         checked = config.liveNotificationStats,
                         onCheckedChange = { onUpdateConfig(config.copy(liveNotificationStats = it)) }
                     )
@@ -2125,7 +2868,7 @@ fun SettingsTab(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        lang.pick("Her Zaman Açık VPN (Always-On) Ayarını Aç", "Open Always-On VPN Settings", "فتح إعدادات VPN الدائم"),
+                        lang.pick("Her Zaman Açık VPN (Always-On) Ayarını Aç", "Open Always-On VPN Settings", "فتح إعدادات VPN الدائم", "Открыть настройки постоянного VPN"),
                         fontSize = 12.sp
                     )
                 }
@@ -2135,7 +2878,7 @@ fun SettingsTab(
         // Per-Network ISP Profiles (Wi-Fi vs Mobile 4.5G/5G)
         item {
             val isps = listOf(
-                "auto" to lang.pick("Otomatik", "Auto", "تلقائي"),
+                "auto" to lang.pick("Otomatik", "Auto", "تلقائي", "Авто"),
                 "superonline" to "Superonline",
                 "turk_telecom" to "Türk Telekom",
                 "vodafone" to "Vodafone",
@@ -2144,11 +2887,11 @@ fun SettingsTab(
                 "gsb_wifi" to "GSBWIFI"
             )
             SettingsSectionCard(
-                title = lang.pick("Ağ Profiline Göre Otomatik ISS", "Per-Network ISP Profile", "ملف المزود حسب الشبكة"),
+                title = lang.pick("Ağ Profiline Göre Otomatik ISS", "Per-Network ISP Profile", "ملف المزود حسب الشبكة", "Профиль провайдера по типу сети"),
                 icon = Icons.Rounded.Wifi
             ) {
                 Text(
-                    lang.pick("Wi-Fi Ağı ISS Profili", "Wi-Fi Network ISP Profile", "ملف مزود شبكة الواي فاي"),
+                    lang.pick("Wi-Fi Ağı ISS Profili", "Wi-Fi Network ISP Profile", "ملف مزود شبكة الواي فاي", "Профиль провайдера для Wi-Fi"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = SieveBlue
@@ -2168,7 +2911,7 @@ fun SettingsTab(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    lang.pick("4.5G / 5G Mobil Veri ISS Profili", "4.5G / 5G Mobile Data ISP Profile", "ملف مزود بيانات الجوال 4.5G / 5G"),
+                    lang.pick("4.5G / 5G Mobil Veri ISS Profili", "4.5G / 5G Mobile Data ISP Profile", "ملف مزود بيانات الجوال 4.5G / 5G", "Профиль провайдера для мобильной сети 4G/5G"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = SieveGreen
@@ -2193,15 +2936,16 @@ fun SettingsTab(
         item {
             var portInput by remember(config.hotspotProxyPort) { mutableStateOf(config.hotspotProxyPort.toString()) }
             SettingsSectionCard(
-                title = lang.pick("Hotspot Paylaşımı (Mobil & Wi-Fi → Hotspot)", "Hotspot Sharing (Cellular & Wi-Fi → Hotspot)", "مشاركة نقطة الاتصال (الجوال والواي فاي → Hotspot)"),
+                title = lang.pick("Hotspot Paylaşımı (Mobil & Wi-Fi → Hotspot)", "Hotspot Sharing (Cellular & Wi-Fi → Hotspot)", "مشاركة نقطة الاتصال (الجوال والواي فاي → Hotspot)", "Раздача через точку доступа (Hotspot)"),
                 icon = Icons.Rounded.Router
             ) {
                 SettingsSwitchRow(
-                    title = lang.pick("Hotspot Üzerinden Sansürsüz Sieve Paylaş", "Share Uncensored Sieve Over Hotspot", "مشاركة Sieve بلا قيود عبر نقطة الاتصال"),
+                    title = lang.pick("Hotspot Üzerinden Sansürsüz Sieve Paylaş", "Share Uncensored Sieve Over Hotspot", "مشاركة Sieve بلا قيود عبر نقطة الاتصال", "Раздавать Sieve через точку доступа"),
                     subtitle = lang.pick(
                         "Hem Mobil Veri → Hotspot hem Wi-Fi → Hotspot için çalışır. Yalnızca aktif Hotspot arayüzünde açılır; halka açık Wi-Fi'da açılmaz.",
                         "Works for both Cellular → Hotspot and Wi-Fi → Hotspot. Automatically binds to your active Hotspot interface only (never public Wi-Fi).",
-                        "يعمل لبيانات الجوال → نقطة الاتصال وكذلك الواي فاي → نقطة الاتصال. يرتبط بواجهة نقطة الاتصال النشطة فقط."
+                        "يعمل لبيانات الجوال → نقطة الاتصال وكذلك الواي فاي → نقطة الاتصال. يرتبط بواجهة نقطة الاتصال النشطة فقط.",
+                        "Работает для мобильной сети и Wi-Fi → Hotspot. Привязывается только к активной точке доступа."
                     ),
                     checked = config.hotspotProxyEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(hotspotProxyEnabled = it)) }
@@ -2250,7 +2994,7 @@ fun SettingsTab(
                         val pacUrl = "http://$localLanIp:${config.hotspotProxyPort}/sieve.pac"
                         val setupUrl = "http://$localLanIp:${config.hotspotProxyPort}/setup"
                         val modeTag = if (isWifiClientConnected) "Wi-Fi → Hotspot"
-                        else lang.pick("Mobil Veri → Hotspot", "Cellular → Hotspot", "بيانات الجوال → Hotspot")
+                        else lang.pick("Mobil Veri → Hotspot", "Cellular → Hotspot", "بيانات الجوال → Hotspot", "Мобильная сеть → Hotspot")
                         var qrBmp by remember(pacUrl) { mutableStateOf<ImageBitmap?>(null) }
                         LaunchedEffect(pacUrl) {
                             qrBmp = withContext(Dispatchers.Default) { generateQrBitmap(setupUrl, 400) }
@@ -2268,11 +3012,13 @@ fun SettingsTab(
                                     text = if (status.hotspotProxyRunning) lang.pick(
                                         "Hotspot Proxy Aktif · $modeTag",
                                         "Hotspot Proxy Active · $modeTag",
-                                        "وكيل نقطة الاتصال نشط · $modeTag"
+                                        "وكيل نقطة الاتصال نشط · $modeTag",
+                                        "Прокси точки доступа активен · $modeTag"
                                     ) else lang.pick(
                                         "Sieve açılınca aktifleşir · $modeTag",
                                         "Activates when Sieve connects · $modeTag",
-                                        "يتفعل عند اتصال Sieve · $modeTag"
+                                        "يتفعل عند اتصال Sieve · $modeTag",
+                                        "Включится при подключении Sieve · $modeTag"
                                     ),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
@@ -2289,7 +3035,8 @@ fun SettingsTab(
                                     text = lang.pick(
                                         "Bağlanan cihazda Wi-Fi Proxy ayarını $localLanIp:${config.hotspotProxyPort} (veya yukarıdaki Otomatik PAC adresini) girince sansürsüz Sieve çalışır.",
                                         "On the connected device, set Wi-Fi Proxy to $localLanIp:${config.hotspotProxyPort} (or Auto-Proxy PAC URL above) to route through Sieve.",
-                                        "على الجهاز المتصل، اضبط وكيل الواي فاي على $localLanIp:${config.hotspotProxyPort} (أو رابط PAC التلقائي أعلاه) للمرور عبر Sieve."
+                                        "على الجهاز المتصل، اضبط وكيل الواي فاي على $localLanIp:${config.hotspotProxyPort} (أو رابط PAC التلقائي أعلاه) للمرور عبر Sieve.",
+                                        "На подключённом устройстве укажите Wi-Fi прокси $localLanIp:${config.hotspotProxyPort} (или авто-PAC выше)."
                                     ),
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2302,12 +3049,12 @@ fun SettingsTab(
                                     OutlinedButton(onClick = { onCopyText("Proxy", "$localLanIp:${config.hotspotProxyPort}") }) {
                                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(lang.pick("IP:Port Kopyala", "Copy IP:Port", "نسخ IP:Port"), fontSize = 11.sp)
+                                        Text(lang.pick("IP:Port Kopyala", "Copy IP:Port", "نسخ IP:Port", "Копировать IP:Port"), fontSize = 11.sp)
                                     }
                                     OutlinedButton(onClick = { onCopyText("PAC URL", pacUrl) }) {
                                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(lang.pick("PAC Kopyala", "Copy PAC", "نسخ PAC"), fontSize = 11.sp)
+                                        Text(lang.pick("PAC Kopyala", "Copy PAC", "نسخ PAC", "Копировать PAC"), fontSize = 11.sp)
                                     }
                                 }
                                 if (qrBmp != null) {
@@ -2332,13 +3079,13 @@ fun SettingsTab(
         // Bypass Mode & DoH
         item {
             SettingsSectionCard(
-                title = lang.pick("DPI Bypass Modu", "DPI Bypass Mode", "وضع تجاوز DPI"),
+                title = lang.pick("DPI Bypass Modu", "DPI Bypass Mode", "وضع تجاوز DPI", "Режим обхода DPI"),
                 icon = Icons.Rounded.Speed
             ) {
                 val modes = listOf(
-                    "turbo" to lang.pick("Turbo (Hızlı)", "Turbo (Fast)", "تيربو (سريع)"),
-                    "balanced" to lang.pick("Dengeli (Önerilen)", "Balanced (Recommended)", "متوازن (موصى به)"),
-                    "strong" to lang.pick("Güçlü (OOB)", "Strong (OOB)", "قوي (OOB)")
+                    "turbo" to lang.pick("Turbo (Hızlı)", "Turbo (Fast)", "تيربو (سريع)", "Турбо (Быстрый)"),
+                    "balanced" to lang.pick("Dengeli (Önerilen)", "Balanced (Recommended)", "متوازن (موصى به)", "Сбалансированный"),
+                    "strong" to lang.pick("Güçlü (OOB)", "Strong (OOB)", "قوي (OOB)", "Сильный (OOB)")
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     modes.forEach { (id, label) ->
@@ -2357,17 +3104,17 @@ fun SettingsTab(
             var showCustomDohField by remember(config.dohProvider) { mutableStateOf(config.dohProvider == "custom") }
             var customDohError by remember { mutableStateOf<String?>(null) }
             SettingsSectionCard(
-                title = lang.pick("Şifreli DNS (DoH)", "Encrypted DNS (DoH)", "DNS مشفّر (DoH)"),
+                title = lang.pick("Şifreli DNS (DoH)", "Encrypted DNS (DoH)", "DNS مشفّر (DoH)", "Шифрованный DNS (DoH)"),
                 icon = Icons.Rounded.Dns
             ) {
                 val providers = listOf(
-                    "auto" to lang.pick("Otomatik", "Auto", "تلقائي"),
+                    "auto" to lang.pick("Otomatik", "Auto", "تلقائي", "Авто"),
                     "cloudflare" to "Cloudflare 1.1.1.1",
                     "google" to "Google 8.8.8.8",
                     "ad_guard" to "AdGuard",
-                    "ad_guard_ad_block" to lang.pick("AdGuard Reklam Engel", "AdGuard AdBlock", "AdGuard مانع الإعلانات"),
+                    "ad_guard_ad_block" to lang.pick("AdGuard Reklam Engel", "AdGuard AdBlock", "AdGuard مانع الإعلانات", "AdGuard Блок рекламы"),
                     "open_dns" to "OpenDNS",
-                    "custom" to lang.pick("Özel DoH / DoT", "Custom DoH / DoT", "DoH / DoT مخصص")
+                    "custom" to lang.pick("Özel DoH / DoT", "Custom DoH / DoT", "DoH / DoT مخصص", "Свой DoH / DoT")
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2380,7 +3127,7 @@ fun SettingsTab(
                                 customDohError = null
                                 if (id == "custom") {
                                     showCustomDohField = true
-                                    if (com.sieve.android.core.SievePrefs.isValidCustomDohUrl(customDohInput)) {
+                                    if (SievePrefs.isValidCustomDohUrl(customDohInput)) {
                                         onUpdateConfig(config.copy(dohProvider = "custom", customDohUrl = customDohInput.trim()))
                                     }
                                 } else {
@@ -2414,14 +3161,15 @@ fun SettingsTab(
                         Button(
                             onClick = {
                                 val trimmed = customDohInput.trim()
-                                if (com.sieve.android.core.SievePrefs.isValidCustomDohUrl(trimmed)) {
+                                if (SievePrefs.isValidCustomDohUrl(trimmed)) {
                                     customDohError = null
                                     onUpdateConfig(config.copy(dohProvider = "custom", customDohUrl = trimmed))
                                 } else {
                                     customDohError = lang.pick(
                                         "Geçerli bir herkese açık https://, tls:// veya dot:// URL girin.",
                                         "Enter a valid public https://, tls:// or dot:// URL.",
-                                        "أدخل رابط https:// أو tls:// أو dot:// عاماً وصالحاً."
+                                        "أدخل رابط https:// أو tls:// أو dot:// عاماً وصالحاً.",
+                                        "Введите корректный публичный URL https://, tls:// или dot://."
                                     )
                                 }
                             },
@@ -2438,17 +3186,102 @@ fun SettingsTab(
             }
         }
 
+        // Split-DNS Suffixes (Local / LAN / Corporate domains)
+        item {
+            var newSuffix by remember { mutableStateOf("") }
+            SettingsSectionCard(
+                title = lang.pick("Split-DNS Yerel Uzantıları", "Split-DNS Local Suffixes", "لاحقات Split-DNS المحلية", "Локальные суффиксы Split-DNS"),
+                icon = Icons.Rounded.Dns
+            ) {
+                Text(
+                    text = lang.pick(
+                        "Bu uzantılarla biten yerel ağ / şirket alan adları DoH yerine doğrudan yerel ağ DNS sunucusuna sorulur.",
+                        "Local or corporate domains ending with these suffixes are resolved via your local network DNS instead of DoH.",
+                        "يتم حل النطاقات المحلية أو المؤسسية التي تنتهي بهذه اللاحقات عبر DNS الشبكة المحلية بدلاً من DoH.",
+                        "Локальные и корпоративные домены с этими суффиксами разрешаются через локальный DNS вместо DoH."
+                    ),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newSuffix,
+                        onValueChange = { newSuffix = it.take(64) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                lang.pick("ör. corp, office.lan", "e.g. corp, office.lan", "مثلاً corp, office.lan", "напр. corp, office.lan"),
+                                fontSize = 12.sp
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Button(
+                        onClick = {
+                            val additions = newSuffix.split(',', ' ', ';').map { it.trim() }
+                            val merged = SievePrefs.sanitizeSplitDnsSuffixes(config.splitDnsSuffixes + additions)
+                            if (merged != config.splitDnsSuffixes) {
+                                onUpdateConfig(config.copy(splitDnsSuffixes = merged))
+                                newSuffix = ""
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = lang.pick("Ekle", "Add", "إضافة", "Добавить"))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    config.splitDnsSuffixes.forEach { suf ->
+                        FilterChip(
+                            selected = true,
+                            onClick = {
+                                onUpdateConfig(config.copy(splitDnsSuffixes = config.splitDnsSuffixes - suf))
+                            },
+                            label = { Text(".$suf", fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
+                            trailingIcon = {
+                                Icon(Icons.Rounded.Close, contentDescription = lang.pick("Sil", "Remove", "حذف", "Удалить"), modifier = Modifier.size(14.dp))
+                            }
+                        )
+                    }
+                }
+                if (config.splitDnsSuffixes != DEFAULT_SPLIT_DNS_SUFFIXES) {
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(
+                        onClick = { onUpdateConfig(config.copy(splitDnsSuffixes = DEFAULT_SPLIT_DNS_SUFFIXES)) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            lang.pick("Varsayılanlara Sıfırla", "Reset to Defaults", "إعادة للافتراضي", "Сбросить по умолчанию"),
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        }
+
         // Backup & Sync (Windows <-> Android)
         item {
             SettingsSectionCard(
-                title = lang.pick("Ayar Yedekleme & Senkronizasyon", "Backup & Sync", "النسخ الاحتياطي والمزامنة"),
+                title = lang.pick("Ayar Yedekleme & Senkronizasyon", "Backup & Sync", "النسخ الاحتياطي والمزامنة", "Резервная копия и синхронизация"),
                 icon = Icons.Rounded.Backup
             ) {
                 Text(
                     text = lang.pick(
-                        "Özel site listeni, paketlerini, reklam kurallarını ve DoH ayarlarını JSON veya QR kod ile başka cihaza / Windows Sieve'e taşı.",
-                        "Transfer your custom sites, packs, ad rules and DoH settings to another phone or Windows Sieve via JSON or QR code.",
-                        "انقل مواقعك المخصصة وحزمك وقواعد الإعلانات وإعدادات DoH إلى هاتف آخر أو Windows Sieve عبر JSON أو رمز QR."
+                        "Özel site listeni, gruplarını, paketlerini, reklam kurallarını ve DoH ayarlarını JSON dosyası veya QR kod ile başka cihaza / Windows Sieve'e taşı.",
+                        "Transfer your custom sites, groups, packs, ad rules and DoH settings to another phone or Windows Sieve via JSON file or QR code.",
+                        "انقل مواقعك المخصصة ومجموعاتك وحزمك وقواعد الإعلانات وإعدادات DoH إلى هاتف آخر أو Windows Sieve عبر ملف JSON أو رمز QR.",
+                        "Перенесите свои сайты, группы, пакеты, правила рекламы и настройки DoH на другое устройство или Windows Sieve через JSON-файл или QR-код."
                     ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2458,23 +3291,33 @@ fun SettingsTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Button(onClick = onExportConfigFile) {
+                        Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(lang.pick("Dışa Aktar (JSON)", "Export (JSON)", "تصدير (JSON)", "Экспорт (JSON)"), fontSize = 12.sp)
+                    }
+                    Button(onClick = onImportConfigFile) {
+                        Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(lang.pick("İçe Aktar (JSON)", "Import (JSON)", "استيراد (JSON)", "Импорт (JSON)"), fontSize = 12.sp)
+                    }
                     OutlinedButton(onClick = onExportConfigShare) {
                         Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(lang.pick("Paylaş", "Share", "مشاركة"), fontSize = 12.sp)
+                        Text(lang.pick("Paylaş", "Share", "مشاركة", "Поделиться"), fontSize = 12.sp)
                     }
                     OutlinedButton(onClick = onCopyConfigJson) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(lang.pick("Kopyala", "Copy", "نسخ"), fontSize = 12.sp)
+                        Text(lang.pick("Kopyala", "Copy", "نسخ", "Копировать"), fontSize = 12.sp)
                     }
                     OutlinedButton(onClick = { showBackupQr = true }) {
                         Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(lang.pick("QR Kod", "QR Code", "رمز QR"), fontSize = 12.sp)
+                        Text(lang.pick("QR Kod", "QR Code", "رمز QR", "QR-код"), fontSize = 12.sp)
                     }
-                    Button(onClick = { showImportDialog = true }) {
-                        Text(lang.pick("İçe Aktar", "Import", "استيراد"), fontSize = 12.sp)
+                    OutlinedButton(onClick = { showImportDialog = true }) {
+                        Text(lang.pick("JSON Yapıştır", "Paste JSON", "لصق JSON", "Вставить JSON"), fontSize = 12.sp)
                     }
                 }
             }
@@ -2529,8 +3372,8 @@ fun SettingsTab(
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(
-                                text = if (updateResult.hasUpdate) lang.pick("Güncelle", "Update", "تحديث")
-                                else lang.pick("Sayfayı Aç", "Open Page", "فتح الصفحة"),
+                                text = if (updateResult.hasUpdate) lang.pick("Güncelle", "Update", "تحديث", "Обновить")
+                                else lang.pick("Sayfayı Aç", "Open Page", "فتح الصفحة", "Открыть страницу"),
                                 fontSize = 12.sp
                             )
                         }
@@ -2557,14 +3400,15 @@ fun SettingsTab(
         // System, Battery & Tour
         item {
             SettingsSectionCard(
-                title = lang.pick("Sistem", "System", "النظام"),
+                title = lang.pick("Sistem", "System", "النظام", "Система"),
                 icon = Icons.Rounded.Security
             ) {
                 Text(
                     text = lang.pick(
                         "• Hızlı Ayarlar ve Ana Ekran widget'ı desteklenir.\n• Eduroam ve GSBWiFi'da reklam engelleyici yerel çalışır.",
                         "• Quick Settings tile & Home Screen widget supported.\n• Ad blocker works locally on Eduroam and GSBWiFi.",
-                        "• يدعم زر الإعدادات السريعة وودجت الشاشة الرئيسية.\n• يعمل مانع الإعلانات محلياً على Eduroam و GSBWiFi."
+                        "• يدعم زر الإعدادات السريعة وودجت الشاشة الرئيسية.\n• يعمل مانع الإعلانات محلياً على Eduroam و GSBWiFi.",
+                        "• Поддерживается плитка быстрых настроек и виджет рабочего стола.\n• Блокировщик рекламы работает локально в Eduroam и GSBWiFi."
                     ),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2583,8 +3427,8 @@ fun SettingsTab(
                         )
                     ) {
                         Text(
-                            text = if (isBatteryOptimized) lang.pick("Pil Kısıtlamasını Kapat", "Disable Battery Restriction", "إيقاف قيود البطارية")
-                            else lang.pick("Pil Muafiyeti Açık", "Battery Exempt Active", "استثناء البطارية نشط"),
+                            text = if (isBatteryOptimized) lang.pick("Pil Kısıtlamasını Kapat", "Disable Battery Restriction", "إيقاف قيود البطارية", "Отключить ограничения батареи")
+                            else lang.pick("Pil Muafiyeti Açık", "Battery Exempt Active", "استثناء البطارية نشط", "Исключение батареи активно"),
                             color = Color.Black,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp
@@ -2594,7 +3438,7 @@ fun SettingsTab(
                         onClick = onReplayOnboarding,
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(lang.pick("Uygulama Turu", "App Tour", "جولة التطبيق"), fontSize = 12.sp)
+                        Text(lang.pick("Uygulama Turu", "App Tour", "جولة التطبيق", "Обзор приложения"), fontSize = 12.sp)
                     }
                 }
             }
@@ -2689,7 +3533,7 @@ private fun SevenDayStatsCard(
                         maxLines = 1
                     )
                     Text(
-                        text = lang.pick("● Reklam", "● Ads", "● إعلانات"),
+                        text = lang.pick("● Reklam", "● Ads", "● إعلانات", "● Реклама"),
                         fontSize = 10.sp,
                         color = SieveAmber,
                         fontWeight = FontWeight.Bold,
@@ -2775,37 +3619,44 @@ private fun PublicWifiBankShieldCard(
         !status.running -> lang.pick(
             "Etkinleşmesi için yukarıdan Sieve'i bağla",
             "Connect Sieve above to activate shield",
-            "قم بتشغيل Sieve أعلاه لتفعيل الدرع"
+            "قم بتشغيل Sieve أعلاه لتفعيل الدرع",
+            "Подключите Sieve выше для активации щита"
         )
         autoBankingActive && currentWifiSsid == null -> lang.pick(
             "Bilinmeyen Wi-Fi · Banka modu otomatik açık",
             "Unknown Wi-Fi · Bank mode auto-enabled",
-            "واي فاي غير معروف · وضع البنوك نشط تلقائياً"
+            "واي فاي غير معروف · وضع البنوك نشط تلقائياً",
+            "Неизвестный Wi-Fi · Режим банков вкл."
         )
         autoBankingActive -> lang.pick(
             "Güvenli liste dışı Wi-Fi · Banka modu otomatik açık",
             "Untrusted Wi-Fi · Bank mode auto-enabled",
-            "واي فاي غير موثوق · وضع البنوك نشط تلقائياً"
+            "واي فاي غير موثوق · وضع البنوك نشط تلقائياً",
+            "Недоверенный Wi-Fi · Режим банков вкл."
         )
         isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() -> lang.pick(
             "Güvenli Wi-Fi ($currentWifiSsid) · e-Devlet doğrudan",
             "Trusted Wi-Fi ($currentWifiSsid) · e-Gov direct",
-            "واي فاي موثوق ($currentWifiSsid) · الحكومية مباشرة"
+            "واي فاي موثوق ($currentWifiSsid) · الحكومية مباشرة",
+            "Доверенный Wi-Fi ($currentWifiSsid) · Госсервисы напрямую"
         )
         autoEduroamActive -> lang.pick(
             "Eduroam modu · Yerel reklam engel açık",
             "Eduroam mode · Local AdBlock on",
-            "وضع Eduroam · مانع الإعلانات المحلي نشط"
+            "وضع Eduroam · مانع الإعلانات المحلي نشط",
+            "Режим Eduroam · Локальный блок рекламы вкл."
         )
         status.upstreamTunnelActive -> lang.pick(
             "e-Devlet doğrudan · Özel tünel açık",
             "e-Gov direct · Custom tunnel on",
-            "الحكومية مباشرة · النفق المخصص نشط"
+            "الحكومية مباشرة · النفق المخصص نشط",
+            "Госсервисы напрямую · Свой туннель вкл."
         )
         else -> lang.pick(
             "e-Devlet doğrudan · Bankalara şifreli DNS",
             "e-Gov direct · Encrypted DNS for banks",
-            "الحكومية مباشرة · DNS مشفّر للبنوك"
+            "الحكومية مباشرة · DNS مشفّر للبنوك",
+            "Госсервисы напрямую · Шифрованный DNS для банков"
         )
     }
     Card(
@@ -2846,7 +3697,7 @@ private fun PublicWifiBankShieldCard(
                             text = buildString {
                                 append(subtitleText)
                                 if (status.threatsBlocked > 0) {
-                                    append(lang.pick(" • ${status.threatsBlocked} engel", " • ${status.threatsBlocked} blocked", " • ${status.threatsBlocked} محظور"))
+                                    append(lang.pick(" • ${status.threatsBlocked} engel", " • ${status.threatsBlocked} blocked", " • ${status.threatsBlocked} محظور", " • ${status.threatsBlocked} блок."))
                                 }
                             },
                             fontSize = 11.sp,
@@ -2873,17 +3724,20 @@ private fun PublicWifiBankShieldCard(
                                 "danger" -> lang.pick(
                                     "TEHLİKE ALGILANDI (${wifiAudit.elapsedMs} ms)",
                                     "THREAT DETECTED (${wifiAudit.elapsedMs} ms)",
-                                    "تم اكتشاف تهديد (${wifiAudit.elapsedMs} ms)"
+                                    "تم اكتشاف تهديد (${wifiAudit.elapsedMs} ms)",
+                                    "ОБНАРУЖЕНА УГРОЗА (${wifiAudit.elapsedMs} мс)"
                                 )
                                 "caution" -> lang.pick(
                                     "DİKKAT · SIEVE KORUYOR (${wifiAudit.elapsedMs} ms)",
                                     "CAUTION · PROTECTED BY SIEVE (${wifiAudit.elapsedMs} ms)",
-                                    "تنبيه · محمي بواسطة Sieve (${wifiAudit.elapsedMs} ms)"
+                                    "تنبيه · محمي بواسطة Sieve (${wifiAudit.elapsedMs} ms)",
+                                    "ВНИМАНИЕ · ЗАЩИТА SIEVE (${wifiAudit.elapsedMs} мс)"
                                 )
                                 else -> lang.pick(
                                     "WI-FI AĞI TEMİZ (${wifiAudit.elapsedMs} ms)",
                                     "WI-FI NETWORK CLEAN (${wifiAudit.elapsedMs} ms)",
-                                    "شبكة الواي فاي آمنة (${wifiAudit.elapsedMs} ms)"
+                                    "شبكة الواي فاي آمنة (${wifiAudit.elapsedMs} ms)",
+                                    "СЕТЬ WI-FI БЕЗОПАСНА (${wifiAudit.elapsedMs} мс)"
                                 )
                             },
                             fontSize = 11.sp,
@@ -2930,261 +3784,12 @@ private fun PublicWifiBankShieldCard(
     }
 }
 
-@Composable
-private fun FieldTestBetaCard(
-    lang: AppLang = AppLang.TR,
-    logSizeKb: Long,
-    onMarkIssue: () -> Unit,
-    onShareWhatsApp: () -> Unit,
-    onViewLogs: () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, SieveAmber.copy(alpha = 0.55f))
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        imageVector = Icons.Rounded.BugReport,
-                        contentDescription = null,
-                        tint = SieveAmber,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = lang.pick("Saha Testi Kayıtları (Beta)", "Field Test Logs (Beta)", "سجلات الاختبار الميداني (تجريبي)"),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = lang.pick(
-                                "Günlük .txt: ${logSizeKb} KB · Alan adları gizli",
-                                "Daily .txt: ${logSizeKb} KB · Domains redacted",
-                                "ملف يومي: ${logSizeKb} KB · النطاقات مخفية"
-                            ),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = onMarkIssue,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = SieveAmber),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        text = lang.pick("Sorun İşaretle", "Mark Issue", "تحديد مشكلة"),
-                        color = Color.Black,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                OutlinedButton(
-                    onClick = onViewLogs,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                ) {
-                    Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = lang.pick("Günlük Loglar", "Daily Logs", "السجلات اليومية"),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = onShareWhatsApp,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = SieveGreen),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(17.dp), tint = Color.White)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = lang.pick("WhatsApp'a Gönder", "Send to WhatsApp", "إرسال إلى واتساب"),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
-                )
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FieldTestMarkerDialog(
-    lang: AppLang = AppLang.TR,
-    onDismiss: () -> Unit,
-    onSubmit: (category: String) -> Unit,
-) {
-    val presets = when (lang) {
-        AppLang.EN -> listOf(
-            "Site failed to open",
-            "Internet froze",
-            "Bank / e-Gov",
-            "Voice call / Game",
-            "Closed in background",
-        )
-        AppLang.AR -> listOf(
-            "لم يفتح الموقع",
-            "تجمد الإنترنت",
-            "بنك / حكومة إلكترونية",
-            "مكالمة صوتية / لعبة",
-            "أغلق في الخلفية",
-        )
-        AppLang.TR -> listOf(
-            "Site açılmadı",
-            "İnternet dondu",
-            "Banka / e-Devlet",
-            "Sesli arama / Oyun",
-            "Arka planda kapandı",
-        )
-    }
-    var selectedCategory by remember(lang) { mutableStateOf(presets.first()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(lang.pick("Sorun İşareti Ekle", "Add Issue Marker", "إضافة علامة مشكلة"), fontWeight = FontWeight.Bold, fontSize = 17.sp) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = lang.pick(
-                        "O anın ağ, TUN, bellek ve durum görüntüsü zaman damgasıyla .txt dosyasına kaydedilir.",
-                        "Current network, TUN, memory and status snapshot will be saved with a timestamp.",
-                        "سيتم حفظ لقطة الشبكة وTUN والذاكرة والحالة الحالية مع الطابع الزمني."
-                    ),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    presets.forEach { p ->
-                        FilterChip(
-                            selected = selectedCategory == p,
-                            onClick = { selectedCategory = p },
-                            label = { Text(p, fontSize = 11.sp) }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onSubmit(selectedCategory) }) {
-                Text(lang.pick("Kaydet", "Save", "حفظ"))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(lang.pick("İptal", "Cancel", "إلغاء"))
-            }
-        }
-    )
-}
-
-@Composable
-fun FieldTestLogsDialog(
-    lang: AppLang = AppLang.TR,
-    files: List<DailyLogFileInfo>,
-    selectedFile: DailyLogFileInfo?,
-    onSelectFile: (DailyLogFileInfo) -> Unit,
-    onShareFile: (DailyLogFileInfo) -> Unit,
-    onShareAllWhatsApp: () -> Unit,
-    onClearAll: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var confirm by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
-    Panel(lang.pick("Beta günlükleri", "Beta logs", "سجلات النسخة التجريبية"), onDismiss) {
-        if (confirm) AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(lang.pick("Tüm günlükler silinsin mi?", "Delete all logs?", "حذف جميع السجلات؟")) },
-            text = { Text(lang.pick("Eski kayıtlar ve raporlar da kalıcı olarak silinir.", "Older logs and reports will be permanently deleted.", "سيتم حذف السجلات والتقارير القديمة نهائياً.")) },
-            confirmButton = { TextButton({ confirm = false; onClearAll() }) { Text(lang.pick("Tümünü sil", "Delete all", "حذف الكل")) } },
-            dismissButton = { TextButton({ confirm = false }) { Text(lang.pick("Vazgeç", "Cancel", "إلغاء")) } }
-        )
-        Column(Modifier.fillMaxSize()) {
-            Text(
-                if (FieldTestLogger.writeFailed) lang.pick(
-                    "Yazılamadı. Depolama alanını kontrol et.",
-                    "Write failed. Check storage space.",
-                    "فشلت الكتابة. تحقق من مساحة التخزين."
-                ) else lang.pick(
-                    "Otomatik silinmez. Eski sürüm kayıtları sadece cihazda görüntülenir.",
-                    "Not auto-deleted. Older version logs are viewable locally.",
-                    "لا تُحذف تلقائياً. يمكن عرض سجلات الإصدارات السابقة محلياً."
-                ),
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(),
-                singleLine = true, label = { Text(lang.pick("Tarih, gün veya model ara", "Search date, day or model", "ابحث بالتاريخ أو اليوم أو الطراز")) })
-            LazyColumn(Modifier.weight(0.4f)) {
-                items(files.filter { it.fileName.contains(search.trim(), true) }, key = { it.fileName }) { info ->
-                    Row(Modifier.fillMaxWidth().clickable { onSelectFile(info) }.padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(info.dateLabel + " · " + info.sizeKb + " KB", Modifier.weight(1f), fontSize = 13.sp,
-                            color = if (info == selectedFile) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                        if (!info.fileName.startsWith("sieve-")) TextButton({ onShareFile(info) }) { Text(lang.pick("Paylaş", "Share", "مشاركة")) }
-                    }
-                    HorizontalDivider()
-                }
-            }
-            selectedFile?.let { info ->
-                var page by remember(info) { androidx.compose.runtime.mutableIntStateOf(((info.byteCount - 1) / FieldTestLogger.PAGE_BYTES).toInt()) }
-                val last = ((info.byteCount - 1) / FieldTestLogger.PAGE_BYTES).toInt()
-                var preview by remember(info, page) { mutableStateOf("") }
-                LaunchedEffect(info, page) {
-                    preview = withContext(Dispatchers.IO) { FieldTestLogger.readPage(info.file, page) }
-                }
-                Text(info.dateLabel, style = MaterialTheme.typography.labelMedium)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ page-- }, enabled = page > 0) { Text(lang.pick("‹ Önceki", "‹ Prev", "‹ السابق")) }
-                    Text("${page + 1} / ${last + 1}")
-                    TextButton({ page++ }, enabled = page < last) { Text(lang.pick("Sonraki ›", "Next ›", "التالي ›")) }
-                }
-                val scroll = rememberScrollState()
-                LaunchedEffect(info, page, preview) { scroll.scrollTo(if (page == last) Int.MAX_VALUE else 0) }
-                Text(preview, Modifier.weight(0.6f).fillMaxWidth().verticalScroll(scroll),
-                    fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton({ confirm = true }, enabled = files.isNotEmpty()) { Text(lang.pick("Temizle", "Clear", "مسح"), color = SieveRed) }
-                Button(onShareAllWhatsApp, enabled = files.any { !it.fileName.startsWith("sieve-") }) { Text(lang.pick("Raporu paylaş", "Share report", "مشاركة التقرير")) }
-            }
-        }
-    }
-}
-
-@Composable
 fun OnboardingTourScreen(
-    isBetaBuild: Boolean,
     lang: AppLang = AppLang.TR,
+    currentLanguagePref: String = "system",
+    onSelectLanguage: (String) -> Unit = {},
     onFinish: () -> Unit,
 ) {
     data class TourSlide(
@@ -3195,7 +3800,7 @@ fun OnboardingTourScreen(
         val extra: String? = null,
     )
 
-    val slides = remember(isBetaBuild, lang) {
+    val slides = remember(lang) {
         when (lang) {
             AppLang.EN -> listOf(
                 TourSlide(
@@ -3224,9 +3829,7 @@ fun OnboardingTourScreen(
                     accent = SieveBlue,
                     title = "You're in Control",
                     body = "Add sites in Packs, exclude apps in Apps, test your line in Live. Don't forget to disable battery restriction.",
-                    extra = if (isBetaBuild)
-                        "Beta test: Tap 'Mark Issue' if anything breaks, then 'Send to WhatsApp' at the end of the day."
-                    else null
+                    extra = null
                 ),
             )
             AppLang.AR -> listOf(
@@ -3256,9 +3859,37 @@ fun OnboardingTourScreen(
                     accent = SieveBlue,
                     title = "التحكم بيدك",
                     body = "أضف المواقع من الحزم، واستثنِ التطبيقات، واختبر اتصالك من مباشر. لا تنسَ إيقاف قيود البطارية.",
-                    extra = if (isBetaBuild)
-                        "اختبار تجريبي: اضغط 'تحديد مشكلة' عند حدوث أي خلل، ثم 'إرسال إلى واتساب' نهاية اليوم."
-                    else null
+                    extra = null
+                ),
+            )
+            AppLang.RU -> listOf(
+                TourSlide(
+                    icon = Icons.Rounded.Shield,
+                    accent = BykyoGold,
+                    title = "Быстро и без серверов",
+                    body = "Никаких удалённых VPN-серверов. Трафик остаётся на вашем телефоне; шифрованный DNS и обход DPI работают только для заблокированных сайтов.",
+                    extra = "Игры и обычные сайты работают на полной скорости."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.School,
+                    accent = SievePurple,
+                    title = "Готов к Eduroam и GSBWiFi",
+                    body = "Блокирует рекламу локально на устройстве. Стабильно работает в университетских сетях и общежитиях.",
+                    extra = "Страницы авторизации (captive portal) всегда остаются доступными."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.Security,
+                    accent = SieveGreen,
+                    title = "Доверенный Wi-Fi и щит банков",
+                    body = "Добавьте домашний или рабочий Wi-Fi в доверенные в Настройках. В незнакомых сетях защита банков включается автоматически.",
+                    extra = "Государственные приложения всегда подключаются напрямую."
+                ),
+                TourSlide(
+                    icon = Icons.Rounded.Tune,
+                    accent = SieveBlue,
+                    title = "Всё под вашим контролем",
+                    body = "Добавляйте сайты в Пакетах, исключайте приложения, проверяйте линию в Мониторе. Не забудьте отключить ограничения батареи.",
+                    extra = null
                 ),
             )
             AppLang.TR -> listOf(
@@ -3288,9 +3919,7 @@ fun OnboardingTourScreen(
                     accent = SieveBlue,
                     title = "Kontrol Sende",
                     body = "Paketler'den site ekle, Uygulamalar'dan hariç tut, Canlı'dan hattını test et. Pil kısıtlamasını kapatmayı unutma.",
-                    extra = if (isBetaBuild)
-                        "Beta test: Sorun olursa 'Sorun İşaretle'ye bas, gün bitince 'WhatsApp'a Gönder' ile at."
-                    else null
+                    extra = null
                 ),
             )
         }
@@ -3312,46 +3941,58 @@ fun OnboardingTourScreen(
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SieveKalkanLogo(modifier = Modifier.size(26.dp), active = false)
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SieveKalkanLogo(modifier = Modifier.size(26.dp), active = false)
+                        Spacer(Modifier.width(8.dp))
+                        Column {
                             Text("Sieve", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            if (isBetaBuild) {
-                                Spacer(Modifier.width(6.dp))
-                                Surface(
-                                    color = SieveAmberDim,
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "BETA",
-                                        fontSize = 10.sp,
-                                        color = SieveAmber,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
+                            Text(
+                                text = lang.pick(
+                                    "Gürültüyü süz, İnterneti özgürleştir.",
+                                    "Filter the noise, free the internet.",
+                                    "صفِّ الضوضاء، حرِّر الإنترنت.",
+                                    "Фильтруй шум, освободи интернет."
+                                ),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Text(
-                            text = lang.pick(
-                                "Gürültüyü süz, İnterneti özgürleştir.",
-                                "Filter the noise, free the internet.",
-                                "صفِّ الضوضاء، حرِّر الإنترنت."
-                            ),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    }
+                    TextButton(onClick = onFinish) {
+                        Text(lang.pick("Atla", "Skip", "تخطي", "Пропустить"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                TextButton(onClick = onFinish) {
-                    Text(lang.pick("Atla", "Skip", "تخطي"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val langOptions = listOf(
+                        "tr" to "TR",
+                        "en" to "EN",
+                        "ar" to "AR",
+                        "ru" to "RU"
+                    )
+                    langOptions.forEach { (id, lbl) ->
+                        val activeChip = when (id) {
+                            "tr" -> lang == AppLang.TR
+                            "en" -> lang == AppLang.EN
+                            "ar" -> lang == AppLang.AR
+                            "ru" -> lang == AppLang.RU
+                            else -> currentLanguagePref == id
+                        }
+                        FilterChip(
+                            selected = activeChip,
+                            onClick = { onSelectLanguage(id) },
+                            label = { Text(lbl, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
                 }
             }
 
@@ -3392,11 +4033,11 @@ fun OnboardingTourScreen(
                 if (slide.extra != null) {
                     Spacer(Modifier.height(16.dp))
                     Surface(
-                        color = if (isLast && isBetaBuild) SieveAmberDim else slide.accent.copy(alpha = 0.12f),
+                        color = slide.accent.copy(alpha = 0.12f),
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(
                             1.dp,
-                            (if (isLast && isBetaBuild) SieveAmber else slide.accent).copy(alpha = 0.35f)
+                            slide.accent.copy(alpha = 0.35f)
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -3404,7 +4045,7 @@ fun OnboardingTourScreen(
                             text = slide.extra,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (isLast && isBetaBuild) SieveAmber else MaterialTheme.colorScheme.onSurface,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(14.dp)
                         )
                     }
@@ -3442,7 +4083,7 @@ fun OnboardingTourScreen(
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(vertical = 14.dp)
                         ) {
-                            Text(lang.pick("Geri", "Back", "رجوع"))
+                            Text(lang.pick("Geri", "Back", "رجوع", "Назад"))
                         }
                     }
                     Button(
@@ -3455,8 +4096,8 @@ fun OnboardingTourScreen(
                         )
                     ) {
                         Text(
-                            text = if (isLast) lang.pick("Başla", "Start", "ابدأ")
-                            else lang.pick("Devam", "Next", "التالي"),
+                            text = if (isLast) lang.pick("Başla", "Start", "ابدأ", "Начать")
+                            else lang.pick("Devam", "Next", "التالي", "Далее"),
                             color = if (!isLast && slide.accent == BykyoGold) BykyoOnGold else Color.White,
                             fontWeight = FontWeight.Bold
                         )

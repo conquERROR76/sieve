@@ -11,6 +11,8 @@ import com.sieve.android.MainActivity
 import com.sieve.android.R
 import com.sieve.android.core.CompactStatsModel
 import com.sieve.android.core.SieveNative
+import com.sieve.android.core.SievePrefs
+import com.sieve.android.core.SieveStrings
 import com.sieve.android.vpn.SieveVpnService
 
 class SieveWidgetProvider : AppWidgetProvider() {
@@ -29,21 +31,28 @@ class SieveWidgetProvider : AppWidgetProvider() {
                 CompactStatsModel(running = SieveVpnService.isRunning)
             }
             val active = stats.running || SieveVpnService.isRunning
+            val lang = try {
+                SieveStrings.resolveLang(SievePrefs.load(context).language)
+            } catch (_: Throwable) {
+                com.sieve.android.core.AppLang.TR
+            }
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.sieve_widget)
                 views.setTextViewText(
                     R.id.widget_status,
-                    context.getString(if (active) R.string.widget_status_active else R.string.widget_status_idle)
+                    if (active) lang.pick("Sieve Aktif", "Sieve Active", "Sieve نشط", "Sieve активен")
+                    else lang.pick("Sieve Hazır", "Sieve Ready", "Sieve جاهز", "Sieve готов")
                 )
                 views.setTextViewText(
                     R.id.widget_counters,
-                    if (active) "${stats.bypassedCount} TLS • ${stats.adsBlocked} Ad"
-                    else context.getString(R.string.widget_subtitle_idle)
+                    if (active) "${stats.bypassedCount} TLS • ${stats.adsBlocked} ${lang.pick("Reklam", "Ad", "إعلان", "Рекл.")}"
+                    else lang.pick("Tek dokunuşla başlat", "Tap to connect", "اضغط للاتصال", "Нажмите для запуска")
                 )
                 views.setTextViewText(
                     R.id.widget_btn,
-                    context.getString(if (active) R.string.widget_btn_stop else R.string.widget_btn_connect)
+                    if (active) lang.pick("DURDUR", "STOP", "إيقاف", "СТОП")
+                    else lang.pick("BAĞLAN", "CONNECT", "اتصال", "ПОДКЛ.")
                 )
                 views.setInt(
                     R.id.widget_btn,

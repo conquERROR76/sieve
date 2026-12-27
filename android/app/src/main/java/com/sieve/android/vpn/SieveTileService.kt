@@ -61,9 +61,9 @@ class SieveTileService : TileService() {
         tile.label = "Sieve NetTools"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = if (active) {
-                lang.pick("Koruma Açık", "Protection On", "الحماية مفعّلة")
+                lang.pick("Koruma Açık", "Protection On", "الحماية مفعّلة", "Защита активна")
             } else {
-                lang.pick("Kapalı", "Off", "متوقف")
+                lang.pick("Kapalı", "Off", "متوقف", "Выкл")
             }
         }
         tile.updateTile()

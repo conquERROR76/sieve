@@ -88,7 +88,11 @@ fn main() {
 
     if first == "--version" || first == "--check-ui" {
         attach_parent_console();
-        println!("Sieve UI v1 · Derleme {}", sieve_core::BUILD.trim());
+        println!(
+            "Sieve UI v{} · Derleme {}",
+            env!("CARGO_PKG_VERSION"),
+            sieve_core::BUILD.trim()
+        );
         return;
     }
 
@@ -1458,6 +1462,16 @@ async fn handle_ui_command(req: UiBridgeRequest) -> UiBridgeResponse {
         "reset_all_strategies" => IpcRequest::ResetAllStrategies,
         "run_health_scan" => IpcRequest::RunHealthScan,
         "ping_doh" => IpcRequest::PingDoh,
+        "benchmark_dns" => IpcRequest::BenchmarkDns,
+        "run_dns_leak_test" => IpcRequest::RunDnsLeakTest {
+            extended: req
+                .payload
+                .get("extended")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+        },
+        "audit_wifi_security" => IpcRequest::AuditWifiSecurity,
+        "get_daily_stats" => IpcRequest::GetDailyStats,
         "scan_missing_cdns" => IpcRequest::ScanMissingCdns {
             window_secs: req
                 .payload
@@ -1849,6 +1863,31 @@ async fn standalone_fallback(
         "ping_doh" => {
             let doh = Arc::new(DohClient::default());
             ok(serde_json::to_value(doh.ping_all_providers().await).unwrap_or_default())
+        }
+        "benchmark_dns" => {
+            let res = diagnostics::run_dns_benchmark().await;
+            ok(serde_json::to_value(res).unwrap_or_default())
+        }
+        "run_dns_leak_test" => {
+            let extended = payload
+                .get("extended")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let res = diagnostics::run_dns_leak_test(extended).await;
+            ok(serde_json::to_value(res).unwrap_or_default())
+        }
+        "audit_wifi_security" => {
+            let doh = Arc::new(DohClient::default());
+            let res = diagnostics::run_wifi_security_audit(&doh, Vec::new(), None).await;
+            ok(serde_json::to_value(res).unwrap_or_default())
+        }
+        "get_daily_stats" => {
+            let stats = tokio::task::spawn_blocking(|| {
+                diagnostics::DailyStatsStore::load().last_7_days()
+            })
+            .await
+            .unwrap_or_default();
+            ok(serde_json::to_value(stats).unwrap_or_default())
         }
         "get_adapters" => {
             let adapters = tokio::task::spawn_blocking(win_net::scan_adapters)

@@ -3,11 +3,12 @@ use serde::{Deserialize, Serialize};
 use sieve_core::adblock::AdBlocker;
 use sieve_core::config::{
     default_profiles, validate_custom_dns_target, validate_relay_target, BypassMode, DohProvider,
-    IspPreset, OperationMode, ServiceProfile, SieveConfig,
+    DomainGroup, IspPreset, OperationMode, ServiceProfile, SieveConfig,
 };
 use sieve_core::connect_proxy::ConnectProxy;
 use sieve_core::diagnostics::{
-    query_udp_dns_single, run_health_scan_with_sys_dns, HealthScanResult,
+    query_udp_dns_single, run_health_scan_with_sys_dns, scan_missing_cdns_from_domains,
+    CdnCandidateResult, HealthScanResult,
 };
 use sieve_core::doh::{
     build_dns_query, is_public_routable_ipv4, parse_a_records_unfiltered, DohClient,
@@ -91,6 +92,16 @@ fn default_hotspot_prefix() -> u8 {
     24
 }
 
+fn default_split_dns_suffixes() -> Vec<String> {
+    vec![
+        "local".into(),
+        "lan".into(),
+        "internal".into(),
+        "home.arpa".into(),
+        "corp".into(),
+    ]
+}
+
 pub type WakeCallback = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +123,12 @@ pub struct AndroidConfig {
     pub ipv6_enabled: bool,
     pub enabled_pack_ids: Vec<String>,
     pub custom_domains: Vec<String>,
+    #[serde(default)]
+    pub social_media_crisis_mode: bool,
+    #[serde(default)]
+    pub custom_groups: Vec<DomainGroup>,
+    #[serde(default = "default_split_dns_suffixes")]
+    pub split_dns_suffixes: Vec<String>,
     pub adblock_whitelist: Vec<String>,
     pub adblock_custom_block: Vec<String>,
     pub hotspot_proxy_enabled: bool,
@@ -159,6 +176,9 @@ impl Default for AndroidConfig {
             ipv6_enabled: true,
             enabled_pack_ids: default_packs,
             custom_domains: Vec::new(),
+            social_media_crisis_mode: false,
+            custom_groups: Vec::new(),
+            split_dns_suffixes: default_split_dns_suffixes(),
             adblock_whitelist: Vec::new(),
             adblock_custom_block: Vec::new(),
             hotspot_proxy_enabled: false,
@@ -260,6 +280,8 @@ pub struct AndroidEngine {
     tun_wake: Mutex<Option<WakeCallback>>,
     traffic_feed: Mutex<VecDeque<LiveTrafficItem>>,
     traffic_seq: AtomicU64,
+    recent_dns: Mutex<VecDeque<(String, Instant)>>,
+    always_relay: Arc<DomainMatcher>,
 }
 
 impl AndroidEngine {
@@ -315,6 +337,8 @@ impl AndroidEngine {
             tun_wake: Mutex::new(None),
             traffic_feed: Mutex::new(VecDeque::with_capacity(MAX_TRAFFIC_FEED)),
             traffic_seq: AtomicU64::new(1),
+            recent_dns: Mutex::new(VecDeque::with_capacity(128)),
+            always_relay: Arc::new(DomainMatcher::new()),
         });
         engine.apply_config(cfg);
         engine
@@ -395,8 +419,10 @@ impl AndroidEngine {
         self.connect_proxy.set_operation_mode(cfg.operation_mode);
         self.connect_proxy.set_port(cfg.hotspot_proxy_port);
 
-        // Build SieveConfig rule set from enabled community packs + custom domains
+        // Build SieveConfig rule set from enabled community packs + custom domains + crisis mode + custom groups
         let mut sieve_cfg = SieveConfig::default();
+        sieve_cfg.social_media_crisis_mode = cfg.social_media_crisis_mode;
+        sieve_cfg.custom_groups = cfg.custom_groups.clone();
         for p in &mut sieve_cfg.profiles {
             p.enabled = cfg.enabled_pack_ids.iter().any(|id| id == &p.id);
         }
@@ -404,6 +430,7 @@ impl AndroidEngine {
             sieve_cfg.ensure_custom_domain(d, None);
         }
         self.matcher.update_from_config(&sieve_cfg);
+        self.always_relay.update(sieve_cfg.all_always_relay_domains());
 
         *self.config.write().unwrap_or_else(|e| e.into_inner()) = cfg;
         log_line("[ANDROID] Yapılandırma güncellendi.");
@@ -563,6 +590,13 @@ impl AndroidEngine {
             return true;
         }
         let cfg = self.config.read().unwrap_or_else(|e| e.into_inner());
+        let d = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+        for suffix in &cfg.split_dns_suffixes {
+            let s = suffix.trim().trim_start_matches('.').trim_end_matches('.').to_ascii_lowercase();
+            if !s.is_empty() && (d == s || d.ends_with(&format!(".{s}"))) {
+                return true;
+            }
+        }
         cfg.campus_eduroam_mode && matches_domain_or_subdomain(domain, "edu.tr")
     }
 
@@ -636,6 +670,10 @@ impl AndroidEngine {
         let url = cfg.upstream_tunnel_url.trim();
         if !cfg.upstream_tunnel_enabled || url.is_empty() {
             return None;
+        }
+        // Per-group always_relay override (when BYO tunnel is enabled)
+        if self.always_relay.is_matched(host) {
+            return Some(url.to_string());
         }
         match cfg.upstream_tunnel_mode.as_str() {
             "all_except_gov" => Some(url.to_string()),
@@ -1002,6 +1040,60 @@ impl AndroidEngine {
 
     pub async fn test_domain(&self, domain: &str) -> DiagnoseResult {
         self.sni_proxy.test_domain(domain).await
+    }
+
+    pub fn record_dns_query(&self, domain: &str) {
+        let d = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+        if d.is_empty() || !d.contains('.') || is_captive_portal_domain(&d) {
+            return;
+        }
+        let mut guard = self.recent_dns.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        while let Some((_, at)) = guard.front() {
+            if now.saturating_duration_since(*at) > Duration::from_secs(90) || guard.len() >= 120 {
+                guard.pop_front();
+            } else {
+                break;
+            }
+        }
+        guard.push_back((d, now));
+    }
+
+    pub async fn scan_missing_cdns(&self, window_secs: u64) -> Vec<CdnCandidateResult> {
+        let cutoff = Duration::from_secs(window_secs.clamp(10, 120));
+        let now = Instant::now();
+        let mut candidates = Vec::new();
+        {
+            let guard = self.recent_dns.lock().unwrap_or_else(|e| e.into_inner());
+            for (d, at) in guard.iter().rev() {
+                if now.saturating_duration_since(*at) <= cutoff
+                    && !self.matcher.is_matched(d)
+                    && !self.shield.is_excluded(d)
+                    && !self.is_ad_blocked_with_rules(d)
+                    && !candidates.contains(d)
+                {
+                    candidates.push(d.clone());
+                    if candidates.len() >= 15 {
+                        break;
+                    }
+                }
+            }
+        }
+        scan_missing_cdns_from_domains(candidates, &self.doh).await
+    }
+
+    pub fn get_learned_strategies(&self) -> HashMap<String, String> {
+        self.strategies.snapshot()
+    }
+
+    pub fn reset_strategy(&self, domain: &str) -> bool {
+        self.strategies.remove(domain)
+    }
+
+    pub fn reset_all_strategies(&self) {
+        self.strategies.clear();
+        self.matcher.clear_session_domains();
+        self.direct_cache.write().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     pub fn default_packs() -> Vec<ServiceProfile> {

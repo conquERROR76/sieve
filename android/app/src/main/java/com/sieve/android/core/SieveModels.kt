@@ -3,6 +3,97 @@ package com.sieve.android.core
 import org.json.JSONArray
 import org.json.JSONObject
 
+val DEFAULT_SPLIT_DNS_SUFFIXES: List<String> = listOf(
+    "local", "lan", "internal", "home.arpa", "corp"
+)
+
+data class DomainGroupModel(
+    val id: String,
+    val name: String,
+    val enabled: Boolean = true,
+    val alwaysRelay: Boolean = false,
+    val domains: List<String> = emptyList(),
+    val note: String = "",
+) {
+    fun toJsonObject(): JSONObject {
+        val o = JSONObject()
+        o.put("id", id)
+        o.put("name", name)
+        o.put("enabled", enabled)
+        o.put("always_relay", alwaysRelay)
+        o.put("domains", JSONArray(domains))
+        o.put("note", note)
+        return o
+    }
+
+    companion object {
+        fun fromJsonObject(o: JSONObject): DomainGroupModel? {
+            val name = o.optString("name", "").trim()
+            val id = o.optString("id", "").trim().ifEmpty {
+                name.lowercase().replace(Regex("[^a-z0-9_-]+"), "_").trim('_').ifEmpty {
+                    "grp_${System.currentTimeMillis()}"
+                }
+            }
+            if (name.isEmpty() && id.isEmpty()) return null
+            val domArr = o.optJSONArray("domains")
+            val doms = buildList {
+                if (domArr != null) {
+                    val seen = HashSet<String>()
+                    for (i in 0 until domArr.length()) {
+                        if (size >= 200) break
+                        val d = domArr.optString(i, "").trim().lowercase()
+                        if (d.isNotEmpty() && d.length <= 253 && d.none { it.code < 0x20 || it.code == 0x7F }) {
+                            if (seen.add(d)) add(d)
+                        }
+                    }
+                }
+            }
+            return DomainGroupModel(
+                id = id.take(64),
+                name = name.ifEmpty { id }.take(80),
+                enabled = o.optBoolean("enabled", true),
+                alwaysRelay = o.optBoolean("always_relay", false),
+                domains = doms,
+                note = o.optString("note", "").trim().take(200),
+            )
+        }
+    }
+}
+
+data class MissingCdnCandidateModel(
+    val domain: String,
+    val status: String, // "blocked_by_dpi" | "failed_or_reset" | "open"
+    val recommended: Boolean,
+    val strategy: String?,
+    val detail: String,
+) {
+    companion object {
+        fun listFromJson(json: String): List<MissingCdnCandidateModel> {
+            return try {
+                val arr = JSONArray(json)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val dom = o.optString("domain", "").trim()
+                        if (dom.isEmpty()) continue
+                        add(
+                            MissingCdnCandidateModel(
+                                domain = dom,
+                                status = o.optString("status", "open"),
+                                recommended = o.optBoolean("recommended", false),
+                                strategy = if (o.isNull("strategy")) null else o.optString("strategy").ifBlank { null },
+                                detail = o.optString("detail", ""),
+                            )
+                        )
+                    }
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+    }
+}
+
 data class AndroidConfigModel(
     val operationMode: String = "smart_auto",       // "smart_auto" | "whitelist_only"
     val ispPreset: String = "auto",                 // active fallback / manual ISP preset
@@ -22,6 +113,9 @@ data class AndroidConfigModel(
     val appRoutingMode: String = "exclude_selected",// "exclude_selected" | "include_only"
     val enabledPackIds: List<String> = emptyList(),
     val customDomains: List<String> = emptyList(),
+    val socialMediaCrisisMode: Boolean = false,
+    val customGroups: List<DomainGroupModel> = emptyList(),
+    val splitDnsSuffixes: List<String> = DEFAULT_SPLIT_DNS_SUFFIXES,
     val adblockWhitelist: List<String> = emptyList(),
     val adblockCustomBlock: List<String> = emptyList(),
     val excludedPackages: List<String> = emptyList(),
@@ -38,7 +132,7 @@ data class AndroidConfigModel(
     val upstreamTunnelUrl: String = "",
     val upstreamTunnelMode: String = "all_except_gov", // "all_except_gov" | "banks_only" | "fallback_only"
     val themeMode: String = "bykyo",                // "bykyo" | "dark" | "amoled" | "light" | "emerald" | "crimson" | "violet" | "ocean" | "sunset"
-    val language: String = "system",                // "system" | "tr" | "en"
+    val language: String = "system",                // "system" | "tr" | "en" | "ar" | "ru"
 ) {
     fun toRustJson(
         effectiveIspOverride: String? = null,
@@ -65,6 +159,13 @@ data class AndroidConfigModel(
         obj.put("ipv6_enabled", ipv6Enabled)
         obj.put("enabled_pack_ids", JSONArray(enabledPackIds))
         obj.put("custom_domains", JSONArray(customDomains))
+        obj.put("social_media_crisis_mode", socialMediaCrisisMode)
+        val groupsArr = JSONArray()
+        for (g in customGroups) {
+            groupsArr.put(g.toJsonObject())
+        }
+        obj.put("custom_groups", groupsArr)
+        obj.put("split_dns_suffixes", JSONArray(splitDnsSuffixes))
         obj.put("adblock_whitelist", JSONArray(adblockWhitelist))
         obj.put("adblock_custom_block", JSONArray(adblockCustomBlock))
         obj.put("hotspot_proxy_enabled", hotspotProxyEnabled)

@@ -13,9 +13,10 @@ android {
         applicationId = "com.sieve.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.1.3"
+        versionCode = 10
+        versionName = "1.0.0"
         buildConfigField("boolean", "FIELD_TEST_LOGS", "false")
+        buildConfigField("boolean", "FIELD_TEST_MODE", "false")
         manifestPlaceholders["appLabel"] = "Sieve NetTools"
 
         ndk {
@@ -34,10 +35,10 @@ android {
         }
         create("fieldTest") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".beta"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release", "debug")
-            buildConfigField("boolean", "FIELD_TEST_LOGS", "true")
+            buildConfigField("boolean", "FIELD_TEST_LOGS", "false")
+            buildConfigField("boolean", "FIELD_TEST_MODE", "false")
             manifestPlaceholders["appLabel"] = "Sieve NetTools"
             optimization {
                 enable = true

@@ -25,7 +25,11 @@ fn main() {
     if args.len() >= 2 {
         match args[1].to_ascii_lowercase().as_str() {
             "--version" => {
-                println!("Sieve Service v1 · Derleme {}", sieve_core::BUILD.trim());
+                println!(
+                    "Sieve Service v{} · Derleme {}",
+                    env!("CARGO_PKG_VERSION"),
+                    sieve_core::BUILD.trim()
+                );
                 return;
             }
             "--list-adapters" => {
@@ -129,7 +133,11 @@ fn main() {
     }
 
     if run_as_windows_service().is_err() {
-        println!("Sieve Service v1 · Derleme {}", sieve_core::BUILD.trim());
+        println!(
+            "Sieve Service v{} · Derleme {}",
+            env!("CARGO_PKG_VERSION"),
+            sieve_core::BUILD.trim()
+        );
         println!("Kullanım:");
         println!("  --list-adapters          Fiziksel, sanal ve Hotspot adaptörlerini listele");
         println!("  --test <domain...>       Salt okunur canlı DPI teşhisi (0x16 doğrulamalı)");

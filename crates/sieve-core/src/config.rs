@@ -329,6 +329,14 @@ pub struct SieveConfig {
     pub social_media_crisis_mode: bool,
     #[serde(default)]
     pub ad_block_enabled: bool,
+    #[serde(default)]
+    pub adblock_whitelist: Vec<String>,
+    #[serde(default)]
+    pub adblock_custom_block: Vec<String>,
+    #[serde(default)]
+    pub trusted_wifi_ssids: Vec<String>,
+    #[serde(default = "default_true")]
+    pub public_wifi_shield_enabled: bool,
     pub doh_provider: DohProvider,
     #[serde(default = "default_true")]
     pub enable_dot_fallback: bool,
@@ -370,6 +378,10 @@ impl Default for SieveConfig {
             operation_mode: OperationMode::SmartAuto,
             social_media_crisis_mode: false,
             ad_block_enabled: false,
+            adblock_whitelist: Vec::new(),
+            adblock_custom_block: Vec::new(),
+            trusted_wifi_ssids: Vec::new(),
+            public_wifi_shield_enabled: true,
             doh_provider: DohProvider::Auto,
             enable_dot_fallback: true,
             custom_dns_url: String::new(),

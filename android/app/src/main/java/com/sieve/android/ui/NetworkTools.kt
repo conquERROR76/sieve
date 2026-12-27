@@ -56,23 +56,33 @@ internal fun Panel(title: String, close: () -> Unit, body: @Composable () -> Uni
 @Composable
 fun GlossaryButton(lang: AppLang) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val title = lang.pick("Terimler sözlüğü", "Glossary", "قاموس المصطلحات")
+    val title = lang.pick("Terimler sözlüğü", "Glossary", "قاموس المصطلحات", "Словарь терминов")
     IconButton({ open = true }) { Icon(Icons.AutoMirrored.Rounded.MenuBook, title) }
     if (open) Panel(title, { open = false }) {
         var filter by rememberSaveable { mutableStateOf("") }
         OutlinedTextField(
             filter, { filter = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text(lang.pick("Terim veya açıklama ara", "Search terms and definitions", "ابحث في المصطلحات والشرح")) }
+            label = {
+                Text(
+                    lang.pick(
+                        "Terim veya açıklama ara",
+                        "Search terms and definitions",
+                        "ابحث في المصطلحات والشرح",
+                        "Поиск терминов и описаний"
+                    )
+                )
+            }
         )
         val entries = glossary.filter { it.contains(filter.trim(), true) }
         LazyColumn {
-            if (entries.isEmpty()) item { Text(lang.pick("Eşleşme yok", "No matches", "لا توجد نتائج")) }
+            if (entries.isEmpty()) item { Text(lang.pick("Eşleşme yok", "No matches", "لا توجد نتائج", "Ничего не найдено")) }
             items(entries) {
                 val parts = it.split('|')
                 val descIdx = when (lang) {
                     AppLang.TR -> 1
                     AppLang.EN -> 2
                     AppLang.AR -> 3
+                    AppLang.RU -> 4
                 }
                 Text(
                     parts[0],
@@ -100,7 +110,7 @@ fun DeveloperLinks(lang: AppLang) {
             .onFailure {
                 Toast.makeText(
                     ctx,
-                    lang.pick("Bağlantı açılamadı", "Cannot open link", "تعذر فتح الرابط"),
+                    lang.pick("Bağlantı açılamadı", "Cannot open link", "تعذر فتح الرابط", "Не удалось открыть ссылку"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -128,7 +138,7 @@ fun DeveloperLinks(lang: AppLang) {
                 Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = lang.pick("Öneri / Ulaş", "Feedback", "اقتراح / تواصل"),
+                    text = lang.pick("Öneri / Ulaş", "Feedback", "اقتراح / تواصل", "Отзыв / Связь"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -193,7 +203,7 @@ fun DeveloperLinks(lang: AppLang) {
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = lang.pick("Kahve Ismarla ✨", "Buy Me a Coffee ✨", "ادعم المطور بقهوة ✨"),
+                        text = lang.pick("Kahve Ismarla ✨", "Buy Me a Coffee ✨", "ادعم المطور بقهوة ✨", "Угостить кофе ✨"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = BykyoGold
@@ -221,14 +231,15 @@ fun NetworkTools(
 ) {
     var selected by rememberSaveable { mutableIntStateOf(-1) }
     val names = listOf(
-        lang.pick("DNS sızıntı testi", "DNS leak test", "اختبار تسرب DNS"),
-        lang.pick("İnternet hız testi", "Internet speed test", "اختبار سرعة الإنترنت"),
-        lang.pick("DNS hız testi ve Özel DNS", "DNS benchmark & Private DNS", "قياس سرعة DNS و DNS الخاص")
+        lang.pick("DNS sızıntı testi", "DNS leak test", "اختبار تسرب DNS", "Тест утечки DNS"),
+        lang.pick("İnternet hız testi", "Internet speed test", "اختبار سرعة الإنترنت", "Тест скорости интернета"),
+        lang.pick("DNS hız testi ve Özel DNS", "DNS benchmark & Private DNS", "قياس سرعة DNS و DNS الخاص", "Тест скорости DNS и Частный DNS")
     )
     val note = lang.pick(
         "Testler Sieve tünelinin dışındaki bağlantıyı ölçer. Diğer uygulamaların sonuçları farklı olabilir.",
         "Tests use the connection outside Sieve’s tunnel. Other apps may get different results.",
-        "تقيس الاختبارات الاتصال خارج نفق Sieve. قد تختلف النتائج في التطبيقات الأخرى."
+        "تقيس الاختبارات الاتصال خارج نفق Sieve. قد تختلف النتائج في التطبيقات الأخرى.",
+        "Тесты измеряют соединение вне туннеля Sieve. Результаты в других приложениях могут отличаться."
     )
     if (selected in names.indices) Panel(names[selected], { selected = -1 }) {
         when (selected) {
@@ -240,7 +251,7 @@ fun NetworkTools(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(
-                lang.pick("Ağ araçları", "Network tools", "أدوات الشبكة"),
+                lang.pick("Ağ araçları", "Network tools", "أدوات الشبكة", "Сетевые инструменты"),
                 style = MaterialTheme.typography.titleMedium
             )
             names.forEachIndexed { i, name ->
@@ -278,15 +289,16 @@ private fun LeakPanel(lang: AppLang, note: String) {
                 lang.pick(
                     "Başlatınca bash.ws, genel IP adresini ve rastgele test alanlarına sorgu gönderen DNS sunucularını görür. Adresler günlüğe yazılmaz.",
                     "When started, bash.ws sees your public IP and the resolvers querying random test names. Addresses are not logged.",
-                    "عند البدء، يرى bash.ws عنوان IP العام وخوادم DNS التي تستعلم عن نطاقات اختبار عشوائية. لا يتم تسجيل العناوين."
+                    "عند البدء، يرى bash.ws عنوان IP العام وخوادم DNS التي تستعلم عن نطاقات اختبار عشوائية. لا يتم تسجيل العناوين.",
+                    "При запуске bash.ws видит ваш внешний IP и DNS-серверы, запрашивающие случайные тестовые домены. Адреса не сохраняются."
                 ),
                 style = MaterialTheme.typography.bodySmall
             )
         }
         item {
             if (count == 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ count = 6 }) { Text(lang.pick("Standart · 6", "Standard · 6", "قياسي · 6")) }
-                OutlinedButton({ count = 36 }) { Text(lang.pick("Geniş · 36", "Extended · 36", "موسّع · 36")) }
+                Button({ count = 6 }) { Text(lang.pick("Standart · 6", "Standard · 6", "قياسي · 6", "Стандарт · 6")) }
+                OutlinedButton({ count = 36 }) { Text(lang.pick("Geniş · 36", "Extended · 36", "موسّع · 36", "Расширенный · 36")) }
             } else LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         if (error) item {
@@ -294,14 +306,15 @@ private fun LeakPanel(lang: AppLang, note: String) {
                 lang.pick(
                     "Sonuç alınamadı. Sızıntı durumu bilinmiyor.",
                     "No results. Leak status unknown.",
-                    "تعذر الحصول على نتائج. حالة التسرب غير معروفة."
+                    "تعذر الحصول على نتائج. حالة التسرب غير معروفة.",
+                    "Нет результатов. Статус утечки неизвестен."
                 )
             )
         }
         result?.let { rows ->
             item {
                 Text(
-                    lang.pick("Görülen DNS sunucuları", "Observed resolvers", "خوادم DNS المرصودة") + " · " + rows.count { it.dns },
+                    lang.pick("Görülen DNS sunucuları", "Observed resolvers", "خوادم DNS المرصودة", "Обнаруженные DNS-серверы") + " · " + rows.count { it.dns },
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -309,7 +322,7 @@ private fun LeakPanel(lang: AppLang, note: String) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(
-                            if (it.dns) "DNS" else lang.pick("Genel IP", "Public IP", "عنوان IP العام"),
+                            if (it.dns) "DNS" else lang.pick("Genel IP", "Public IP", "عنوان IP العام", "Внешний IP"),
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(it.address)
@@ -322,7 +335,8 @@ private fun LeakPanel(lang: AppLang, note: String) {
                     lang.pick(
                         "Beklediğin sağlayıcıyla karşılaştır. Tanımadığın bir operatör olası sızıntı işaretidir. Tek başına sunucu sayısı veya ülke kanıt değildir.",
                         "Compare with your expected provider. Unexpected operators may indicate a leak. Count or country alone is inconclusive.",
-                        "قارن مع المزود المتوقع. ظهور مزود غير مألوف قد يشير إلى تسرب. العدد أو الدولة وحدهما ليسا دليلاً قاطعاً."
+                        "قارن مع المزود المتوقع. ظهور مزود غير مألوف قد يشير إلى تسرب. العدد أو الدولة وحدهما ليسا دليلاً قاطعاً.",
+                        "Сравните с ожидаемым провайдером. Незнакомый оператор может указывать на утечку. Количество серверов или страна сами по себе не доказательство."
                     ),
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -334,7 +348,12 @@ private fun LeakPanel(lang: AppLang, note: String) {
 private fun copyDns(ctx: Context, host: String, lang: AppLang) {
     ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Private DNS", host))
     val message = if (Build.VERSION.SDK_INT < 28) {
-        lang.pick("Kopyalandı. Özel DNS için Android 9 gerekir.", "Copied. Private DNS requires Android 9.", "تم النسخ. يتطلب DNS الخاص نظام أندرويد 9.")
+        lang.pick(
+            "Kopyalandı. Özel DNS için Android 9 gerekir.",
+            "Copied. Private DNS requires Android 9.",
+            "تم النسخ. يتطلب DNS الخاص نظام أندرويد 9.",
+            "Скопировано. Для Частного DNS требуется Android 9."
+        )
     } else {
         val opened = listOf("android.settings.PRIVATE_DNS_SETTINGS", Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS)
             .any { action -> runCatching { ctx.startActivity(Intent(action)) }.isSuccess }
@@ -342,13 +361,15 @@ private fun copyDns(ctx: Context, host: String, lang: AppLang) {
             lang.pick(
                 "Kopyalandı. Özel/Gizli DNS → Sağlayıcı ana makine adı → Yapıştır → Kaydet",
                 "Copied. Private DNS → Provider hostname → Paste → Save",
-                "تم النسخ. DNS الخاص ← اسم مضيف المزود ← لصق ← حفظ"
+                "تم النسخ. DNS الخاص ← اسم مضيف المزود ← لصق ← حفظ",
+                "Скопировано. Частный DNS → Имя хоста провайдера → Вставить → Сохранить"
             )
         } else {
             lang.pick(
                 "Kopyalandı. Ayarlarda Özel DNS’i ara.",
                 "Copied. Search settings for Private DNS.",
-                "تم النسخ. ابحث عن DNS الخاص في الإعدادات."
+                "تم النسخ. ابحث عن DNS الخاص في الإعدادات.",
+                "Скопировано. Найдите «Частный DNS» в настройках."
             )
         }
     }
@@ -389,7 +410,8 @@ private fun BenchmarkPanel(
                     lang.pick(
                         "27 DoT (:853) sağlayıcı ölçülür, en hızlısı en üste sıralanır. Kopyala ile Android Özel DNS'e veya Sieve'e uygula.",
                         "Benchmarks 27 DoT (:853) resolvers, sorted fastest first. Copy for Android Private DNS or apply directly to Sieve.",
-                        "يقيس 27 خادم DoT (:853) ويرتب الأسرع أولاً. انسخ لـ DNS الخاص أو طبّق مباشرة في Sieve."
+                        "يقيس 27 خادم DoT (:853) ويرتب الأسرع أولاً. انسخ لـ DNS الخاص أو طبّق مباشرة في Sieve.",
+                        "Тестирует 27 серверов DoT (:853) и сортирует по скорости. Скопируйте для Частного DNS или примените в Sieve."
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -405,8 +427,8 @@ private fun BenchmarkPanel(
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
-                            (if (running) lang.pick("Durdur", "Stop", "إيقاف")
-                            else lang.pick("Tümünü ölç", "Test all", "اختبار الكل")) +
+                            (if (running) lang.pick("Durdur", "Stop", "إيقاف", "Стоп")
+                            else lang.pick("Tümünü ölç", "Test all", "اختبار الكل", "Проверить все")) +
                                 " · " + scores.size + "/" + resolvers.size,
                             fontSize = 12.sp
                         )
@@ -416,7 +438,7 @@ private fun BenchmarkPanel(
                         onValueChange = { filter = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        placeholder = { Text(lang.pick("Ara...", "Search...", "بحث..."), fontSize = 12.sp) },
+                        placeholder = { Text(lang.pick("Ara...", "Search...", "بحث...", "Поиск..."), fontSize = 12.sp) },
                         shape = RoundedCornerShape(12.dp)
                     )
                 }
@@ -426,7 +448,8 @@ private fun BenchmarkPanel(
                         lang.pick(
                             "Yeterli yanıt yok. Ağ, TLS 853 bağlantılarını engelliyor olabilir.",
                             "Insufficient replies. Your network may block TLS port 853.",
-                            "لا توجد ردود كافية. قد تحظر شبكتك منفذ TLS 853."
+                            "لا توجد ردود كافية. قد تحظر شبكتك منفذ TLS 853.",
+                            "Недостаточно ответов. Возможно, сеть блокирует порт TLS 853."
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
@@ -451,14 +474,14 @@ private fun BenchmarkPanel(
                         scores[server]?.let { score ->
                             val t = score.times
                             Text(
-                                (score.median?.let { lang.pick("Ortanca", "Median", "الوسيط") + " $it ms" }
-                                    ?: lang.pick("Yetersiz yanıt", "Insufficient replies", "ردود غير كافية")) + " · " + t.size + "/5",
+                                (score.median?.let { lang.pick("Ortanca", "Median", "الوسيط", "Медиана") + " $it ms" }
+                                    ?: lang.pick("Yetersiz yanıt", "Insufficient replies", "ردود غير كافية", "Мало ответов")) + " · " + t.size + "/5",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             if (t.isNotEmpty()) {
                                 Text(
-                                    lang.pick("Min / Ort / Maks", "Min / Avg / Max", "أدنى / متوسط / أقصى") +
+                                    lang.pick("Min / Ort / Maks", "Min / Avg / Max", "أدنى / متوسط / أقصى", "Мин / Сред / Макс") +
                                         "  " + t.min() + " / " + t.average().toInt() + " / " + t.max() + " ms",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontSize = 10.sp
@@ -475,19 +498,20 @@ private fun BenchmarkPanel(
                                     lang.pick(
                                         "Sieve DNS ayarlandı: ${server.name}",
                                         "Sieve DNS set: ${server.name}",
-                                        "تم تعيين DNS في Sieve: ${server.name}"
+                                        "تم تعيين DNS في Sieve: ${server.name}",
+                                        "DNS в Sieve задан: ${server.name}"
                                     ),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            Text(lang.pick("Sieve'e Uygula", "Use in Sieve", "تطبيق"), fontSize = 11.sp)
+                            Text(lang.pick("Sieve'e Uygula", "Use in Sieve", "تطبيق", "В Sieve"), fontSize = 11.sp)
                         }
                         IconButton({ copyDns(ctx, server.host, lang) }, modifier = Modifier.size(32.dp)) {
                             Icon(
                                 Icons.Rounded.ContentCopy,
-                                lang.pick("Kopyala ve ayarları aç", "Copy and open settings", "نسخ وفتح الإعدادات") + " · " + server.name,
+                                lang.pick("Kopyala ve ayarları aç", "Copy and open settings", "نسخ وفتح الإعدادات", "Копировать и открыть настройки") + " · " + server.name,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -523,7 +547,8 @@ private fun SpeedPanel(lang: AppLang, note: String) {
                     lang.pick(
                         "Seçtiğin site IP adresini görür. Test otomatik başlayabilir ve yüksek miktarda mobil veri kullanabilir.",
                         "Your chosen site sees your IP. Tests may start automatically and use substantial mobile data.",
-                        "يرى الموقع المختار عنوان IP الخاص بك. قد يبدأ الاختبار تلقائياً ويستهلك بيانات جوال عالية."
+                        "يرى الموقع المختار عنوان IP الخاص بك. قد يبدأ الاختبار تلقائياً ويستهلك بيانات جوال عالية.",
+                        "Выбранный сайт видит ваш IP. Тест может начаться автоматически и израсходовать много мобильного трафика."
                     ),
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -534,14 +559,15 @@ private fun SpeedPanel(lang: AppLang, note: String) {
         }
     } else {
         TextButton({ host = null }) {
-            Text(lang.pick("‹ Site seç", "‹ Choose site", "‹ اختر موقعاً") + "   ·   $site")
+            Text(lang.pick("‹ Site seç", "‹ Choose site", "‹ اختر موقعاً", "‹ Выбрать сайт") + "   ·   $site")
         }
         if (failed) {
             Text(
                 lang.pick(
                     "Site yüklenemedi. Başka bir test seç.",
                     "Site unavailable. Choose another test.",
-                    "تعذر تحميل الموقع. اختر اختباراً آخر."
+                    "تعذر تحميل الموقع. اختر اختباراً آخر.",
+                    "Сайт недоступен. Выберите другой тест."
                 )
             )
         } else AndroidView(factory = { context ->

@@ -151,6 +151,66 @@ pub(crate) fn current_network() -> Network {
     Network::Unknown
 }
 
+#[cfg(windows)]
+pub fn current_wifi_ssid() -> Option<String> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::NetworkManagement::WiFi::*;
+    unsafe {
+        let mut client = HANDLE::default();
+        let mut version = 0;
+        if WlanOpenHandle(2, None, &mut version, &mut client) != 0 {
+            return None;
+        }
+        let mut list_ptr: *mut WLAN_INTERFACE_INFO_LIST = std::ptr::null_mut();
+        let mut found: Option<String> = None;
+        if WlanEnumInterfaces(client, None, &mut list_ptr) == 0 && !list_ptr.is_null() {
+            let count = (*list_ptr).dwNumberOfItems as usize;
+            let items_ptr = std::ptr::addr_of!((*list_ptr).InterfaceInfo) as *const WLAN_INTERFACE_INFO;
+            for i in 0..count {
+                let info = &*items_ptr.add(i);
+                let mut size = 0u32;
+                let mut data = std::ptr::null_mut();
+                if WlanQueryInterface(
+                    client,
+                    &info.InterfaceGuid,
+                    wlan_intf_opcode_current_connection,
+                    None,
+                    &mut size,
+                    &mut data,
+                    None,
+                ) == 0
+                    && !data.is_null()
+                {
+                    if size as usize >= std::mem::size_of::<WLAN_CONNECTION_ATTRIBUTES>() {
+                        let attrs = &*data.cast::<WLAN_CONNECTION_ATTRIBUTES>();
+                        if attrs.isState == wlan_interface_state_connected {
+                            let ssid = &attrs.wlanAssociationAttributes.dot11Ssid;
+                            if let Some(bytes) = ssid.ucSSID.get(..ssid.uSSIDLength as usize) {
+                                let s = String::from_utf8_lossy(bytes).trim().to_string();
+                                if !s.is_empty() {
+                                    found = Some(s);
+                                }
+                            }
+                        }
+                    }
+                    WlanFreeMemory(data);
+                    if found.is_some() {
+                        break;
+                    }
+                }
+            }
+            WlanFreeMemory(list_ptr.cast());
+        }
+        WlanCloseHandle(client, None);
+        found
+    }
+}
+
+#[cfg(not(windows))]
+pub fn current_wifi_ssid() -> Option<String> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

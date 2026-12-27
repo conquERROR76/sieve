@@ -249,3 +249,49 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeClearLogs(
 ) {
     engine().clear_logs();
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeScanMissingCdnsJson(
+    env: JNIEnv,
+    _class: JClass,
+    window_secs: jint,
+) -> jstring {
+    let eng = Arc::clone(engine());
+    let secs = window_secs.clamp(10, 120) as u64;
+    let result = runtime().block_on(async move { eng.scan_missing_cdns(secs).await });
+    let json = serde_json::to_string(&result).unwrap_or_else(|_| "[]".into());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeGetStrategiesJson(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let map = engine().get_learned_strategies();
+    let json = serde_json::to_string(&map).unwrap_or_else(|_| "{}".into());
+    to_jstring(&env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeResetStrategy(
+    mut env: JNIEnv,
+    _class: JClass,
+    domain: JString,
+) -> jboolean {
+    let d = jstr_to_string(&mut env, domain);
+    if engine().reset_strategy(&d) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeResetAllStrategies(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    engine().reset_all_strategies();
+    JNI_TRUE
+}

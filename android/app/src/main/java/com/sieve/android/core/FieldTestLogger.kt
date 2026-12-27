@@ -31,8 +31,9 @@ data class DailyLogFileInfo(
 )
 
 // Archive only structured diagnostics. Raw engine messages may contain private traffic.
+// Disabled for stable v1.0.0 release (kept as no-op on disk per project policy).
 object FieldTestLogger {
-    val isEnabled: Boolean = BuildConfig.FIELD_TEST_LOGS
+    val isEnabled: Boolean = false
 
     private const val LOG_DIR_NAME = "field_logs"
     private const val META_PREF = "sieve_field_log_meta"

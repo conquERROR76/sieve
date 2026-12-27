@@ -869,6 +869,64 @@
   .modal-msg { font-size: 12.5px; color: var(--muted); line-height: 1.55; margin-bottom: 18px; }
   .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
+  /* Searchable Glossary Modal */
+  .glossary-modal-box {
+    width: min(680px, 94vw); max-height: 82vh; background: var(--card); border: 1px solid var(--border-bright);
+    border-radius: 14px; padding: 18px 20px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .glossary-list {
+    overflow-y: auto; max-height: 58vh; display: flex; flex-direction: column; gap: 6px; padding-right: 4px;
+  }
+  .glossary-item {
+    background: var(--input); border: 1px solid var(--border); border-radius: 9px; padding: 9px 12px;
+  }
+  .glossary-term { font-size: 12.5px; font-weight: 700; color: var(--accent); margin-bottom: 3px; }
+  .glossary-def { font-size: 12px; color: var(--text); line-height: 1.45; opacity: 0.92; }
+
+  /* 7-Day Daily Stats Mini Chart */
+  .daily-chart {
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px;
+    align-items: end; height: 112px; padding: 10px 8px 4px; background: var(--input);
+    border: 1px solid var(--border); border-radius: 10px;
+  }
+  .daily-col { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+  .daily-bars { display: flex; align-items: flex-end; gap: 3px; height: 74px; width: 100%; justify-content: center; }
+  .daily-bar { width: 11px; min-height: 3px; border-radius: 4px 4px 1px 1px; transition: height .25s ease; }
+  .daily-bar.bypass { background: var(--accent); }
+  .daily-bar.ads { background: var(--green); }
+  .daily-day { font-size: 10px; font-family: var(--mono); color: var(--muted); white-space: nowrap; }
+  .daily-legend { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--muted); }
+  .daily-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+
+  /* AdBlock Custom Rules Grid */
+  .adblock-rules-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+    margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+  }
+  @media (max-width: 820px) { .adblock-rules-grid { grid-template-columns: 1fr; } }
+
+  /* DNS Benchmark & Audit Panels */
+  .bench-scroll { max-height: 310px; overflow-y: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--input); }
+  .bench-scroll .data-table th { position: sticky; top: 0; background: var(--card); z-index: 2; }
+  .audit-box { margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: var(--input); border: 1px solid var(--border); display: none; flex-direction: column; gap: 8px; }
+  .audit-box.show { display: flex; }
+
+  /* Arabic RTL Support */
+  html[dir="rtl"] body { direction: rtl; }
+  html[dir="rtl"] .custom-titlebar { padding-left: 0; padding-right: 12px; }
+  html[dir="rtl"] .sidebar { border-right: none; border-left: 1px solid var(--border); }
+  html[dir="rtl"] .nav-btn { text-align: right; }
+  html[dir="rtl"] .bmac-led { text-align: right; }
+  html[dir="rtl"] .data-table th,
+  html[dir="rtl"] #historyPanel td,
+  html[dir="rtl"] #historyPanel th { text-align: right; }
+  html[dir="rtl"] .toast { right: auto; left: 20px; }
+  html[dir="rtl"] .gsb-bar .row,
+  html[dir="rtl"] .gsb-options .btn { margin-left: 0; margin-right: auto; }
+  html[dir="rtl"] .daily-dot { margin-right: 0; margin-left: 4px; }
+  html[dir="rtl"] .glossary-list { padding-right: 0; padding-left: 4px; }
+
   @media (min-width: 1320px) {
     .content { padding: 24px 32px 32px; }
     .topbar { padding: 0 32px; }
@@ -905,8 +963,11 @@
     <div class="tb-status-wrap">
       <span class="pill" id="statusPill">Servis kontrol ediliyor…</span>
     </div>
-    <button class="tb-lang" id="langToggleBtn" type="button" title="Dil değiştir / Switch language (Türkçe · English)" aria-label="Language">
-      <span id="langOptTr">TR</span><span class="lang-dim">/</span><span id="langOptEn" class="lang-dim">EN</span>
+    <button class="tb-btn settings" id="glossaryBtn" type="button" title="Terimler Sözlüğü" aria-label="Terimler Sözlüğü">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+    </button>
+    <button class="tb-lang" id="langToggleBtn" type="button" title="Dil değiştir / Switch language (TR · EN · AR · RU)" aria-label="Language">
+      <span id="langToggleLabel">TR</span>
     </button>
     <button class="tb-btn settings" id="settingsNavBtn" data-tab="system" type="button" title="Ayarlar · Sistem &amp; Kalkan" aria-label="Ayarlar">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -939,7 +1000,7 @@
       <div class="brand-text-col">
         <div class="brand-name-row">
           <div class="brand-title">Sieve</div>
-          <span class="brand-ver" id="brandSub">v1.1</span>
+          <span class="brand-ver" id="brandSub">v1.0.0</span>
         </div>
         <div class="brand-slogan">Gürültüyü süz, İnterneti özgürleştir.</div>
       </div>
@@ -1138,6 +1199,20 @@
           </div>
         </div>
 
+        <div class="card" id="dailyStatsCard">
+          <div class="card-title">
+            <span>7 Günlük Özet İstatistik</span>
+            <div class="row">
+              <div class="daily-legend">
+                <span><span class="daily-dot" style="background:var(--accent);"></span><span id="dailyBypassTotal">Aşılan: 0</span></span>
+                <span><span class="daily-dot" style="background:var(--green);"></span><span id="dailyAdsTotal">Reklam: 0</span></span>
+              </div>
+              <button class="btn sm" id="refreshDailyStatsBtn" type="button">Yenile</button>
+            </div>
+          </div>
+          <div class="daily-chart" id="dailyStatsChart"></div>
+        </div>
+
         <div class="grid-3">
           <div class="card">
             <div class="card-title">Çalışma Modu</div>
@@ -1212,6 +1287,24 @@
               <input type="checkbox" id="adBlockToggle">
               <span class="slider"></span>
             </label>
+          </div>
+          <div class="adblock-rules-grid">
+            <div>
+              <div class="card-sub" style="margin-bottom:6px; font-weight:600; color:var(--text);">Beyaz Liste (İzin Verilen Siteler)</div>
+              <div class="row-nowrap" style="margin-bottom:6px;">
+                <input type="text" id="adblockWhitelistInput" class="mono" placeholder="Örn: example.com">
+                <button class="btn sm" id="addAdblockWhitelistBtn" type="button">Ekle</button>
+              </div>
+              <div class="chip-list" id="adblockWhitelistChips"></div>
+            </div>
+            <div>
+              <div class="card-sub" style="margin-bottom:6px; font-weight:600; color:var(--text);">Özel Engelleme Listesi</div>
+              <div class="row-nowrap" style="margin-bottom:6px;">
+                <input type="text" id="adblockBlockInput" class="mono" placeholder="Örn: ads.example.com">
+                <button class="btn sm" id="addAdblockBlockBtn" type="button">Ekle</button>
+              </div>
+              <div class="chip-list" id="adblockBlockChips"></div>
+            </div>
           </div>
         </div>
 
@@ -1563,6 +1656,66 @@
           </div>
         </div>
 
+        <div class="card" id="dnsBenchCard">
+          <div class="card-title">
+            <span>27 DNS Hız Testi (DoT :853)</span>
+            <button class="btn primary sm" id="benchmarkDnsBtn" type="button">27 DNS Hız Testi</button>
+          </div>
+          <div class="card-sub" id="dnsBenchStatus">27 küresel DNS sağlayıcısını TLS (:853) üzerinden ölçer; en hızlısını tek tıkla uygulayabilirsiniz.</div>
+          <div class="bench-scroll" id="dnsBenchWrap" style="display:none;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Sağlayıcı</th>
+                  <th>Kategori</th>
+                  <th>Ortanca</th>
+                  <th>Min / Maks</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="dnsBenchBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="dnsLeakCard">
+          <div class="card-title">
+            <span>Yerel DNS Sızıntı Testi (DNS Leak Test)</span>
+            <div class="row">
+              <button class="btn sm" id="dnsLeakStdBtn" type="button">Standart (6)</button>
+              <button class="btn primary sm" id="dnsLeakExtBtn" type="button">Geniş (24)</button>
+            </div>
+          </div>
+          <div class="card-sub">Sistem DNS sorgularınızın hangi DNS sunucularına ulaştığını ve ISS sızıntısı olup olmadığını kontrol eder.</div>
+          <div class="audit-box" id="dnsLeakResult"></div>
+        </div>
+
+        <div class="card" id="wifiAuditCard">
+          <div class="card-title">
+            <span>Halka Açık Wi-Fi Güvenlik Denetimi &amp; Güvenilir Ağlar</span>
+            <button class="btn primary sm" id="wifiAuditBtn" type="button">Wi-Fi Güvenlik Denetimi</button>
+          </div>
+          <div class="row-between" style="padding:8px 10px; border-radius:9px; background:var(--input); border:1px solid var(--border); margin-bottom:8px;">
+            <div>
+              <div style="font-weight:600; font-size:12.5px;">Halka Açık Wi-Fi Kalkanı</div>
+              <div class="card-sub">Güvenilmeyen kafe/otel/ortak Wi-Fi ağlarında DNS müdahalesi ve TLS MITM riskine karşı ek koruma sağlar.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="publicWifiShieldToggle">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="audit-box" id="wifiAuditResult"></div>
+          <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+            <div class="card-sub" style="margin-bottom:6px; font-weight:600; color:var(--text);">Güvenilir Wi-Fi Ağları (SSID)</div>
+            <div class="row-nowrap" style="margin-bottom:6px;">
+              <input type="text" id="trustedSsidInput" placeholder="Örn: EvWiFi_5G">
+              <button class="btn sm" id="addTrustedSsidBtn" type="button">Ekle</button>
+            </div>
+            <div class="chip-list" id="trustedSsidChips"></div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-title">
             <span>Uygulama Bazlı Canlı Trafik &amp; .exe Hariç Tutma Kalkanı</span>
@@ -1630,7 +1783,7 @@
       <!-- TAB 5: SYSTEM & SHIELD -->
       <section class="view" id="view-system">
         <div class="card">
-          <div class="card-title"><span>İmzalı güncellemeler</span><span id="updateBuild" class="pill">v1</span></div>
+          <div class="card-title"><span>İmzalı güncellemeler</span><span id="updateBuild" class="pill">v1.0.0</span></div>
           <div class="card-sub">GitHub Releases üzerinden yeni derlemeyi bulur. İmza ve dosya özeti doğrulanınca kurulumu sen başlatırsın.</div>
           <div class="row update-controls">
             <input id="updateRepo" type="text" maxlength="240" placeholder="https://github.com/kullanıcı/depo" aria-label="Sieve GitHub deposu">
@@ -1649,6 +1802,8 @@
               <select id="langSelect">
                 <option value="tr">Türkçe</option>
                 <option value="en">English</option>
+                <option value="ar">العربية (RTL)</option>
+                <option value="ru">Русский</option>
               </select>
             </div>
             <div>
@@ -1805,7 +1960,7 @@
         <div class="card">
           <div class="card-title"><span>Güvenlik, Kurtarma ve Açık Kaynak Şeffaflığı</span></div>
           <div class="card-sub" style="margin-bottom:12px; line-height:1.55;">
-            Sieve v1 çalışma zamanında sıfır <span class="mono">netsh.exe</span> / <span class="mono">schtasks.exe</span> / <span class="mono">powershell.exe</span> çağırır; tüm DNS, Firewall ve servis işlemleri doğrudan yerleşik Windows Win32/COM API'leriyle yapılır. Kapanışta <span class="mono">PRESHUTDOWN</span> kancası DNS ve PAC ayarlarını kesin geri yükler.
+            Sieve v1.0.0 çalışma zamanında sıfır <span class="mono">netsh.exe</span> / <span class="mono">schtasks.exe</span> / <span class="mono">powershell.exe</span> çağırır; tüm DNS, Firewall ve servis işlemleri doğrudan yerleşik Windows Win32/COM API'leriyle yapılır. Kapanışta <span class="mono">PRESHUTDOWN</span> kancası DNS ve PAC ayarlarını kesin geri yükler.
           </div>
           <div class="row">
             <button class="btn warn" id="flushDnsBtn">DNS Önbelleğini Temizle</button>
@@ -1848,6 +2003,20 @@
       <button class="btn" id="confirmCancelBtn" type="button">Vazgeç</button>
       <button class="btn primary" id="confirmOkBtn" type="button">Onayla</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="glossaryModal" role="dialog" aria-modal="true">
+  <div class="glossary-modal-box">
+    <div class="row-between">
+      <div class="row">
+        <div class="modal-title" id="glossaryTitle" style="margin-bottom:0;">Terimler Sözlüğü</div>
+        <span class="pill blue" id="glossaryCount">42</span>
+      </div>
+      <button class="prep-close" id="glossaryCloseBtn" type="button" title="Kapat">×</button>
+    </div>
+    <input type="text" id="glossarySearchInput" placeholder="Terim veya açıklama ara (ör: DPI, SNI, DoH, MITM, PAC)…">
+    <div class="glossary-list" id="glossaryList"></div>
   </div>
 </div>
 
@@ -1909,14 +2078,29 @@ const ISP_LABELS_EN = {
   gsb_wifi: "GSBWIFI (Dormitory Wi-Fi)"
 };
 
+const SUPPORTED_LANGS = ["tr", "en", "ar", "ru"];
+function normalizeLang(v) {
+  const s = String(v || "").toLowerCase();
+  return SUPPORTED_LANGS.includes(s) ? s : "tr";
+}
 let currentLang = (() => {
-  try { return localStorage.getItem("sieve_lang") === "en" ? "en" : "tr"; } catch { return "tr"; }
+  try { return normalizeLang(localStorage.getItem("sieve_lang")); } catch { return "tr"; }
 })();
 function isEn() { return currentLang === "en"; }
-function L(tr, en) { return isEn() ? en : tr; }
-function locale() { return isEn() ? "en-US" : "tr-TR"; }
+function L(tr, en, ar = null, ru = null) {
+  if (currentLang === "tr") return tr;
+  if (currentLang === "ar") return ar || en;
+  if (currentLang === "ru") return ru || en;
+  return en;
+}
+function locale() {
+  if (currentLang === "en") return "en-US";
+  if (currentLang === "ar") return "ar-SA";
+  if (currentLang === "ru") return "ru-RU";
+  return "tr-TR";
+}
 function ispLabel(key) {
-  return isEn() ? (ISP_LABELS_EN[key] || ISP_LABELS[key] || key) : (ISP_LABELS[key] || key);
+  return currentLang === "tr" ? (ISP_LABELS[key] || key) : (ISP_LABELS_EN[key] || ISP_LABELS[key] || key);
 }
 
 const PROFILE_EN = {
@@ -1929,6 +2113,79 @@ const PROFILE_EN = {
   dev_archive: { name: "Developer & Archive", category: "Community Pack", description: "Archive.org, Wikipedia, Medium, Wikimedia" },
   tr_social_crisis: { name: "Social Media Crisis Pack", category: "Crisis & Social Media", description: "Instagram, YouTube, WhatsApp, Ekşi Sözlük, X, TikTok & Telegram access/throttling protection" }
 };
+const PROFILE_AR = {
+  discord: { name: "Discord", category: "الدردشة والألعاب", description: "تطبيق سطح المكتب والويب وCDN والوسائط (*.discord.com)" },
+  roblox: { name: "Roblox", category: "الدردشة والألعاب", description: "الويب والعميل وAPI والمصادقة (*.roblox.com)" },
+  mediafire: { name: "MediaFire", category: "مشاركة الملفات", description: "الموقع الرئيسي وخوادم التنزيل (*.mediafire.com)" },
+  gofile: { name: "GoFile", category: "مشاركة الملفات", description: "الموقع الرئيسي وAPI وخوادم التخزين (*.gofile.io)" },
+  file_share: { name: "مشاركة الملفات والنصوص", category: "حزمة المجتمع", description: "Pastebin وImgur وPixeldrain وMEGA والخدمات المحجوبة" },
+  social_media: { name: "التواصل والوسائط", category: "حزمة المجتمع", description: "Wattpad وSoundCloud وReddit وTelegram Web" },
+  dev_archive: { name: "المطورون والأرشيف", category: "حزمة المجتمع", description: "Archive.org وWikipedia وMedium وWikimedia" },
+  tr_social_crisis: { name: "حزمة طوارئ التواصل الاجتماعي", category: "الطوارئ والتواصل", description: "حماية الوصول لـ Instagram وYouTube وWhatsApp وX وTikTok وTelegram" }
+};
+const PROFILE_RU = {
+  discord: { name: "Discord", category: "Чат и игры", description: "Приложение, веб, CDN, медиа и шлюз (*.discord.com)" },
+  roblox: { name: "Roblox", category: "Чат и игры", description: "Веб, клиент, API и авторизация (*.roblox.com)" },
+  mediafire: { name: "MediaFire", category: "Обмен файлами", description: "Основной сайт и серверы загрузки (*.mediafire.com)" },
+  gofile: { name: "GoFile", category: "Обмен файлами", description: "Основной сайт, API и хранилища (*.gofile.io)" },
+  file_share: { name: "Файлообменники", category: "Пакет сообщества", description: "Pastebin, Imgur, Pixeldrain, MEGA и другие сервисы" },
+  social_media: { name: "Соцсети и медиа", category: "Пакет сообщества", description: "Wattpad, SoundCloud, Reddit, Telegram Web" },
+  dev_archive: { name: "Разработка и архивы", category: "Пакет сообщества", description: "Archive.org, Wikipedia, Medium, Wikimedia" },
+  tr_social_crisis: { name: "Антикризисный пакет соцсетей", category: "Соцсети и доступ", description: "Доступ к Instagram, YouTube, WhatsApp, X, TikTok и Telegram" }
+};
+function profileLoc(id) {
+  if (currentLang === "en") return PROFILE_EN[id] || null;
+  if (currentLang === "ar") return PROFILE_AR[id] || PROFILE_EN[id] || null;
+  if (currentLang === "ru") return PROFILE_RU[id] || PROFILE_EN[id] || null;
+  return null;
+}
+
+const GLOSSARY_TERMS = [
+  { term: "AdBlock", tr: "Reklam ve takip alanlarına yapılan istekleri engeller.", en: "Blocks requests to advertising and tracking domains.", ar: "يحظر الطلبات الموجهة إلى نطاقات الإعلانات والتتبع.", ru: "Блокирует запросы к рекламным и трекинговым доменам." },
+  { term: "Alan adı / Domain", tr: "Bir sitenin okunabilir adı. Örneğin example.com.", en: "A readable website name such as example.com.", ar: "اسم الموقع القابل للقراءة مثل example.com.", ru: "Читаемое имя сайта, например example.com." },
+  { term: "Banka kalkanı", tr: "Hassas uygulamalara ayrı ağ kuralları uygular.", en: "Applies separate network rules to sensitive apps.", ar: "يطبق قواعد شبكة منفصلة للتطبيقات البنكية والحساسة.", ru: "Применяет отдельные сетевые правила для банковских и чувствительных приложений." },
+  { term: "Beyaz liste / Allowlist", tr: "Filtre dışında bıraktığın adresler.", en: "Addresses excluded from filtering.", ar: "العناوين المستثناة من الفلترة والحظر.", ru: "Адреса, исключённые из фильтрации и блокировки." },
+  { term: "Bypass", tr: "Bağlantıda uygulanan ağ kısıtlamasını aşma yöntemi.", en: "A method for working around network restrictions.", ar: "طريقة لتجاوز قيود الشبكة وفحص الحزم.", ru: "Метод обхода сетевых ограничений и фильтрации." },
+  { term: "Captive portal", tr: "İnternet erişimi öncesinde giriş isteyen ağ sayfası.", en: "A network login page shown before internet access.", ar: "صفحة تسجيل الدخول التي تظهر قبل الاتصال بالإنترنت.", ru: "Страница входа в сеть перед получением доступа в интернет." },
+  { term: "CDN", tr: "İçeriği yakın sunuculardan ileten dağıtım ağı.", en: "A network that delivers content from nearby servers.", ar: "شبكة توزيع محتوى تقدم البيانات من أقرب خادم.", ru: "Сеть доставки контента с ближайших серверов." },
+  { term: "ClientHello", tr: "Şifreli bağlantıyı başlatan ilk TLS mesajı.", en: "The initial message of a TLS connection.", ar: "الرسالة الأولى التي تبدأ اتصال TLS المشفر.", ru: "Первое сообщение, инициирующее зашифрованное TLS-соединение." },
+  { term: "DNS", tr: "Alan adını bağlantı için gereken IP adresine çevirir.", en: "Translates domain names into IP addresses.", ar: "يحول أسماء النطاقات إلى عناوين IP.", ru: "Преобразует доменные имена в IP-адреса." },
+  { term: "DNS sızıntısı / DNS leak", tr: "Sorguların beklediğin sağlayıcı dışında bir sunucuya gitmesi.", en: "Queries reaching a resolver outside the intended provider.", ar: "وصول استعلامات DNS إلى مزود غير المزود المحدد.", ru: "Утечка DNS-запросов на сторонний сервер вместо выбранного провайдера." },
+  { term: "DNS zehirlenmesi / Poisoning", tr: "Bir alan adı için yanıltıcı adres döndürülmesi.", en: "A misleading address returned for a domain.", ar: "إرجاع عنوان IP مزيف أو مضلل لنطاق معين.", ru: "Подмена IP-адреса, возвращаемого для домена." },
+  { term: "DoH", tr: "DNS sorgularını HTTPS üzerinden şifreli taşır.", en: "Sends encrypted DNS queries over HTTPS.", ar: "يرسل استعلامات DNS مشفرة عبر بروتوكول HTTPS.", ru: "Отправляет зашифрованные DNS-запросы поверх HTTPS." },
+  { term: "DoT / Özel DNS", tr: "TLS (:853) üzerinden şifreli DNS sorgusu gönderir.", en: "DNS over TLS (:853) for encrypted DNS resolution.", ar: "DNS مشفر عبر بروتوكول TLS على المنفذ 853.", ru: "Шифрованный DNS поверх TLS (порт 853)." },
+  { term: "DPI", tr: "Ağ paketlerinin içeriğini inceleyip sınıflandırma işlemi.", en: "Deep packet inspection classifies and filters network traffic.", ar: "الفحص العميق للحزم لتحليل وتقييد حركة الشبكة.", ru: "Глубокий анализ пакетов для классификации и фильтрации трафика." },
+  { term: "Eduroam", tr: "Öğrenciler ve araştırmacılar için ortak kablosuz ağ.", en: "A roaming wireless network for education and research.", ar: "شبكة واي فاي جامعية مشتركة للطلاب والباحثين.", ru: "Международная беспроводная сеть для вузов и исследователей." },
+  { term: "Gecikme / Ping", tr: "İstekle yanıt arasındaki süre. Milisaniye (ms) ile ölçülür.", en: "Time between a request and response in milliseconds.", ar: "الزمن بين الطلب والاستجابة ويُقاس بالملي ثانية (ms).", ru: "Время между запросом и ответом в миллисекундах (мс)." },
+  { term: "Hotspot", tr: "Bilgisayarın veya telefonun internetini başka cihazlarla paylaşması.", en: "Sharing your internet connection with other devices.", ar: "مشاركة الاتصال بالإنترنت مع الأجهزة الأخرى كنقطة اتصال.", ru: "Раздача интернет-соединения другим устройствам." },
+  { term: "HTTP / HTTPS", tr: "Web verisi taşıyan protokoller. HTTPS aktarımı şifreler.", en: "Web protocols. HTTPS encrypts data in transit.", ar: "بروتوكولات الويب؛ يقوم HTTPS بتشفير البيانات أثناء النقل.", ru: "Веб-протоколы; HTTPS шифрует передаваемые данные." },
+  { term: "IP / IPv4 / IPv6", tr: "Cihazın ağdaki adresi. IPv4 ve IPv6 iki farklı adres biçimidir.", en: "A network address. IPv4 and IPv6 are two address formats.", ar: "عنوان الجهاز على الشبكة بصيغتَي IPv4 و IPv6.", ru: "Сетевой адрес устройства в формате IPv4 или IPv6." },
+  { term: "ISS / ISP", tr: "İnternet bağlantını sağlayan şirket.", en: "The company providing your internet connection.", ar: "شركة مزود خدمة الإنترنت.", ru: "Интернет-провайдер, предоставляющий доступ к сети." },
+  { term: "Jitter", tr: "Ardışık gecikme ölçümleri arasındaki değişim.", en: "Variation between successive latency measurements.", ar: "التفاوت بين قياسات زمن الاستجابة المتتالية.", ru: "Колебание задержки между последовательными пакетами." },
+  { term: "KYK / GSBWiFi", tr: "Öğrenci yurtlarında kullanılan ağa özel profil.", en: "Network profile for Turkish student dormitories.", ar: "ملف شبكة مخصص لسكن الطلاب (KYK / GSBWiFi).", ru: "Сетевой профиль для студенческих общежитий (KYK / GSBWiFi)." },
+  { term: "LAN", tr: "Aynı ev veya iş yerindeki cihazların yerel ağı.", en: "Local network connecting devices at a home or workplace.", ar: "الشبكة المحلية التي تربط الأجهزة في نفس المكان.", ru: "Локальная сеть устройств дома или в офисе." },
+  { term: "Log", tr: "Hata ayıklamak için tutulan zaman damgalı olay kaydı.", en: "Timestamped events for troubleshooting.", ar: "سجل أحداث مؤقت للمساعدة في تتبع الأخطاء.", ru: "Журнал событий с отметками времени для диагностики." },
+  { term: "Mbps", tr: "Saniyede aktarılan megabit miktarı.", en: "Megabits transferred per second.", ar: "معدل نقل البيانات بالميجابت في الثانية.", ru: "Мегабит в секунду — единица скорости передачи данных." },
+  { term: "MITM", tr: "Bağlantının iki ucu arasına üçüncü tarafın girmesi.", en: "Interception by a third party between endpoints.", ar: "هجوم الوسيط باعتراض الاتصال بين الطرفين.", ru: "Атака «человек посередине» — перехват трафика между узлами." },
+  { term: "OOB (Out-of-Band)", tr: "DPI'ı şaşırtmak için TCP acil bayt kullanan gelişmiş aşma tekniği.", en: "Advanced bypass technique using TCP out-of-band data to evade DPI.", ar: "تقنية متقدمة تستخدم بيانات TCP خارج النطاق لتجاوز الفحص العميق.", ru: "Техника обхода DPI с использованием внеполосных (OOB) данных TCP." },
+  { term: "Ortanca / Median", tr: "Sıralı ölçümlerin ortasındaki değer. Tek bir aşırı gecikmeden az etkilenir.", en: "Middle of sorted samples, less affected by outliers.", ar: "القيمة الوسطى للقياسات، أقل تأثراً بالقيم الشاذة.", ru: "Медиана — среднее значение выборки, устойчивое к выбросам." },
+  { term: "PAC (Proxy Auto-Config)", tr: "Hangi sitelerin proxy'den hangilerinin doğrudan gideceğini belirleyen betik.", en: "Script telling browsers which sites use a proxy and which connect directly.", ar: "ملف تلقائي يحدد للمتصفح المواقع التي تمر عبر البروكسي أو مباشرة.", ru: "Скрипт автонастройки прокси, распределяющий трафик браузера." },
+  { term: "Paket / Pack", tr: "Bir hizmete ait alan adlarını birlikte yöneten kural grubu.", en: "A group of domain rules for a service.", ar: "مجموعة قواعد نطاقات مخصصة لخدمة معينة.", ru: "Набор правил доменов для определённого сервиса." },
+  { term: "Port", tr: "Bir ağ hizmetinin numaralı bağlantı noktası.", en: "A numbered endpoint for a network service.", ar: "منفذ رقمي لخدمة معينة على الشبكة.", ru: "Числовой порт сетевой службы." },
+  { term: "Proxy / SOCKS5", tr: "Trafiği ileten aracı sunucu. SOCKS5 bir vekil sunucu protokolüdür.", en: "An intermediary forwarding traffic. SOCKS5 is a proxy protocol.", ar: "خادم وسيط لتمرير الاتصال، وSOCKS5 هو أحد بروتوكولاته.", ru: "Промежуточный сервер для передачи трафика; SOCKS5 — протокол прокси." },
+  { term: "QUIC", tr: "UDP üzerinden çalışan, HTTP/3 tarafından kullanılan aktarım protokolü.", en: "UDP-based transport used by HTTP/3.", ar: "بروتوكول نقل يعتمد على UDP ويستخدمه HTTP/3.", ru: "Транспортный протокол поверх UDP, используемый в HTTP/3." },
+  { term: "SNI", tr: "TLS bağlantısında istenen sunucu adını belirten alan.", en: "A TLS field identifying the requested server name.", ar: "حقل في TLS يحدد اسم الخادم المطلوب الاتصال به.", ru: "Поле TLS, указывающее имя запрашиваемого сервера." },
+  { term: "Split-DNS", tr: "Kurumsal veya yerel ağ uzantılarını yerel DHCP DNS sunucusuna yönlendirir.", en: "Routes local or corporate suffixes to your local DHCP DNS server.", ar: "يوجه نطاقات الشبكة المحلية أو المؤسسية إلى خادم DNS المحلي.", ru: "Направляет локальные и корпоративные домены на локальный DHCP DNS." },
+  { term: "SSID", tr: "Kablosuz ağın görünen adı.", en: "The displayed name of a wireless network.", ar: "الاسم الظاهر لشبكة الواي فاي.", ru: "Отображаемое имя беспроводной сети Wi-Fi." },
+  { term: "TCP / UDP", tr: "TCP sıralı teslim sağlar. UDP paketleri teslim garantisi olmadan gönderir.", en: "TCP delivers in order. UDP sends datagrams without guaranteed delivery.", ar: "يوفر TCP تسليماً مرتباً بينما يرسل UDP الحزم بسرعة دون ضمان.", ru: "TCP гарантирует порядок доставки, UDP отправляет пакеты без гарантии." },
+  { term: "TLS", tr: "Bağlantıyı şifreleyip sunucu kimliğini doğrulayan protokol.", en: "Protocol for encryption and server authentication.", ar: "بروتوكول لتشفير الاتصال والتحقق من هوية الخادم.", ru: "Протокол шифрования соединения и проверки подлинности сервера." },
+  { term: "TUN", tr: "Uygulamanın IP paketlerini aldığı sanal ağ arayüzü.", en: "A virtual interface that receives IP packets.", ar: "واجهة شبكة افتراضية يستقبل عبرها التطبيق حزم IP.", ru: "Виртуальный сетевой интерфейс для перехвата IP-пакетов." },
+  { term: "UPnP", tr: "Modemde port yönlendirmeyi otomatik açmaya yarayan yerel ağ protokolü.", en: "Local network protocol that automatically opens port forwarding on routers.", ar: "بروتوكول شبكة محلية يفتح توجيه المنافذ تلقائياً على الراوتر.", ru: "Протокол автоматического проброса портов на маршрутизаторе." },
+  { term: "Upstream / Tünel", tr: "Bağlantının iletildiği üst sunucu veya taşıma yolu.", en: "The next server or tunnel carrying a connection.", ar: "الخادم الأعلى أو النفق الذي يتم تمرير الاتصال عبره.", ru: "Вышестоящий сервер или туннель для перенаправления трафика." },
+  { term: "Virtual LAN (Sanal LAN)", tr: "Sürücü kurmadan arkadaşlarla şifreli yerel ağ oyun odası kurma özelliği.", en: "Driverless encrypted virtual LAN game rooms with friends.", ar: "غرف ألعاب شبكة محلية مشفرة بدون تثبيت تعريفات نظام.", ru: "Шифрованные виртуальные LAN-комнаты для игр без установки драйверов." },
+  { term: "VLESS", tr: "Bir uzak proxy sunucusuna bağlanma protokolü.", en: "A protocol for connecting to a remote proxy.", ar: "بروتوكول للاتصال بخادم بروكسي بعيد.", ru: "Протокол подключения к удалённому прокси-серверу." },
+  { term: "VPN", tr: "Trafiği sanal bir ağ arayüzüne yönlendirir. Yerel VPN genel IP adresini değiştirmez.", en: "Routes traffic through a virtual interface. Local VPN alone does not change your public IP.", ar: "يوجّه الاتصال عبر واجهة افتراضية، ولا يغير الـ VPN المحلي عنوان IP العام.", ru: "Направляет трафик через виртуальный интерфейс; локальный VPN не меняет внешний IP." }
+];
 
 const EN_STATIC = {
   "Gürültüyü süz, İnterneti özgürleştir.": "Filter the noise, free the internet.",
@@ -2172,7 +2429,311 @@ const EN_STATIC = {
   "3. Strateji": "3. Strategy",
   "4. Bağlantı": "4. Connection",
   "Onay": "Confirm",
-  "Onayla": "Confirm"
+  "Onayla": "Confirm",
+  "Terimler Sözlüğü": "Glossary",
+  "Terim veya açıklama ara (ör: DPI, SNI, DoH, MITM, PAC)…": "Search term or description (e.g. DPI, SNI, DoH, MITM, PAC)…",
+  "7 Günlük Özet İstatistik": "7-Day Summary Stats",
+  "Beyaz Liste (İzin Verilen Siteler)": "Whitelist (Allowed Domains)",
+  "Özel Engelleme Listesi": "Custom Blocklist",
+  "Örn: example.com": "e.g. example.com",
+  "Örn: ads.example.com": "e.g. ads.example.com",
+  "27 DNS Hız Testi (DoT :853)": "27 DNS Speed Test (DoT :853)",
+  "27 DNS Hız Testi": "27 DNS Speed Test",
+  "27 küresel DNS sağlayıcısını TLS (:853) üzerinden ölçer; en hızlısını tek tıkla uygulayabilirsiniz.": "Benchmarks 27 global DNS providers over TLS (:853); apply the fastest in one click.",
+  "Sağlayıcı": "Provider",
+  "Kategori": "Category",
+  "Ortanca": "Median",
+  "Min / Maks": "Min / Max",
+  "Yerel DNS Sızıntı Testi (DNS Leak Test)": "Local DNS Leak Test",
+  "Standart (6)": "Standard (6)",
+  "Geniş (24)": "Extended (24)",
+  "Sistem DNS sorgularınızın hangi DNS sunucularına ulaştığını ve ISS sızıntısı olup olmadığını kontrol eder.": "Checks which DNS resolvers receive your system queries and detects ISP DNS leaks.",
+  "Halka Açık Wi-Fi Güvenlik Denetimi & Güvenilir Ağlar": "Public Wi-Fi Security Audit & Trusted Networks",
+  "Wi-Fi Güvenlik Denetimi": "Run Wi-Fi Security Audit",
+  "Halka Açık Wi-Fi Kalkanı": "Public Wi-Fi Shield",
+  "Güvenilmeyen kafe/otel/ortak Wi-Fi ağlarında DNS müdahalesi ve TLS MITM riskine karşı ek koruma sağlar.": "Adds extra protection against DNS hijacking and TLS MITM on untrusted cafe/hotel/public Wi-Fi.",
+  "Güvenilir Wi-Fi Ağları (SSID)": "Trusted Wi-Fi Networks (SSID)",
+  "Örn: EvWiFi_5G": "e.g. HomeWiFi_5G"
+};
+
+const AR_STATIC = {
+  "Gürültüyü süz, İnterneti özgürleştir.": "صفِّ الضوضاء، وحرّر الإنترنت.",
+  "· Gürültüyü süz, İnterneti özgürleştir.": "· صفِّ الضوضاء، وحرّر الإنترنت.",
+  "Servis kontrol ediliyor…": "جارٍ التحقق من الخدمة…",
+  "Terimler Sözlüğü": "قاموس المصطلحات",
+  "Terim veya açıklama ara (ör: DPI, SNI, DoH, MITM, PAC)…": "ابحث عن مصطلح أو شرح (مثل DPI, SNI, DoH, MITM)…",
+  "Ayarlar · Sistem & Kalkan": "الإعدادات · النظام والدرع",
+  "Ayarlar": "الإعدادات",
+  "Simge durumuna küçült": "تصغير",
+  "Ekranı kapla / Geri yükle": "تكبير / استعادة",
+  "Kapat": "إغلاق",
+  "Sieve'i Aç": "تشغيل Sieve",
+  "Sieve'i Kapat": "إيقاف Sieve",
+  "GSB Modu": "وضع GSB",
+  "Sanal LAN": "شبكة LAN",
+  "Oyun ›": "ألعاب ›",
+  "Paylaşım ›": "مشاركة ›",
+  "Ana Sayfa & Sağlık": "الرئيسية والصحة",
+  "Siteler & CDN": "المواقع وCDN",
+  "DNS & Şeffaflık": "DNS والشفافية",
+  "Öneri / Ulaş": "اقتراح / تواصل",
+  "Kahve Ismarla ✨": "ادعمنا بقهوة ✨",
+  "SieveService henüz kurulu veya çalışır değil. Tek tıkla hazırlayıp bağlanabilirsiniz.": "خدمة Sieve غير مثبّتة أو متوقفة. يمكنك الإعداد والاتصال بنقرة واحدة.",
+  "Tek Tıkla Hazırla & Bağlan": "إعداد واتصال بنقرة واحدة",
+  "Yeni Sieve güncellemesi hazır!": "تحديث جديد لـ Sieve جاهز!",
+  "Şimdi Güncelle": "حدّث الآن",
+  "Hızlı Başlangıç Sihirbazı": "معالج البدء السريع",
+  "Önerilen Kurulumu Uygula": "تطبيق الإعداد الموصى به",
+  "Sieve Koruması Kapalı": "حماية Sieve متوقفة",
+  "Bağlan": "اتصال",
+  "GSBWiFi · KYK yurt ağı": "GSBWiFi · شبكة السكن الطلابي",
+  "GSB girişi": "دخول GSB",
+  "Geri al": "استعادة",
+  "Hızı ölç · 4 MB": "قياس السرعة · 4 MB",
+  "GSBWiFi’yi kur": "إعداد GSBWiFi",
+  "GSBWiFi’ye bağlanınca profili etkinleştir": "تفعيل الملف تلقائياً عند الاتصال بـ GSBWiFi",
+  "Bağlantı geçmişi": "سجل الاتصال",
+  "Bağlantı kalitesi ve hız": "جودة الاتصال والسرعة",
+  "Tüm ölçümler": "جميع القياسات",
+  "İndirme hızı": "سرعة التنزيل",
+  "Bağlantı gecikmesi": "زمن الاستجابة",
+  "Yenile": "تحديث",
+  "Zaman": "الوقت",
+  "Ölçüm": "القياس",
+  "Doğrudan": "مباشر",
+  "Aktif Bağlantı": "الاتصالات النشطة",
+  "Ort. Gecikme": "متوسط التأخير",
+  "Aşılan İstek": "الطلبات المتجاوزة",
+  "Servis RAM": "ذاكرة الخدمة",
+  "7 Günlük Özet İstatistik": "إحصائيات آخر 7 أيام",
+  "Çalışma Modu": "وضع التشغيل",
+  "Akıllı Otomatik": "تلقائي ذكي",
+  "Yalnızca Seçili": "المحدد فقط",
+  "ISS Profili": "ملف مزود الخدمة",
+  "Otomatik (Önerilen)": "تلقائي (موصى به)",
+  "Aşma Gücü": "قوة التجاوز",
+  "Turbo (En Hızlı)": "توربو (الأسرع)",
+  "Dengeli (Güvenli TLS · Önerilen)": "متوازن (TLS آمن · موصى به)",
+  "Güçlü (Eski Hat / OOB dahil)": "قوي (يشمل OOB)",
+  "Popüler Siteleri Toplu Test Et": "اختبار المواقع الشائعة دفعة واحدة",
+  "Toplu Test Et": "بدء الاختبار",
+  "3 Saniyelik Hat & Sistem Sağlık Taraması": "فحص صحة الخط والنظام (3 ثوانٍ)",
+  "Önerileni Uygula": "تطبيق التوصية",
+  "Şimdi Tara": "افحص الآن",
+  "Reklam Engelleyici": "مانع الإعلانات",
+  "Kapalı": "متوقف",
+  "Beyaz Liste (İzin Verilen Siteler)": "القائمة البيضاء (المواقع المسموحة)",
+  "Özel Engelleme Listesi": "قائمة الحظر المخصصة",
+  "Örn: example.com": "مثال: example.com",
+  "Örn: ads.example.com": "مثال: ads.example.com",
+  "Discord Tanısı & Masaüstü Güncelleme Köprüsü": "تشخيص Discord وجسر التحديث",
+  "Discord Tanısı": "تشخيص Discord",
+  "İstediğin Engelli Siteyi Ekle & Bağlantıyı Test Et": "أضف أي موقع محجوب واختبر الاتصال",
+  "Tüm Stratejileri Sıfırla": "إعادة تعيين كل الاستراتيجيات",
+  "Bağlantıyı Test Et": "اختبار الاتصال",
+  "Ekle & Aç": "إضافة وفتح",
+  "Bu Site Yarım Açılıyor — Eksik CDN / Alt Domain Yakalayıcı": "الموقع لا يكتمل؟ — كاشف CDN المفقود",
+  "Son 30 sn DNS Akışını Tara": "فحص DNS لآخر 30 ثانية",
+  "Sitelerde Ara & Filtrele": "بحث وتصفية المواقع",
+  "Hazır Servis & Topluluk Paketleri": "حزم الخدمات والمجتمع الجاهزة",
+  "Özel Sitelerim & Gruplarım": "مواقعي ومجموعاتي الخاصة",
+  "Windows Mobil Erişim Noktası (Hotspot) Paylaşımı": "مشاركة نقطة اتصال Windows (Hotspot)",
+  "Hotspot Durumu": "حالة نقطة الاتصال",
+  "Aktif Paylaşım IP": "عنوان IP للمشاركة",
+  "Bağlı Cihaz": "الأجهزة المتصلة",
+  "Paylaşım Modu": "وضع المشاركة",
+  "DNS + Evrensel Proxy": "DNS + بروكسي شامل",
+  "Yalnızca Proxy / PAC": "بروكسي / PAC فقط",
+  "Portu Kaydet": "حفظ المنفذ",
+  "Windows Hotspot Ayarları": "إعدادات نقطة اتصال Windows",
+  "Kopyala": "نسخ",
+  "Sistem Geneli Şifreli DNS (DoH) & Ping Testi": "DNS المشفر (DoH) واختبار الاستجابة",
+  "Ping Testi Yap": "اختبار Ping",
+  "DoH Sağlayıcısı": "مزود DoH",
+  "Otomatik (En Hızlı)": "تلقائي (الأسرع)",
+  "Kaydet": "حفظ",
+  "Ekle": "إضافة",
+  "27 DNS Hız Testi (DoT :853)": "اختبار سرعة 27 خادم DNS (DoT :853)",
+  "27 DNS Hız Testi": "اختبار 27 خادم DNS",
+  "27 küresel DNS sağlayıcısını TLS (:853) üzerinden ölçer; en hızlısını tek tıkla uygulayabilirsiniz.": "يقيس 27 مزود DNS عالمياً عبر TLS (:853)؛ طبّق الأسرع بنقرة واحدة.",
+  "Sağlayıcı": "المزود",
+  "Kategori": "الفئة",
+  "Ortanca": "الوسيط",
+  "Min / Maks": "أدنى / أقصى",
+  "Yerel DNS Sızıntı Testi (DNS Leak Test)": "اختبار تسرب DNS المحلي",
+  "Standart (6)": "قياسي (6)",
+  "Geniş (24)": "موسّع (24)",
+  "Sistem DNS sorgularınızın hangi DNS sunucularına ulaştığını ve ISS sızıntısı olup olmadığını kontrol eder.": "يفحص خوادم DNS التي تصلها استعلاماتك ويكشف تسرب DNS لمزود الخدمة.",
+  "Halka Açık Wi-Fi Güvenlik Denetimi & Güvenilir Ağlar": "فحص أمان شبكات الواي فاي العامة والشبكات الموثوقة",
+  "Wi-Fi Güvenlik Denetimi": "فحص أمان الواي فاي",
+  "Halka Açık Wi-Fi Kalkanı": "درع الواي فاي العام",
+  "Güvenilmeyen kafe/otel/ortak Wi-Fi ağlarında DNS müdahalesi ve TLS MITM riskine karşı ek koruma sağlar.": "يوفر حماية إضافية ضد اختطاف DNS وهجمات MITM على شبكات المقاهي والفنادق.",
+  "Güvenilir Wi-Fi Ağları (SSID)": "شبكات الواي فاي الموثوقة (SSID)",
+  "Örn: EvWiFi_5G": "مثال: HomeWiFi_5G",
+  "Uygulama Bazlı Canlı Trafik & .exe Hariç Tutma Kalkanı": "حركة التطبيقات المباشرة واستثناء .exe",
+  "Temizle": "مسح",
+  "Anti-Cheat & Banka Koruması (Hariç Tutma Kalkanı)": "درع مكافحة الغش والبنوك (الاستثناءات)",
+  "Canlı Akış (Tam Şeffaflık — TLS Şifresi Çözülmez)": "السجل المباشر (شفافية كاملة)",
+  "Duraklat": "إيقاف مؤقت",
+  ".txt Dışa Aktar": "تصدير .txt",
+  "Tümü": "الكل",
+  "Aşılanlar": "المتجاوزة",
+  "Hatalar": "الأخطاء",
+  "İmzalı güncellemeler": "التحديثات الموقّعة",
+  "Şimdi denetle": "تحقق الآن",
+  "Güncellemeyi kur": "تثبيت التحديث",
+  "Görünüm, Tema, Dil & Kurulum Sihirbazı": "المظهر واللغة ومعالج الإعداد",
+  "Renk Teması": "سمة الألوان",
+  "Yoğunluk": "الكثافة",
+  "Rahat": "مريح",
+  "Kompakt": "مدمج",
+  "Kurulum Sihirbazını Göster": "إظهار معالج الإعداد",
+  "DNS Önbelleğini Temizle": "مسح ذاكرة DNS",
+  "DNS & PAC Acil Sıfırla": "إعادة تعيين DNS وPAC للطوارئ",
+  "Öğrenilen Stratejileri Sıfırla": "إعادة تعيين الاستراتيجيات المتعلَّمة",
+  "Onay": "تأكيد",
+  "Onayla": "تأكيد",
+  "Vazgeç": "إلغاء"
+};
+
+const RU_STATIC = {
+  "Gürültüyü süz, İnterneti özgürleştir.": "Отфильтруй шум, освободи интернет.",
+  "· Gürültüyü süz, İnterneti özgürleştir.": "· Отфильтруй шум, освободи интернет.",
+  "Servis kontrol ediliyor…": "Проверка службы…",
+  "Terimler Sözlüğü": "Словарь терминов",
+  "Terim veya açıklama ara (ör: DPI, SNI, DoH, MITM, PAC)…": "Поиск термина или описания (DPI, SNI, DoH, MITM, PAC)…",
+  "Ayarlar · Sistem & Kalkan": "Настройки · Система и щит",
+  "Ayarlar": "Настройки",
+  "Simge durumuna küçült": "Свернуть",
+  "Ekranı kapla / Geri yükle": "Развернуть / Восстановить",
+  "Kapat": "Закрыть",
+  "Sieve'i Aç": "Включить Sieve",
+  "Sieve'i Kapat": "Выключить Sieve",
+  "GSB Modu": "Режим GSB",
+  "Sanal LAN": "Вирт. LAN",
+  "Oyun ›": "Игры ›",
+  "Paylaşım ›": "Раздача ›",
+  "Ana Sayfa & Sağlık": "Главная и диагностика",
+  "Siteler & CDN": "Сайты и CDN",
+  "DNS & Şeffaflık": "DNS и прозрачность",
+  "Öneri / Ulaş": "Отзыв / Связь",
+  "Kahve Ismarla ✨": "Угостить кофе ✨",
+  "SieveService henüz kurulu veya çalışır değil. Tek tıkla hazırlayıp bağlanabilirsiniz.": "Служба SieveService не установлена или остановлена. Настройте и подключите в один клик.",
+  "Tek Tıkla Hazırla & Bağlan": "Настроить и подключить",
+  "Yeni Sieve güncellemesi hazır!": "Доступно обновление Sieve!",
+  "Şimdi Güncelle": "Обновить сейчас",
+  "Hızlı Başlangıç Sihirbazı": "Мастер быстрого запуска",
+  "Önerilen Kurulumu Uygula": "Применить рекомендуемые",
+  "Sieve Koruması Kapalı": "Защита Sieve выключена",
+  "Bağlan": "Подключить",
+  "GSBWiFi · KYK yurt ağı": "GSBWiFi · Сеть общежития KYK",
+  "GSB girişi": "Вход GSB",
+  "Geri al": "Откатить",
+  "Hızı ölç · 4 MB": "Тест скорости · 4 МБ",
+  "GSBWiFi’yi kur": "Настроить GSBWiFi",
+  "GSBWiFi’ye bağlanınca profili etkinleştir": "Включать профиль автоматически при подключении к GSBWiFi",
+  "Bağlantı geçmişi": "История подключений",
+  "Bağlantı kalitesi ve hız": "Качество связи и скорость",
+  "Tüm ölçümler": "Все замеры",
+  "İndirme hızı": "Скорость загрузки",
+  "Bağlantı gecikmesi": "Задержка",
+  "Yenile": "Обновить",
+  "Zaman": "Время",
+  "Ölçüm": "Тип",
+  "Doğrudan": "Напрямую",
+  "Aktif Bağlantı": "Активные соединения",
+  "Ort. Gecikme": "Средняя задержка",
+  "Aşılan İstek": "Обходов",
+  "Servis RAM": "ОЗУ службы",
+  "7 Günlük Özet İstatistik": "Сводка за 7 дней",
+  "Çalışma Modu": "Режим работы",
+  "Akıllı Otomatik": "Умный авто",
+  "Yalnızca Seçili": "Только выбранные",
+  "ISS Profili": "Профиль провайдера",
+  "Otomatik (Önerilen)": "Авто (рекомендуется)",
+  "Aşma Gücü": "Сила обхода",
+  "Turbo (En Hızlı)": "Турбо (быстрый)",
+  "Dengeli (Güvenli TLS · Önerilen)": "Сбалансированный (TLS)",
+  "Güçlü (Eski Hat / OOB dahil)": "Сильный (включая OOB)",
+  "Popüler Siteleri Toplu Test Et": "Пакетный тест популярных сайтов",
+  "Toplu Test Et": "Запустить тест",
+  "3 Saniyelik Hat & Sistem Sağlık Taraması": "3-секундная диагностика сети и системы",
+  "Önerileni Uygula": "Применить советы",
+  "Şimdi Tara": "Сканировать",
+  "Reklam Engelleyici": "Блокировщик рекламы",
+  "Kapalı": "Выкл",
+  "Beyaz Liste (İzin Verilen Siteler)": "Белый список (разрешённые)",
+  "Özel Engelleme Listesi": "Пользовательский чёрный список",
+  "Örn: example.com": "Напр.: example.com",
+  "Örn: ads.example.com": "Напр.: ads.example.com",
+  "Discord Tanısı & Masaüstü Güncelleme Köprüsü": "Диагностика Discord и мост обновлений",
+  "Discord Tanısı": "Диагностика Discord",
+  "İstediğin Engelli Siteyi Ekle & Bağlantıyı Test Et": "Добавить заблокированный сайт и проверить",
+  "Tüm Stratejileri Sıfırla": "Сбросить все стратегии",
+  "Bağlantıyı Test Et": "Проверить",
+  "Ekle & Aç": "Добавить",
+  "Bu Site Yarım Açılıyor — Eksik CDN / Alt Domain Yakalayıcı": "Сайт грузится частично? — Поиск CDN",
+  "Son 30 sn DNS Akışını Tara": "Сканировать DNS (30 сек)",
+  "Sitelerde Ara & Filtrele": "Поиск и фильтр сайтов",
+  "Hazır Servis & Topluluk Paketleri": "Готовые пакеты сервисов",
+  "Özel Sitelerim & Gruplarım": "Мои сайты и группы",
+  "Windows Mobil Erişim Noktası (Hotspot) Paylaşımı": "Раздача через мобильный хот-спот Windows",
+  "Hotspot Durumu": "Статус хот-спота",
+  "Aktif Paylaşım IP": "IP раздачи",
+  "Bağlı Cihaz": "Устройства",
+  "Paylaşım Modu": "Режим раздачи",
+  "DNS + Evrensel Proxy": "DNS + Универсальный прокси",
+  "Yalnızca Proxy / PAC": "Только Прокси / PAC",
+  "Portu Kaydet": "Сохранить порт",
+  "Windows Hotspot Ayarları": "Настройки хот-спота Windows",
+  "Kopyala": "Копировать",
+  "Sistem Geneli Şifreli DNS (DoH) & Ping Testi": "Системный шифрованный DNS (DoH) и пинг",
+  "Ping Testi Yap": "Пинг-тест",
+  "DoH Sağlayıcısı": "Провайдер DoH",
+  "Otomatik (En Hızlı)": "Авто (быстрейший)",
+  "Kaydet": "Сохранить",
+  "Ekle": "Добавить",
+  "27 DNS Hız Testi (DoT :853)": "Тест скорости 27 DNS (DoT :853)",
+  "27 DNS Hız Testi": "Тест 27 DNS",
+  "27 küresel DNS sağlayıcısını TLS (:853) üzerinden ölçer; en hızlısını tek tıkla uygulayabilirsiniz.": "Тестирует 27 мировых DNS через TLS (:853); примените самый быстрый в один клик.",
+  "Sağlayıcı": "Провайдер",
+  "Kategori": "Категория",
+  "Ortanca": "Медиана",
+  "Min / Maks": "Мин / Макс",
+  "Yerel DNS Sızıntı Testi (DNS Leak Test)": "Локальный тест утечки DNS",
+  "Standart (6)": "Стандарт (6)",
+  "Geniş (24)": "Расширенный (24)",
+  "Sistem DNS sorgularınızın hangi DNS sunucularına ulaştığını ve ISS sızıntısı olup olmadığını kontrol eder.": "Проверяет, какие DNS-серверы получают ваши запросы, и выявляет утечки провайдера.",
+  "Halka Açık Wi-Fi Güvenlik Denetimi & Güvenilir Ağlar": "Аудит безопасности публичного Wi-Fi и доверенные сети",
+  "Wi-Fi Güvenlik Denetimi": "Проверить Wi-Fi",
+  "Halka Açık Wi-Fi Kalkanı": "Щит публичного Wi-Fi",
+  "Güvenilmeyen kafe/otel/ortak Wi-Fi ağlarında DNS müdahalesi ve TLS MITM riskine karşı ek koruma sağlar.": "Дополнительная защита от подмены DNS и TLS MITM в публичных сетях Wi-Fi.",
+  "Güvenilir Wi-Fi Ağları (SSID)": "Доверенные сети Wi-Fi (SSID)",
+  "Örn: EvWiFi_5G": "Напр.: HomeWiFi_5G",
+  "Uygulama Bazlı Canlı Trafik & .exe Hariç Tutma Kalkanı": "Трафик приложений и исключения .exe",
+  "Temizle": "Очистить",
+  "Anti-Cheat & Banka Koruması (Hariç Tutma Kalkanı)": "Защита античитов и банков (исключения)",
+  "Canlı Akış (Tam Şeffaflık — TLS Şifresi Çözülmez)": "Живой журнал (TLS не расшифровывается)",
+  "Duraklat": "Пауза",
+  ".txt Dışa Aktar": "Экспорт .txt",
+  "Tümü": "Все",
+  "Aşılanlar": "Обходы",
+  "Hatalar": "Ошибки",
+  "İmzalı güncellemeler": "Подписанные обновления",
+  "Şimdi denetle": "Проверить сейчас",
+  "Güncellemeyi kur": "Установить",
+  "Görünüm, Tema, Dil & Kurulum Sihirbazı": "Внешний вид, язык и мастер настройки",
+  "Renk Teması": "Цветовая тема",
+  "Yoğunluk": "Плотность",
+  "Rahat": "Обычная",
+  "Kompakt": "Компактная",
+  "Kurulum Sihirbazını Göster": "Показать мастер",
+  "DNS Önbelleğini Temizle": "Очистить кэш DNS",
+  "DNS & PAC Acil Sıfırla": "Экстренный сброс DNS и PAC",
+  "Öğrenilen Stratejileri Sıfırla": "Сбросить изученные стратегии",
+  "Onay": "Подтверждение",
+  "Onayla": "Подтвердить",
+  "Vazgeç": "Отмена"
 };
 
 // Rich HTML elements containing inline <b> / <span class="mono"> / <br>
@@ -2192,7 +2753,7 @@ const EN_RICH = [
   { sel: "#view-system label:has(#minTrayCheck) > span", en: 'Unload UI completely from memory when closing the window (minimize to tray — <b>0 MB UI RAM</b>)' },
   { sel: "#view-system label:has(#ipv6Check) > span", en: 'IPv6 DNS leak protection (<span class="mono">[::1]:53</span> redirection)' },
   { sel: "#view-system .card:nth-child(7) > .card-sub", en: 'Disabled by default. On Eduroam, KYK, or strict firewalled networks, connect your own VPS/tunnel link (<span class="mono">vless://</span> TLS TCP/WS, <span class="mono">https://</span>, <span class="mono">socks5://</span>, <span class="mono">http://</span>).' },
-  { sel: "#view-system .card:nth-child(7) .card-sub:last-child", en: '1. Enter your <span class="mono">vless://</span> or <span class="mono">socks5://</span> tunnel above and select <b>All Web + Torrent</b> mode.<br>2. In qBittorrent → <b>Settings → Connection → Proxy Server</b>, set Type: <b>SOCKS5</b>, Host: <span class="mono">127.0.0.1</span>, Port: <span class="mono" id="qbitPortLabel">8080</span>.<br>3. Check "Use proxy for peer connections" and save.' },
+  { sel: "#view-system .card:nth-child(7) .card-sub:last-child", en: '1. Enter your <span class="mono">vless://</span> or <span class="mono">socks5://</span> tunnel above and select <b>All Web + Torrent</b> mode.<br>2. In qBittorrent → <b>Settings → Connection → Proxy Server</b>, set Type: <b>SOCKS5</b>, Host: <span class="mono">127.0.0.1</span>, Port: <span class="mono" i' + 'd="qbitPortLabel">8080</span>.<br>3. Check "Use proxy for peer connections" and save.' },
   { sel: "#view-system .card:last-of-type > .card-sub", en: 'Sieve v1 invokes zero <span class="mono">netsh.exe</span> / <span class="mono">schtasks.exe</span> / <span class="mono">powershell.exe</span> child shells at runtime; all DNS, Firewall, and service operations use native Windows Win32/COM APIs. On shutdown, the <span class="mono">PRESHUTDOWN</span> hook reliably restores DNS and PAC settings.' }
 ];
 
@@ -2201,8 +2762,16 @@ const origAttrs = new Map();
 const origRichHtml = new Map();
 let domCaptured = false;
 
+function translateStaticText(trimmed) {
+  if (currentLang === "tr") return trimmed;
+  if (currentLang === "ar") return AR_STATIC[trimmed] || EN_STATIC[trimmed] || trimmed;
+  if (currentLang === "ru") return RU_STATIC[trimmed] || EN_STATIC[trimmed] || trimmed;
+  return EN_STATIC[trimmed] || trimmed;
+}
+
 function captureOriginalDom() {
   if (domCaptured) return;
+  if (!document.body || typeof document.createTreeWalker !== "function" || typeof NodeFilter === "undefined") return;
   domCaptured = true;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n;
@@ -2211,7 +2780,7 @@ function captureOriginalDom() {
     if (!p || p.tagName === "SCRIPT" || p.tagName === "STYLE") continue;
     const raw = n.nodeValue;
     const trimmed = raw.trim();
-    if (trimmed && EN_STATIC[trimmed]) {
+    if (trimmed && (EN_STATIC[trimmed] || AR_STATIC[trimmed] || RU_STATIC[trimmed])) {
       origTextNodes.set(n, raw);
     }
   }
@@ -2219,62 +2788,63 @@ function captureOriginalDom() {
     const rec = {};
     for (const attr of ["placeholder", "title", "aria-label"]) {
       const v = elNode.getAttribute(attr);
-      if (v && EN_STATIC[v.trim()]) rec[attr] = v;
+      if (v && (EN_STATIC[v.trim()] || AR_STATIC[v.trim()] || RU_STATIC[v.trim()])) rec[attr] = v;
     }
     if (Object.keys(rec).length) origAttrs.set(elNode, rec);
   });
-  EN_RICH.forEach(item => {
-    const node = document.querySelector(item.sel);
-    if (node) origRichHtml.set(item.sel, node.innerHTML);
-  });
+  if (typeof document.querySelector === "function") {
+    EN_RICH.forEach(item => {
+      const node = document.querySelector(item.sel);
+      if (node) origRichHtml.set(item.sel, node.innerHTML);
+    });
+  }
 }
 
 function applyLanguageToDom() {
   captureOriginalDom();
-  const en = isEn();
-  document.documentElement.lang = currentLang;
+  const isTr = currentLang === "tr";
+  if (document.documentElement) {
+    document.documentElement.lang = currentLang;
+    document.documentElement.dir = currentLang === "ar" ? "rtl" : "ltr";
+  }
 
   for (const [node, orig] of origTextNodes.entries()) {
     if (!node.isConnected) continue;
     const trimmed = orig.trim();
-    if (en && EN_STATIC[trimmed]) {
-      node.nodeValue = orig.replace(trimmed, EN_STATIC[trimmed]);
-    } else {
-      node.nodeValue = orig;
-    }
+    node.nodeValue = isTr ? orig : orig.replace(trimmed, translateStaticText(trimmed));
   }
   for (const [elNode, rec] of origAttrs.entries()) {
     if (!elNode.isConnected) continue;
     for (const [attr, orig] of Object.entries(rec)) {
-      elNode.setAttribute(attr, en ? (EN_STATIC[orig.trim()] || orig) : orig);
+      elNode.setAttribute(attr, isTr ? orig : translateStaticText(orig.trim()));
     }
   }
-  EN_RICH.forEach(item => {
-    const node = document.querySelector(item.sel);
-    if (!node) return;
-    if (en) node.innerHTML = item.en;
-    else if (origRichHtml.has(item.sel)) node.innerHTML = origRichHtml.get(item.sel);
-  });
+  if (typeof document.querySelector === "function") {
+    EN_RICH.forEach(item => {
+      const node = document.querySelector(item.sel);
+      if (!node) return;
+      if (!isTr) node.innerHTML = item.en;
+      else if (origRichHtml.has(item.sel)) node.innerHTML = origRichHtml.get(item.sel);
+    });
+  }
 
   // Update language button & dropdown
-  const trSpan = document.getElementById("langOptTr");
-  const enSpan = document.getElementById("langOptEn");
-  if (trSpan && enSpan) {
-    trSpan.classList.toggle("lang-dim", en);
-    enSpan.classList.toggle("lang-dim", !en);
-  }
+  const langLbl = document.getElementById("langToggleLabel");
+  if (langLbl) langLbl.textContent = currentLang.toUpperCase();
   const lSel = document.getElementById("langSelect");
   if (lSel) lSel.value = currentLang;
 
   // Update active page title
-  const activeTabBtn = document.querySelector(".nav-btn.active, .qc-tile.active, .tb-btn.settings.active");
+  const activeTabBtn = typeof document.querySelector === "function"
+    ? document.querySelector(".nav-btn.active, .qc-tile.active, .tb-btn.settings.active")
+    : null;
   const activeTab = activeTabBtn?.dataset?.tab || "home";
   const titles = getTabTitles();
   if (titles[activeTab]) document.getElementById("pageTitle").textContent = titles[activeTab];
 }
 
 async function setLanguage(lang, persist = true) {
-  const next = lang === "en" ? "en" : "tr";
+  const next = normalizeLang(lang);
   currentLang = next;
   try { localStorage.setItem("sieve_lang", next); } catch {}
   applyLanguageToDom();
@@ -2285,6 +2855,8 @@ async function setLanguage(lang, persist = true) {
     renderCustomShieldChips();
     renderSplitSuffixChips();
     renderExcludedAppChips();
+    renderAdblockRules();
+    renderTrustedSsids();
     refreshDiscordBridgeStatus();
     if (lastStatus) applyStatusToUi(lastStatus);
     if (loadedTabs.has("lan")) refreshVirtualLan();
@@ -2292,6 +2864,9 @@ async function setLanguage(lang, persist = true) {
     if (loadedTabs.has("dns")) { refreshShield(); refreshAppTraffic(); }
     if (loadedTabs.has("system")) refreshSystemInfo();
     if (!document.getElementById("historyPanel")?.hidden) renderHistory();
+  }
+  if (document.getElementById("glossaryModal")?.classList?.contains("show")) {
+    renderGlossary();
   }
   if (persist && cfg) {
     await saveUiPref("language", next);
@@ -2336,6 +2911,7 @@ function rpc(cmd, payload = {}) {
   return new Promise((resolve, reject) => {
     const id = reqSeq++;
     const timeout = cmd === "update_check" ? 195000 : cmd === "gsb_speed" ? 45000 :
+      cmd === "benchmark_dns" || cmd === "run_dns_leak_test" || cmd === "audit_wifi_security" ? 60000 :
       cmd === "ensure_service_running" || cmd === "update_install" ? 95000 : 40000;
     const timer = setTimeout(() => {
       if (pending.delete(id)) reject(new Error("Yanıt alınamadı. İşlem durumunu kontrol et."));
@@ -2446,7 +3022,9 @@ document.addEventListener("contextmenu", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (confirmResolver) closeConfirm(false);
-    else if (document.getElementById("importPanel").classList.contains("show")) {
+    else if (document.getElementById("glossaryModal")?.classList?.contains("show")) {
+      closeGlossary();
+    } else if (document.getElementById("importPanel").classList.contains("show")) {
       document.getElementById("importPanel").classList.remove("show");
     } else if (document.getElementById("prepDrawer").classList.contains("show")) {
       prepDismissed = true;
@@ -2472,12 +3050,12 @@ document.addEventListener("keydown", (e) => {
 
 function getTabTitles() {
   return {
-    home: L("Ana Sayfa & Sağlık", "Home & Health"),
-    sites: L("Siteler & CDN", "Sites & CDN"),
-    hotspot: L("Hotspot Paylaşım", "Hotspot Sharing"),
-    lan: L("Sanal LAN (Oyun)", "Virtual LAN (Games)"),
-    dns: L("DNS & Şeffaflık", "DNS & Transparency"),
-    system: L("Ayarlar · Sistem & Kalkan", "Settings · System & Shield")
+    home: L("Ana Sayfa & Sağlık", "Home & Health", "الرئيسية والصحة", "Главная и диагностика"),
+    sites: L("Siteler & CDN", "Sites & CDN", "المواقع وCDN", "Сайты и CDN"),
+    hotspot: L("Hotspot Paylaşım", "Hotspot Sharing", "مشاركة نقطة الاتصال", "Раздача Hotspot"),
+    lan: L("Sanal LAN (Oyun)", "Virtual LAN (Games)", "شبكة LAN الافتراضية", "Виртуальная LAN"),
+    dns: L("DNS & Şeffaflık", "DNS & Transparency", "DNS والشفافية", "DNS и прозрачность"),
+    system: L("Ayarlar · Sistem & Kalkan", "Settings · System & Shield", "الإعدادات · النظام والدرع", "Настройки · Система и щит")
   };
 }
 
@@ -2556,7 +3134,29 @@ document.getElementById("exportLogsBtn").addEventListener("click", exportLogsTxt
 document.getElementById("themeSelect").addEventListener("change", (e) => saveUiPref("theme", e.target.value));
 document.getElementById("densitySelect").addEventListener("change", (e) => saveUiPref("density", e.target.value));
 document.getElementById("langSelect").addEventListener("change", (e) => setLanguage(e.target.value, true));
-document.getElementById("langToggleBtn").addEventListener("click", () => setLanguage(isEn() ? "tr" : "en", true));
+document.getElementById("langToggleBtn").addEventListener("click", () => {
+  const idx = SUPPORTED_LANGS.indexOf(currentLang);
+  const next = SUPPORTED_LANGS[(idx + 1) % SUPPORTED_LANGS.length];
+  setLanguage(next, true);
+});
+document.getElementById("glossaryBtn").addEventListener("click", openGlossary);
+document.getElementById("glossaryCloseBtn").addEventListener("click", closeGlossary);
+document.getElementById("glossaryModal").addEventListener("click", (e) => {
+  if (e.target.id === "glossaryModal") closeGlossary();
+});
+document.getElementById("glossarySearchInput").addEventListener("input", renderGlossary);
+document.getElementById("refreshDailyStatsBtn").addEventListener("click", refreshDailyStats);
+document.getElementById("addAdblockWhitelistBtn").addEventListener("click", () => addAdblockRule("whitelist"));
+document.getElementById("adblockWhitelistInput").addEventListener("keydown", (e) => { if (e.key === "Enter") addAdblockRule("whitelist"); });
+document.getElementById("addAdblockBlockBtn").addEventListener("click", () => addAdblockRule("block"));
+document.getElementById("adblockBlockInput").addEventListener("keydown", (e) => { if (e.key === "Enter") addAdblockRule("block"); });
+document.getElementById("benchmarkDnsBtn").addEventListener("click", runDnsBenchmark);
+document.getElementById("dnsLeakStdBtn").addEventListener("click", () => runDnsLeakTest(false));
+document.getElementById("dnsLeakExtBtn").addEventListener("click", () => runDnsLeakTest(true));
+document.getElementById("wifiAuditBtn").addEventListener("click", runWifiAudit);
+document.getElementById("publicWifiShieldToggle").addEventListener("change", (e) => saveField("public_wifi_shield_enabled", e.target.checked));
+document.getElementById("addTrustedSsidBtn").addEventListener("click", () => addTrustedSsid());
+document.getElementById("trustedSsidInput").addEventListener("keydown", (e) => { if (e.key === "Enter") addTrustedSsid(); });
 document.getElementById("resetOnboardingBtn").addEventListener("click", async () => {
   await saveUiPref("onboarding_completed", false);
   document.querySelector('.nav-btn[data-tab="home"]')?.click();
@@ -2751,6 +3351,7 @@ async function init() {
 
   // Automatic GitHub update check on app launch (uses signed releases from conquERROR76/sieve by default)
   updateAction("update_auto_check").catch(() => {});
+  refreshDailyStats().catch(() => {});
 
   setInterval(() => {
     if (!document.hidden) {
@@ -2775,7 +3376,7 @@ function applyUiPrefs() {
   const prefs = cfg?.ui_prefs || { theme: "bykyo", density: "comfortable", language: "tr", onboarding_completed: false };
   const theme = prefs.theme || "bykyo";
   const density = prefs.density || "comfortable";
-  const lang = prefs.language === "en" ? "en" : "tr";
+  const lang = normalizeLang(prefs.language || currentLang);
   document.documentElement.setAttribute("data-theme", theme);
   document.documentElement.setAttribute("data-density", density);
   const tSel = document.getElementById("themeSelect");
@@ -3049,7 +3650,7 @@ async function updateAction(command, fromAutoToggle = false) {
     savedRepo = result.repo || "";
     updateEl("Repo").value = savedRepo;
     updateEl("Auto").checked = !!result.enabled;
-    updateEl("Build").textContent = "v1 · Derleme " + result.build;
+    updateEl("Build").textContent = "v1.0.0 · Derleme " + result.build;
     updateEl("Install").hidden = !readyBuild;
     if (readyBuild) updateEl("Install").textContent = L("Derleme " + readyBuild + " kur", "Install Build " + readyBuild);
     const uBanner = document.getElementById("updateBanner");
@@ -3340,6 +3941,8 @@ function applyConfigToUi() {
   if (dToggle) dToggle.checked = !!cfg.discord_update_bridge;
   const abToggle = document.getElementById("adBlockToggle");
   if (abToggle) abToggle.checked = !!cfg.ad_block_enabled;
+  const pwsToggle = document.getElementById("publicWifiShieldToggle");
+  if (pwsToggle) pwsToggle.checked = !!cfg.public_wifi_shield_enabled;
   refreshDiscordBridgeStatus();
 
   applyUiPrefs();
@@ -3349,6 +3952,8 @@ function applyConfigToUi() {
   renderCustomShieldChips();
   renderSplitSuffixChips();
   renderExcludedAppChips();
+  renderAdblockRules();
+  renderTrustedSsids();
   updateHotspotReadiness();
 }
 
@@ -4084,10 +4689,10 @@ function renderProfiles() {
   let shown = 0;
 
   profiles.forEach((p, idx) => {
-    const enProf = isEn() ? PROFILE_EN[p.id] : null;
-    const pName = enProf?.name || p.name;
-    const pCat = enProf?.category || p.category || L("Genel", "General");
-    const pDesc = enProf?.description || p.description || "";
+    const locProf = profileLoc(p.id);
+    const pName = locProf?.name || p.name;
+    const pCat = locProf?.category || p.category || L("Genel", "General", "عام", "Общее");
+    const pDesc = locProf?.description || p.description || "";
     if (q) {
       const hay = [p.name, pName, p.category, pCat, p.description, pDesc, ...(p.domains || [])].join(" ").toLowerCase();
       if (!hay.includes(q)) return;
@@ -4923,6 +5528,425 @@ async function emergencyRestore() {
     await refreshStatus();
   } catch (e) {
     toast(e.message, true);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Searchable Glossary Modal (4 languages: TR, EN, AR, RU)
+// ---------------------------------------------------------------------------
+
+function openGlossary() {
+  const modal = document.getElementById("glossaryModal");
+  if (!modal) return;
+  modal.classList.add("show");
+  const inp = document.getElementById("glossarySearchInput");
+  if (inp) {
+    inp.value = "";
+    setTimeout(() => inp.focus && inp.focus(), 20);
+  }
+  renderGlossary();
+}
+
+function closeGlossary() {
+  document.getElementById("glossaryModal")?.classList?.remove("show");
+}
+
+function renderGlossary() {
+  const listEl = document.getElementById("glossaryList");
+  const countEl = document.getElementById("glossaryCount");
+  if (!listEl) return;
+  const q = (document.getElementById("glossarySearchInput")?.value || "").trim().toLowerCase();
+  listEl.textContent = "";
+  const items = GLOSSARY_TERMS.filter(item => {
+    if (!q) return true;
+    const def = item[currentLang] || item.en || item.tr;
+    return item.term.toLowerCase().includes(q) || def.toLowerCase().includes(q);
+  });
+  if (countEl) countEl.textContent = String(items.length);
+  if (!items.length) {
+    listEl.appendChild(el("div", { class: "card-sub" }, L(
+      "Aramanızla eşleşen terim bulunamadı.",
+      "No matching glossary term found.",
+      "لم يتم العثور على مصطلح مطابق.",
+      "Термин не найден."
+    )));
+    return;
+  }
+  items.forEach(item => {
+    const row = el("div", { class: "glossary-item" });
+    row.appendChild(el("div", { class: "glossary-term" }, item.term));
+    row.appendChild(el("div", { class: "glossary-def" }, item[currentLang] || item.en || item.tr));
+    listEl.appendChild(row);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 7-Day Daily Stats Card
+// ---------------------------------------------------------------------------
+
+function renderDailyStats(days) {
+  const chart = document.getElementById("dailyStatsChart");
+  const bypEl = document.getElementById("dailyBypassTotal");
+  const adsEl = document.getElementById("dailyAdsTotal");
+  if (!chart) return;
+  const list = Array.isArray(days) ? days : [];
+  let totalBypass = 0;
+  let totalAds = 0;
+  let maxVal = 1;
+  list.forEach(d => {
+    const b = Number(d.bypassed) || 0;
+    const a = Number(d.ads_blocked) || 0;
+    totalBypass += b;
+    totalAds += a;
+    if (b > maxVal) maxVal = b;
+    if (a > maxVal) maxVal = a;
+  });
+  if (bypEl) bypEl.textContent = L(`Aşılan: ${totalBypass}`, `Bypassed: ${totalBypass}`, `المتجاوزة: ${totalBypass}`, `Обходов: ${totalBypass}`);
+  if (adsEl) adsEl.textContent = L(`Reklam: ${totalAds}`, `Ads Blocked: ${totalAds}`, `الإعلانات: ${totalAds}`, `Реклама: ${totalAds}`);
+  chart.textContent = "";
+  if (!list.length) {
+    chart.appendChild(el("div", { class: "card-sub", style: "grid-column:1/-1; text-align:center; align-self:center;" }, L(
+      "Henüz 7 günlük istatistik kaydı yok.",
+      "No 7-day statistics recorded yet.",
+      "لا توجد إحصائيات مسجلة بعد.",
+      "Статистика за 7 дней пока отсутствует."
+    )));
+    return;
+  }
+  list.forEach(d => {
+    const b = Number(d.bypassed) || 0;
+    const a = Number(d.ads_blocked) || 0;
+    const bPct = Math.max(4, Math.round((b / maxVal) * 100));
+    const aPct = Math.max(4, Math.round((a / maxVal) * 100));
+    const label = String(d.date || "").slice(5);
+    const col = el("div", { class: "daily-col", title: `${d.date}: ${b} / ${a}` });
+    const bars = el("div", { class: "daily-bars" });
+    bars.appendChild(el("div", { class: "daily-bar bypass", style: `height:${b > 0 ? bPct : 4}%; opacity:${b > 0 ? 1 : 0.28};` }));
+    bars.appendChild(el("div", { class: "daily-bar ads", style: `height:${a > 0 ? aPct : 4}%; opacity:${a > 0 ? 1 : 0.28};` }));
+    col.appendChild(bars);
+    col.appendChild(el("span", { class: "daily-day" }, label || "-"));
+    chart.appendChild(col);
+  });
+}
+
+async function refreshDailyStats() {
+  try {
+    const days = await rpc("get_daily_stats");
+    renderDailyStats(days);
+  } catch {
+    renderDailyStats([]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AdBlock Whitelist & Custom Blocklist
+// ---------------------------------------------------------------------------
+
+function normalizeSimpleDomain(raw) {
+  let s = String(raw || "").trim().toLowerCase();
+  s = s.replace(/^https?:\/\//, "").split(/[/?#]/)[0].split(":")[0];
+  s = s.replace(/^\*\./, "").replace(/^\.+|\.+$/g, "");
+  if (!s || /\s/.test(s) || !s.includes(".")) return null;
+  return s;
+}
+
+function renderAdblockRules() {
+  const renderList = (boxId, arrKey, emptyTr, emptyEn, emptyAr, emptyRu) => {
+    const box = document.getElementById(boxId);
+    if (!box) return;
+    box.textContent = "";
+    const list = cfg?.[arrKey] || [];
+    if (!list.length) {
+      box.appendChild(el("span", { class: "card-sub" }, L(emptyTr, emptyEn, emptyAr, emptyRu)));
+      return;
+    }
+    list.forEach(dom => {
+      const chip = el("span", { class: "chip" });
+      chip.appendChild(el("span", {}, dom));
+      const rm = el("button", { type: "button", title: L("Kaldır", "Remove", "إزالة", "Удалить") }, "×");
+      rm.addEventListener("click", async () => {
+        cfg[arrKey] = (cfg[arrKey] || []).filter(d => d !== dom);
+        renderAdblockRules();
+        await saveConfig();
+      });
+      chip.appendChild(rm);
+      box.appendChild(chip);
+    });
+  };
+  renderList("adblockWhitelistChips", "adblock_whitelist", "Beyaz liste boş.", "Whitelist is empty.", "القائمة البيضاء فارغة.", "Белый список пуст.");
+  renderList("adblockBlockChips", "adblock_custom_block", "Özel engelleme yok.", "No custom blocked domains.", "لا توجد نطاقات محظورة مخصصة.", "Нет пользовательских блокировок.");
+}
+
+async function addAdblockRule(kind) {
+  if (!cfg) return;
+  const inp = document.getElementById(kind === "whitelist" ? "adblockWhitelistInput" : "adblockBlockInput");
+  const key = kind === "whitelist" ? "adblock_whitelist" : "adblock_custom_block";
+  const norm = normalizeSimpleDomain(inp?.value);
+  if (!norm) {
+    return toast(L("Geçerli bir alan adı girin (ör: example.com).", "Enter a valid domain (e.g. example.com).", "أدخل اسم نطاق صالح.", "Введите корректный домен."), true);
+  }
+  cfg[key] = cfg[key] || [];
+  if (!cfg[key].includes(norm)) cfg[key].push(norm);
+  if (inp) inp.value = "";
+  renderAdblockRules();
+  await saveConfig();
+}
+
+// ---------------------------------------------------------------------------
+// 27 DNS Speed Benchmark (DoT :853)
+// ---------------------------------------------------------------------------
+
+function dnsCategoryLabel(cat) {
+  switch (cat) {
+    case "fast": return { label: L("Hızlı", "Fast", "سريع", "Быстрый"), cls: "blue" };
+    case "privacy": return { label: L("Gizlilik", "Privacy", "خصوصية", "Приватность"), cls: "green" };
+    case "security": return { label: L("Güvenlik", "Security", "أمان", "Защита"), cls: "amber" };
+    case "adblock": return { label: "AdBlock", cls: "green" };
+    case "family": return { label: L("Aile", "Family", "عائلي", "Семья"), cls: "" };
+    default: return { label: String(cat || "-"), cls: "" };
+  }
+}
+
+async function runDnsBenchmark() {
+  const btn = document.getElementById("benchmarkDnsBtn");
+  const status = document.getElementById("dnsBenchStatus");
+  const wrap = document.getElementById("dnsBenchWrap");
+  const body = document.getElementById("dnsBenchBody");
+  if (!btn || !body) return;
+  btn.disabled = true;
+  btn.textContent = L("Ölçülüyor…", "Benchmarking…", "جارٍ القياس…", "Тестирование…");
+  if (status) status.textContent = L(
+    "27 DNS sunucusu DoT (:853) üzerinden 3'er kez ölçülüyor (yaklaşık 5–10 sn)…",
+    "Testing 27 DNS providers over DoT (:853), 3 probes each (~5–10s)…",
+    "جارٍ اختبار 27 خادم DNS عبر DoT (:853)...",
+    "Тестирование 27 DNS-серверов через DoT (:853)…"
+  );
+  try {
+    const items = await rpc("benchmark_dns");
+    const list = Array.isArray(items) ? items : [];
+    const okCount = list.filter(i => i.ok).length;
+    if (status) status.textContent = L(
+      `${okCount} / ${list.length} DNS sunucusu yanıt verdi. En hızlıdan yavaşa sıralandı.`,
+      `${okCount} / ${list.length} DNS providers responded. Sorted fastest to slowest.`,
+      `استجاب ${okCount} من ${list.length} خادم DNS. مرتبة من الأسرع للأبطأ.`,
+      `Ответили ${okCount} из ${list.length} серверов DNS. Отсортировано по скорости.`
+    );
+    body.textContent = "";
+    list.forEach((item, idx) => {
+      const tr = el("tr");
+      const nameTd = el("td", { style: "font-family:var(--sans);" });
+      nameTd.appendChild(el("div", { style: "font-weight:600;" }, `${idx + 1}. ${item.name}`));
+      nameTd.appendChild(el("div", { class: "card-sub mono", style: "font-size:10.5px;" }, `${item.ip} · ${item.dot_host}`));
+      tr.appendChild(nameTd);
+
+      const cat = dnsCategoryLabel(item.category);
+      const catTd = el("td");
+      catTd.appendChild(el("span", { class: "pill " + cat.cls }, cat.label));
+      tr.appendChild(catTd);
+
+      const medTd = el("td");
+      if (item.ok) {
+        const cls = item.median_ms < 60 ? "green" : (item.median_ms < 140 ? "amber" : "red");
+        medTd.appendChild(el("span", { class: "pill mono " + cls }, `${item.median_ms} ms`));
+      } else {
+        medTd.appendChild(el("span", { class: "pill red" }, L("Zaman aşımı", "Timeout", "مهلة", "Таймаут")));
+      }
+      tr.appendChild(medTd);
+
+      tr.appendChild(el("td", {}, item.ok ? `${item.min_ms} / ${item.max_ms} ms (${item.success_count}/${item.total_count})` : "—"));
+
+      const actTd = el("td");
+      if (item.ok) {
+        const applyBtn = el("button", { class: "btn sm primary", type: "button" }, L("Uygula", "Apply", "تطبيق", "Применить"));
+        applyBtn.addEventListener("click", async () => {
+          if (!cfg) return;
+          if (item.provider_id && item.provider_id !== "custom") {
+            cfg.doh_provider = item.provider_id;
+          } else {
+            cfg.doh_provider = "custom";
+            cfg.custom_dns_url = item.doh_url || ("tls://" + item.dot_host + ":853");
+          }
+          applyConfigToUi();
+          const saved = await saveConfig();
+          if (saved) toast(L(`${item.name} DNS sağlayıcısı uygulandı.`, `Applied DNS provider: ${item.name}`, `تم تطبيق مزود DNS: ${item.name}`, `Применён DNS: ${item.name}`));
+        });
+        actTd.appendChild(applyBtn);
+      }
+      tr.appendChild(actTd);
+      body.appendChild(tr);
+    });
+    if (wrap) wrap.style.display = "block";
+  } catch (e) {
+    if (status) status.textContent = e.message;
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = L("27 DNS Hız Testi", "27 DNS Speed Test", "اختبار 27 خادم DNS", "Тест 27 DNS");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Local DNS Leak Test
+// ---------------------------------------------------------------------------
+
+async function runDnsLeakTest(extended) {
+  const stdBtn = document.getElementById("dnsLeakStdBtn");
+  const extBtn = document.getElementById("dnsLeakExtBtn");
+  const box = document.getElementById("dnsLeakResult");
+  if (!box) return;
+  if (stdBtn) stdBtn.disabled = true;
+  if (extBtn) extBtn.disabled = true;
+  box.classList.add("show");
+  box.textContent = "";
+  box.appendChild(el("div", { class: "card-sub" }, L(
+    extended ? "Geniş DNS sızıntı testi (24 sorgu) çalışıyor…" : "Standart DNS sızıntı testi (6 sorgu) çalışıyor…",
+    extended ? "Running extended DNS leak test (24 probes)…" : "Running standard DNS leak test (6 probes)…",
+    "جارٍ تشغيل اختبار تسرب DNS…",
+    "Выполняется тест утечки DNS…"
+  )));
+  try {
+    const res = await rpc("run_dns_leak_test", { extended: !!extended });
+    box.textContent = "";
+    if (!res?.ok) {
+      box.appendChild(el("div", { class: "card-sub", style: "color:var(--err-text);" }, res?.error || L("Test başarısız.", "Test failed.", "فشل الاختبار.", "Ошибка теста.")));
+      return;
+    }
+    const top = el("div", { class: "row-between" });
+    top.appendChild(el("strong", { style: "font-size:12.5px;" }, L("İstemci IP: ", "Client IP: ", "عنوان IP: ", "IP клиента: ") + (res.client_ip || "-")));
+    top.appendChild(el("span", { class: "pill blue mono" }, `${res.elapsed_ms || 0} ms`));
+    box.appendChild(top);
+    box.appendChild(el("div", { class: "card-sub mono" }, `${res.client_country || "-"} · ${res.client_asn || "-"}`));
+
+    const servers = Array.isArray(res.dns_servers) ? res.dns_servers : [];
+    box.appendChild(el("div", { style: "font-weight:600; font-size:12px; margin-top:4px;" },
+      L(`Algılanan DNS Sunucuları (${servers.length})`, `Observed DNS Servers (${servers.length})`, `خوادم DNS المكتشفة (${servers.length})`, `Обнаруженные DNS-серверы (${servers.length})`)
+    ));
+    if (!servers.length) {
+      box.appendChild(el("div", { class: "card-sub" }, L("Hiç DNS sunucusu gözlenmedi.", "No DNS servers observed.", "لم يتم رصد خوادم DNS.", "DNS-серверы не обнаружены.")));
+    } else {
+      servers.forEach(s => {
+        const r = el("div", { class: "row-between", style: "font-size:11.5px; padding:4px 8px; border-radius:6px; background:var(--card); border:1px solid var(--border);" });
+        r.appendChild(el("span", { class: "mono" }, s.ip));
+        r.appendChild(el("span", { class: "card-sub" }, `${s.country || "-"} · ${s.asn || "-"}`));
+        box.appendChild(r);
+      });
+    }
+    if (res.conclusion) {
+      const leakSuspected = /leak/i.test(res.conclusion) && !/not\s+leaking/i.test(res.conclusion);
+      box.appendChild(el("span", { class: "pill " + (leakSuspected ? "amber" : "green"), style: "align-self:flex-start; margin-top:4px;" }, res.conclusion));
+    }
+  } catch (e) {
+    box.textContent = "";
+    box.appendChild(el("div", { class: "card-sub", style: "color:var(--err-text);" }, e.message));
+  } finally {
+    if (stdBtn) stdBtn.disabled = false;
+    if (extBtn) extBtn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Public Wi-Fi Security Audit & Trusted SSIDs
+// ---------------------------------------------------------------------------
+
+function renderTrustedSsids() {
+  const box = document.getElementById("trustedSsidChips");
+  if (!box) return;
+  box.textContent = "";
+  const list = cfg?.trusted_wifi_ssids || [];
+  if (!list.length) {
+    box.appendChild(el("span", { class: "card-sub" }, L(
+      "Henüz güvenilir Wi-Fi ağı eklenmedi.",
+      "No trusted Wi-Fi networks added yet.",
+      "لم تتم إضافة شبكات واي فاي موثوقة بعد.",
+      "Доверенные сети Wi-Fi не добавлены."
+    )));
+    return;
+  }
+  list.forEach(ssid => {
+    const chip = el("span", { class: "chip" });
+    chip.appendChild(el("span", {}, ssid));
+    const rm = el("button", { type: "button", title: L("Kaldır", "Remove", "إزالة", "Удалить") }, "×");
+    rm.addEventListener("click", async () => {
+      cfg.trusted_wifi_ssids = (cfg.trusted_wifi_ssids || []).filter(s => s !== ssid);
+      renderTrustedSsids();
+      await saveConfig();
+    });
+    chip.appendChild(rm);
+    box.appendChild(chip);
+  });
+}
+
+async function addTrustedSsid(override = null) {
+  if (!cfg) return;
+  const inp = document.getElementById("trustedSsidInput");
+  const val = String(override !== null ? override : (inp?.value || "")).trim();
+  if (!val) return toast(L("Bir Wi-Fi adı (SSID) girin.", "Enter a Wi-Fi name (SSID).", "أدخل اسم شبكة الواي فاي (SSID).", "Введите имя сети Wi-Fi (SSID)."), true);
+  cfg.trusted_wifi_ssids = cfg.trusted_wifi_ssids || [];
+  if (!cfg.trusted_wifi_ssids.includes(val)) cfg.trusted_wifi_ssids.push(val);
+  if (override === null && inp) inp.value = "";
+  renderTrustedSsids();
+  await saveConfig();
+}
+
+async function runWifiAudit() {
+  const btn = document.getElementById("wifiAuditBtn");
+  const box = document.getElementById("wifiAuditResult");
+  if (!btn || !box) return;
+  btn.disabled = true;
+  btn.textContent = L("Denetleniyor…", "Auditing…", "جارٍ الفحص…", "Проверка…");
+  box.classList.add("show");
+  box.textContent = "";
+  box.appendChild(el("div", { class: "card-sub" }, L(
+    "DNS müdahalesi ve TLS sertifika zinciri (MITM) denetleniyor…",
+    "Auditing DNS hijacking and TLS certificate chain (MITM)…",
+    "جارٍ فحص اختطاف DNS وسلسلة شهادات TLS...",
+    "Проверка подмены DNS и цепочки сертификатов TLS (MITM)…"
+  )));
+  try {
+    const res = await rpc("audit_wifi_security");
+    box.textContent = "";
+    const risk = res?.risk_level || "caution";
+    const riskCls = risk === "safe" ? "green" : (risk === "danger" ? "red" : "amber");
+    const riskLbl = risk === "safe"
+      ? L("GÜVENLİ", "SAFE", "آمن", "БЕЗОПАСНО")
+      : risk === "danger"
+        ? L("TEHLİKE (MITM)", "DANGER (MITM)", "خطر (MITM)", "ОПАСНО (MITM)")
+        : L("DİKKAT", "CAUTION", "تنبيه", "ОСТОРОЖНО");
+
+    const head = el("div", { class: "row-between" });
+    head.appendChild(el("span", { class: "pill " + riskCls }, riskLbl));
+    const rightMeta = el("div", { class: "row" });
+    if (res?.current_ssid) {
+      rightMeta.appendChild(el("span", { class: "pill blue mono" }, `SSID: ${res.current_ssid}`));
+      const alreadyTrusted = (cfg?.trusted_wifi_ssids || []).includes(res.current_ssid);
+      if (!alreadyTrusted) {
+        const trustBtn = el("button", { class: "btn sm", type: "button" }, L(
+          "Mevcut Wi-Fi'yi Güvenilir Ekle",
+          "Trust Current Wi-Fi",
+          "إضافة الشبكة الحالية كموثوقة",
+          "Доверять текущей Wi-Fi"
+        ));
+        trustBtn.addEventListener("click", async () => {
+          trustBtn.disabled = true;
+          await addTrustedSsid(res.current_ssid);
+          trustBtn.textContent = L("Eklendi ✓", "Trusted ✓", "تمت الإضافة ✓", "Добавлено ✓");
+        });
+        rightMeta.appendChild(trustBtn);
+      }
+    }
+    rightMeta.appendChild(el("span", { class: "card-sub mono" }, `${res?.elapsed_ms || 0} ms`));
+    head.appendChild(rightMeta);
+    box.appendChild(head);
+
+    if (res?.summary) box.appendChild(el("div", { style: "font-size:12.5px; font-weight:600;" }, res.summary));
+    if (res?.dns_detail) box.appendChild(el("div", { class: "card-sub" }, "DNS: " + res.dns_detail));
+    if (res?.tls_detail) box.appendChild(el("div", { class: "card-sub" }, "TLS: " + res.tls_detail));
+  } catch (e) {
+    box.textContent = "";
+    box.appendChild(el("div", { class: "card-sub", style: "color:var(--err-text);" }, e.message));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = L("Wi-Fi Güvenlik Denetimi", "Run Wi-Fi Security Audit", "فحص أمان الواي فاي", "Проверить Wi-Fi");
   }
 }
 

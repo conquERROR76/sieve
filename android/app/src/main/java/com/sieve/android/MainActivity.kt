@@ -68,14 +68,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.sieve.android.core.AndroidConfigModel
 import com.sieve.android.core.CompactStatsModel
-import com.sieve.android.core.DailyLogFileInfo
 import com.sieve.android.core.DailyStatsStore
 import com.sieve.android.core.DiagnoseResultModel
 import com.sieve.android.core.EngineStatusModel
-import com.sieve.android.core.FieldTestLogger
 import com.sieve.android.core.HealthScanModel
 import com.sieve.android.core.InstallSource
 import com.sieve.android.core.InstalledAppInfo
+import com.sieve.android.core.MissingCdnCandidateModel
 import com.sieve.android.core.ServicePackModel
 import com.sieve.android.core.SieveNative
 import com.sieve.android.core.SievePrefs
@@ -85,8 +84,6 @@ import com.sieve.android.core.UpdateCheckResult
 import com.sieve.android.core.UpdateChecker
 import com.sieve.android.core.WifiSecurityAuditModel
 import com.sieve.android.ui.AppsTab
-import com.sieve.android.ui.FieldTestLogsDialog
-import com.sieve.android.ui.FieldTestMarkerDialog
 import com.sieve.android.ui.HomeTab
 import com.sieve.android.ui.LiveTab
 import com.sieve.android.ui.OnboardingTourScreen
@@ -96,9 +93,11 @@ import com.sieve.android.ui.SieveKalkanLogo
 import com.sieve.android.ui.theme.SieveTheme
 import com.sieve.android.vpn.SieveVpnService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 private val ALLOWED_EXTERNAL_HOSTS = setOf(
     "github.com",
@@ -115,6 +114,82 @@ class MainActivity : ComponentActivity() {
     private var requestedScanNonce = mutableIntStateOf(0)
     private var detectedTrustedWifiState = mutableStateOf<String?>(null)
     private var detectedTrustedWifiNonce = mutableIntStateOf(0)
+    private var importedBackupJsonState = mutableStateOf<String?>(null)
+    private var importedBackupJsonNonce = mutableIntStateOf(0)
+
+    private val exportConfigLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val lang = SieveStrings.resolveLang(SievePrefs.load(this).language)
+        try {
+            val json = SievePrefs.toBackupJson(SievePrefs.load(this), includeSecrets = false)
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toByteArray(Charsets.UTF_8))
+            }
+            Toast.makeText(
+                this,
+                lang.pick(
+                    "Ayarlar JSON dosyasına dışa aktarıldı (sırlar gizlendi).",
+                    "Settings exported to JSON file (secrets redacted).",
+                    "تم تصدير الإعدادات إلى ملف JSON (مع إخفاء الأسرار).",
+                    "Настройки экспортированы в JSON-файл (секреты скрыты)."
+                ),
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (_: Throwable) {
+            Toast.makeText(
+                this,
+                lang.pick(
+                    "JSON dosyası yazılamadı.",
+                    "Could not write JSON file.",
+                    "تعذرت كتابة ملف JSON.",
+                    "Не удалось записать JSON-файл."
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private val importConfigLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val lang = SieveStrings.resolveLang(SievePrefs.load(this).language)
+        try {
+            val raw = contentResolver.openInputStream(uri)?.use { input ->
+                val bytes = input.readBytes()
+                if (bytes.size > 512 * 1024) return@use null
+                String(bytes, Charsets.UTF_8)
+            }
+            if (!raw.isNullOrBlank()) {
+                importedBackupJsonState.value = raw
+                importedBackupJsonNonce.intValue++
+            } else {
+                Toast.makeText(
+                    this,
+                    lang.pick(
+                        "Geçersiz veya çok büyük JSON dosyası.",
+                        "Invalid or oversized JSON file.",
+                        "ملف JSON غير صالح أو كبير جداً.",
+                        "Некорректный или слишком большой JSON-файл."
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        } catch (_: Throwable) {
+            Toast.makeText(
+                this,
+                lang.pick(
+                    "JSON dosyası okunamadı.",
+                    "Could not read JSON file.",
+                    "تعذرت قراءة ملف JSON.",
+                    "Не удалось прочитать JSON-файл."
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -131,7 +206,8 @@ class MainActivity : ComponentActivity() {
                     lang.pick(
                         "Wi-Fi adı okunamadı. Konum açıksa tekrar dene veya elle yaz.",
                         "Could not read Wi-Fi name. Enable Location and retry or type manually.",
-                        "تعذرت قراءة اسم الواي فاي. فعّل الموقع وحاول مجدداً أو اكتبه يدوياً."
+                        "تعذرت قراءة اسم الواي فاي. فعّل الموقع وحاول مجدداً أو اكتبه يدوياً.",
+                        "Не удалось прочитать имя Wi-Fi. Включите геолокацию или введите вручную."
                     ),
                     Toast.LENGTH_LONG
                 ).show()
@@ -142,7 +218,8 @@ class MainActivity : ComponentActivity() {
                 lang.pick(
                     "Wi-Fi adını otomatik okumak için konum izni gerekli. İstersen elle ekleyebilirsin.",
                     "Location permission is required to read Wi-Fi name automatically. You can still add it manually.",
-                    "إذن الموقع مطلوب لقراءة اسم الواي فاي تلقائياً. يمكنك إضافته يدوياً."
+                    "إذن الموقع مطلوب لقراءة اسم الواي فاي تلقائياً. يمكنك إضافته يدوياً.",
+                    "Для автоопределения имени Wi-Fi нужно разрешение на геолокацию. Можно добавить вручную."
                 ),
                 Toast.LENGTH_LONG
             ).show()
@@ -174,7 +251,6 @@ class MainActivity : ComponentActivity() {
         )
 
         // Only process launch actions on fresh creation (prevents rotation re-triggering VPN start/scan)
-        FieldTestLogger.logEvent("UI", "MainActivity onCreate savedInstance=${savedInstanceState != null}")
         var initialTab = 0
         var autoScan = false
         if (savedInstanceState == null) {
@@ -193,9 +269,7 @@ class MainActivity : ComponentActivity() {
                 requestedScanNonce = requestedScanNonce.intValue,
                 onConsumeRequestedTab = { requestedTabState.intValue = -1 },
                 onToggleVpn = {
-                    val wasRunning = SieveVpnService.isRunning
-                    FieldTestLogger.logEvent("UI", "onToggleVpn wasRunning=$wasRunning")
-                    if (wasRunning) {
+                    if (SieveVpnService.isRunning) {
                         SieveVpnService.stop(this)
                     } else {
                         startVpnWithPermissions()
@@ -205,7 +279,11 @@ class MainActivity : ComponentActivity() {
                 onOpenAlwaysOnVpnSettings = { openAlwaysOnVpnSettings() },
                 detectedTrustedWifi = detectedTrustedWifiState.value,
                 detectedTrustedWifiNonce = detectedTrustedWifiNonce.intValue,
-                onRequestAddCurrentWifi = { requestCurrentWifiSsidForTrustedList() }
+                onRequestAddCurrentWifi = { requestCurrentWifiSsidForTrustedList() },
+                onExportConfigFile = { exportConfigLauncher.launch("sieve-backup.json") },
+                onImportConfigFile = { importConfigLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                importedBackupJson = importedBackupJsonState.value,
+                importedBackupJsonNonce = importedBackupJsonNonce.intValue,
             )
         }
     }
@@ -278,7 +356,8 @@ class MainActivity : ComponentActivity() {
                     lang.pick(
                         "Wi-Fi adı okunamadı. Wi-Fi ve Konum açık değilse elle ekleyebilirsin.",
                         "Could not read Wi-Fi name. Turn on Wi-Fi and Location or add it manually.",
-                        "تعذرت قراءة اسم الواي فاي. شغّل الواي فاي والموقع أو أضفه يدوياً."
+                        "تعذرت قراءة اسم الواي فاي. شغّل الواي فاي والموقع أو أضفه يدوياً.",
+                        "Не удалось прочитать имя Wi-Fi. Включите Wi-Fi и геолокацию или добавьте вручную."
                     ),
                     Toast.LENGTH_LONG
                 ).show()
@@ -295,16 +374,9 @@ class MainActivity : ComponentActivity() {
         } catch (_: Throwable) {
             Toast.makeText(
                 this,
-                lang.pick("VPN ayarları açılamadı.", "Could not open VPN settings.", "تعذر فتح إعدادات VPN."),
+                lang.pick("VPN ayarları açılamadı.", "Could not open VPN settings.", "تعذر فتح إعدادات VPN.", "Не удалось открыть настройки VPN."),
                 Toast.LENGTH_SHORT
             ).show()
-        }
-    }
-
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_UI_HIDDEN) {
-            FieldTestLogger.logEvent("MEM", "onTrimMemory level=$level")
         }
     }
 
@@ -339,6 +411,10 @@ private fun SieveRootApp(
     detectedTrustedWifi: String? = null,
     detectedTrustedWifiNonce: Int = 0,
     onRequestAddCurrentWifi: () -> Unit = {},
+    onExportConfigFile: () -> Unit = {},
+    onImportConfigFile: () -> Unit = {},
+    importedBackupJson: String? = null,
+    importedBackupJsonNonce: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -353,10 +429,15 @@ private fun SieveRootApp(
     var isScanning by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<DiagnoseResultModel?>(null) }
     var isTestingDomain by remember { mutableStateOf(false) }
+    var missingCdns by remember { mutableStateOf<List<MissingCdnCandidateModel>>(emptyList()) }
+    var isScanningCdns by remember { mutableStateOf(false) }
+    var hasScannedCdns by remember { mutableStateOf(false) }
+    var learnedStrategies by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var isLoadingStrategies by remember { mutableStateOf(false) }
     var isBatteryOptimized by remember { mutableStateOf(false) }
     var localLanIp by remember { mutableStateOf("") }
     var installSource by remember { mutableStateOf(InstallSource.GITHUB_OR_DIRECT) }
-    var currentVersion by remember { mutableStateOf("1.1.2") }
+    var currentVersion by remember { mutableStateOf("1.0.0") }
     var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var wifiAudit by remember { mutableStateOf(SieveVpnService.latestWifiAudit) }
@@ -364,35 +445,8 @@ private fun SieveRootApp(
     var tunnelTestResult by remember { mutableStateOf<TunnelTestResultModel?>(null) }
     var isTestingTunnel by remember { mutableStateOf(false) }
     var initialLoadDone by remember { mutableStateOf(false) }
-    var sharing by remember { mutableStateOf(false) }
-    fun shareReport(day: DailyLogFileInfo? = null) {
-        if (sharing) return
-        sharing = true
-        scope.launch {
-            try {
-                val report = withContext(Dispatchers.IO) {
-                    if (day == null) FieldTestLogger.buildMergedReportFile(context, config, status)
-                    else FieldTestLogger.snapshot(context, day.file)
-                }
-                FieldTestLogger.shareLogFile(context, report, preferWhatsApp = day == null)
-            } catch (_: java.io.IOException) {
-                Toast.makeText(
-                    context,
-                    if (strings.isEn) "Could not create report. Check storage space."
-                    else "Rapor oluşturulamadı. Depolama alanını kontrol et.",
-                    Toast.LENGTH_LONG
-                ).show()
-            } finally {
-                sharing = false
-            }
-        }
-    }
+    var pendingConfigPushJob by remember { mutableStateOf<Job?>(null) }
 
-    var fieldLogSizeKb by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-    var showMarkerDialog by remember { mutableStateOf(false) }
-    var showFieldLogsDialog by remember { mutableStateOf(false) }
-    var fieldLogFiles by remember { mutableStateOf<List<DailyLogFileInfo>>(emptyList()) }
-    var selectedLogFile by remember { mutableStateOf<DailyLogFileInfo?>(null) }
     var onboardingCompleted by remember { mutableStateOf(true) }
     var liveWifiSsid by remember { mutableStateOf(SieveVpnService.currentWifiSsid) }
     var liveWifiTrusted by remember { mutableStateOf(SieveVpnService.isCurrentWifiTrusted) }
@@ -451,9 +505,6 @@ private fun SieveRootApp(
                 config = loadedCfg
                 onboardingCompleted = isOnboarded
                 dailyStats = initialDays
-                if (FieldTestLogger.isEnabled) {
-                    fieldLogSizeKb = withContext(Dispatchers.IO) { FieldTestLogger.totalLogSizeKb(context) }
-                }
                 initialLoadDone = true
             }
 
@@ -564,10 +615,6 @@ private fun SieveRootApp(
                 if (bgAudit != null && bgAudit != wifiAudit) {
                     wifiAudit = bgAudit
                 }
-                if (FieldTestLogger.isEnabled && (tickCount == 0 || tickCount % 4 == 0)) {
-                    val sz = withContext(Dispatchers.IO) { FieldTestLogger.totalLogSizeKb(context) }
-                    if (sz != fieldLogSizeKb) fieldLogSizeKb = sz
-                }
                 if (liveWifiSsid != SieveVpnService.currentWifiSsid) liveWifiSsid = SieveVpnService.currentWifiSsid
                 if (liveWifiTrusted != SieveVpnService.isCurrentWifiTrusted) liveWifiTrusted = SieveVpnService.isCurrentWifiTrusted
                 if (liveAutoBanking != SieveVpnService.autoBankingShieldActive) liveAutoBanking = SieveVpnService.autoBankingShieldActive
@@ -594,15 +641,16 @@ private fun SieveRootApp(
                         HealthScanModel.fromJson(SieveNative.nativeRunHealthScanJson())
                     } else {
                         HealthScanModel(
-                            strategyDetail = if (strings.isEn) "Rust core is not loaded." else "Rust çekirdeği yüklü değil."
+                            strategyDetail = strings.pick(
+                                "Rust çekirdeği yüklü değil.",
+                                "Rust core is not loaded.",
+                                "نواة Rust غير محمّلة.",
+                                "Ядро Rust не загружено."
+                            )
                         )
                     }
                 }
                 healthScan = res
-                FieldTestLogger.logEvent(
-                    "HEALTH",
-                    "poisoned=${res.ispDnsPoisoned} hasDoh=${res.fastestDoh != null} strat=${res.recommendedStrategy ?: "auto"} elapsed=${res.elapsedMs}ms"
-                )
                 isScanning = false
             }
         }
@@ -616,9 +664,11 @@ private fun SieveRootApp(
 
     val applyConfig: (AndroidConfigModel) -> Unit = { updated ->
         config = updated
-        FieldTestLogger.logConfigSnapshot("UI_CFG", updated)
-        scope.launch(Dispatchers.IO) {
+        // Save immediately, debounce VPN/Rust config push by 250ms to prevent rapid toggle spam
+        pendingConfigPushJob?.cancel()
+        pendingConfigPushJob = scope.launch(Dispatchers.IO) {
             SievePrefs.save(context, updated)
+            delay(250L)
             if (SieveVpnService.isRunning) {
                 SieveVpnService.notifyConfigUpdated(context)
             } else if (SieveNative.ensureLoaded()) {
@@ -629,13 +679,44 @@ private fun SieveRootApp(
 
     val applyConfigAndRebuildTun: (AndroidConfigModel) -> Unit = { updated ->
         config = updated
-        FieldTestLogger.logConfigSnapshot("UI_CFG_REBUILD", updated)
+        pendingConfigPushJob?.cancel()
         scope.launch(Dispatchers.IO) {
             SievePrefs.save(context, updated)
             if (SieveVpnService.isRunning) {
                 SieveVpnService.rebuildTunnel(context)
             } else if (SieveNative.ensureLoaded()) {
                 SieveNative.nativeUpdateConfig(updated.toRustJson())
+            }
+        }
+    }
+
+    LaunchedEffect(importedBackupJsonNonce) {
+        val raw = importedBackupJson
+        if (importedBackupJsonNonce > 0 && !raw.isNullOrBlank()) {
+            val parsed = SievePrefs.fromBackupJson(raw)
+            if (parsed != null) {
+                applyConfigAndRebuildTun(parsed)
+                Toast.makeText(
+                    context,
+                    strings.pick(
+                        "Ayarlar JSON dosyasından geri yüklendi.",
+                        "Settings restored from JSON file.",
+                        "تمت استعادة الإعدادات من ملف JSON.",
+                        "Настройки восстановлены из JSON-файла."
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    strings.pick(
+                        "Geçersiz Sieve JSON yedeği.",
+                        "Invalid Sieve JSON backup.",
+                        "نسخة Sieve JSON الاحتياطية غير صالحة.",
+                        "Некорректная резервная копия Sieve JSON."
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -649,9 +730,31 @@ private fun SieveRootApp(
                 applyConfig(config.copy(trustedWifiSsids = next))
                 Toast.makeText(
                     context,
-                    if (strings.isEn) "Trusted Wi-Fi added: $clean" else "Güvenli Wi-Fi eklendi: $clean",
+                    strings.pick(
+                        "Güvenli Wi-Fi eklendi: $clean",
+                        "Trusted Wi-Fi added: $clean",
+                        "تمت إضافة واي فاي موثوق: $clean",
+                        "Добавлен доверенный Wi-Fi: $clean"
+                    ),
                     Toast.LENGTH_SHORT
                 ).show()
+            }
+        }
+    }
+
+    val loadLearnedStrategies: () -> Unit = {
+        if (!isLoadingStrategies) {
+            isLoadingStrategies = true
+            scope.launch {
+                val parsed = withContext(Dispatchers.IO) {
+                    if (SieveNative.ensureLoaded()) {
+                        parseStrategiesJson(SieveNative.nativeGetStrategiesJson())
+                    } else {
+                        emptyMap()
+                    }
+                }
+                learnedStrategies = parsed
+                isLoadingStrategies = false
             }
         }
     }
@@ -662,11 +765,13 @@ private fun SieveRootApp(
         ) {
         if (initialLoadDone && !onboardingCompleted) {
             OnboardingTourScreen(
-                isBetaBuild = BuildConfig.FIELD_TEST_LOGS,
                 lang = strings.lang,
+                currentLanguagePref = config.language,
+                onSelectLanguage = { langPref ->
+                    applyConfig(config.copy(language = langPref))
+                },
                 onFinish = {
                     onboardingCompleted = true
-                    FieldTestLogger.logEvent("UI", "onboarding completed")
                     scope.launch(Dispatchers.IO) {
                         SievePrefs.setOnboardingCompleted(context, true)
                     }
@@ -702,21 +807,6 @@ private fun SieveRootApp(
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
-                            }
-                            if (BuildConfig.FIELD_TEST_LOGS) {
-                                Spacer(Modifier.width(5.dp))
-                                Surface(
-                                    color = com.sieve.android.ui.theme.SieveAmberDim,
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "BETA",
-                                        fontSize = 10.sp,
-                                        color = com.sieve.android.ui.theme.SieveAmber,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
                             }
                         }
                     },
@@ -786,15 +876,16 @@ private fun SieveRootApp(
                                         WifiSecurityAuditModel.fromJson(SieveNative.nativeAuditWifiSecurityJson())
                                     } else {
                                         WifiSecurityAuditModel(
-                                            summary = strings.pick("Rust çekirdeği yüklü değil.", "Rust core is not loaded.", "نواة Rust غير محمّلة.")
+                                            summary = strings.pick(
+                                                "Rust çekirdeği yüklü değil.",
+                                                "Rust core is not loaded.",
+                                                "نواة Rust غير محمّلة.",
+                                                "Ядро Rust не загружено."
+                                            )
                                         )
                                     }
                                 }
                                 wifiAudit = res
-                                FieldTestLogger.logEvent(
-                                    "AUDIT",
-                                    "risk=${res.riskLevel} dnsHijack=${res.dnsHijackDetected} tlsMitm=${res.tlsMitmDetected} elapsed=${res.elapsedMs}ms"
-                                )
                                 isAuditingWifi = false
                             }
                         },
@@ -811,19 +902,6 @@ private fun SieveRootApp(
                                 applyConfig(config.copy(dohProvider = "custom", customDohUrl = dnsUrl))
                             }
                         },
-                        showFieldTest = FieldTestLogger.isEnabled,
-                        fieldLogSizeKb = fieldLogSizeKb,
-                        onOpenMarkerDialog = { showMarkerDialog = true },
-                        onShareFieldLogsWhatsApp = { shareReport() },
-                        onOpenFieldLogsDialog = {
-                            showFieldLogsDialog = true
-                            scope.launch {
-                                val list = withContext(Dispatchers.IO) { FieldTestLogger.listDailyLogs(context) }
-                                fieldLogFiles = list
-                                val first = list.firstOrNull()
-                                selectedLogFile = first
-                            }
-                        }
                     )
                     1 -> PacksTab(
                         packs = packs,
@@ -858,7 +936,70 @@ private fun SieveRootApp(
                         isScanning = isScanning,
                         testResult = testResult,
                         isTestingDomain = isTestingDomain,
+                        customDomains = config.customDomains,
+                        missingCdns = missingCdns,
+                        isScanningCdns = isScanningCdns,
+                        hasScannedCdns = hasScannedCdns,
+                        learnedStrategies = learnedStrategies,
+                        isLoadingStrategies = isLoadingStrategies,
                         onRunHealthScan = runScanAction,
+                        onScanMissingCdns = {
+                            if (isScanningCdns) return@LiveTab
+                            isScanningCdns = true
+                            scope.launch {
+                                val found = withContext(Dispatchers.IO) {
+                                    if (SieveNative.ensureLoaded()) {
+                                        MissingCdnCandidateModel.listFromJson(SieveNative.nativeScanMissingCdnsJson(30))
+                                    } else {
+                                        emptyList()
+                                    }
+                                }
+                                missingCdns = found
+                                hasScannedCdns = true
+                                isScanningCdns = false
+                            }
+                        },
+                        onLoadLearnedStrategies = loadLearnedStrategies,
+                        onResetStrategy = { domain ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    if (SieveNative.ensureLoaded()) {
+                                        SieveNative.nativeResetStrategy(domain)
+                                    }
+                                }
+                                learnedStrategies = learnedStrategies - domain
+                                Toast.makeText(
+                                    context,
+                                    strings.pick(
+                                        "$domain stratejisi sıfırlandı",
+                                        "Strategy reset for $domain",
+                                        "تمت إعادة تعيين استراتيجية $domain",
+                                        "Стратегия для $domain сброшена"
+                                    ),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onResetAllStrategies = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    if (SieveNative.ensureLoaded()) {
+                                        SieveNative.nativeResetAllStrategies()
+                                    }
+                                }
+                                learnedStrategies = emptyMap()
+                                Toast.makeText(
+                                    context,
+                                    strings.pick(
+                                        "Tüm öğrenilen stratejiler sıfırlandı",
+                                        "All learned strategies reset",
+                                        "تمت إعادة تعيين جميع الاستراتيجيات المتعلمة",
+                                        "Все изученные стратегии сброшены"
+                                    ),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
                         onTestDomain = { domain ->
                             if (isTestingDomain) return@LiveTab
                             isTestingDomain = true
@@ -869,15 +1010,16 @@ private fun SieveRootApp(
                                     } else {
                                         DiagnoseResultModel(
                                             input = domain,
-                                            status = strings.pick("Rust çekirdeği yüklü değil", "Rust core is not loaded", "نواة Rust غير محمّلة")
+                                            status = strings.pick(
+                                                "Rust çekirdeği yüklü değil",
+                                                "Rust core is not loaded",
+                                                "نواة Rust غير محمّلة",
+                                                "Ядро Rust не загружено"
+                                            )
                                         )
                                     }
                                 }
                                 testResult = res
-                                FieldTestLogger.logEvent(
-                                    "DOMAIN_TEST",
-                                    "ok=${res.success} strat=${res.strategy ?: "-"} lat=${res.latencyMs}ms status=${res.status}"
-                                )
                                 isTestingDomain = false
                             }
                         },
@@ -886,7 +1028,12 @@ private fun SieveRootApp(
                                 applyConfig(config.copy(customDomains = config.customDomains + domain))
                                 Toast.makeText(
                                     context,
-                                    strings.pick("$domain özel listeye eklendi", "$domain added to custom list", "تمت إضافة $domain إلى القائمة المخصصة"),
+                                    strings.pick(
+                                        "$domain özel listeye eklendi",
+                                        "$domain added to custom list",
+                                        "تمت إضافة $domain إلى القائمة المخصصة",
+                                        "$domain добавлен в список"
+                                    ),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -901,7 +1048,12 @@ private fun SieveRootApp(
                                 )
                                 Toast.makeText(
                                     context,
-                                    strings.pick("$domain reklam engelinden muaf tutuldu", "$domain exempted from AdBlock", "تم استثناء $domain من مانع الإعلانات"),
+                                    strings.pick(
+                                        "$domain reklam engelinden muaf tutuldu",
+                                        "$domain exempted from AdBlock",
+                                        "تم استثناء $domain من مانع الإعلانات",
+                                        "$domain добавлен в исключения рекламы"
+                                    ),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -916,7 +1068,12 @@ private fun SieveRootApp(
                                 )
                                 Toast.makeText(
                                     context,
-                                    strings.pick("$domain özel reklam engeline eklendi", "$domain added to custom AdBlock list", "تمت إضافة $domain إلى حظر الإعلانات المخصص"),
+                                    strings.pick(
+                                        "$domain özel reklam engeline eklendi",
+                                        "$domain added to custom AdBlock list",
+                                        "تمت إضافة $domain إلى حظر الإعلانات المخصص",
+                                        "$domain добавлен в блок рекламы"
+                                    ),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -952,7 +1109,12 @@ private fun SieveRootApp(
                                         TunnelTestResultModel.fromJson(SieveNative.nativeTestUpstreamTunnelJson(url))
                                     } else {
                                         TunnelTestResultModel(
-                                            detail = strings.pick("Rust çekirdeği yüklü değil.", "Rust core is not loaded.", "نواة Rust غير محمّلة.")
+                                            detail = strings.pick(
+                                                "Rust çekirdeği yüklü değil.",
+                                                "Rust core is not loaded.",
+                                                "نواة Rust غير محمّلة.",
+                                                "Ядро Rust не загружено."
+                                            )
                                         )
                                     }
                                 }
@@ -962,17 +1124,22 @@ private fun SieveRootApp(
                         },
                         onRequestBatteryWhitelist = onRequestBatteryWhitelist,
                         onOpenAlwaysOnVpnSettings = onOpenAlwaysOnVpnSettings,
+                        onExportConfigFile = onExportConfigFile,
+                        onImportConfigFile = onImportConfigFile,
                         onExportConfigShare = {
                             val json = SievePrefs.toBackupJson(config, includeSecrets = false)
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, strings.pick("Sieve Ayar Yedeği", "Sieve Settings Backup", "نسخة احتياطية لإعدادات Sieve"))
+                                putExtra(
+                                    Intent.EXTRA_SUBJECT,
+                                    strings.pick("Sieve Ayar Yedeği", "Sieve Settings Backup", "نسخة احتياطية لإعدادات Sieve", "Резервная копия Sieve")
+                                )
                                 putExtra(Intent.EXTRA_TEXT, json)
                             }
                             context.startActivity(
                                 Intent.createChooser(
                                     sendIntent,
-                                    strings.pick("Sieve Ayarlarını Paylaş", "Share Sieve Settings", "مشاركة إعدادات Sieve")
+                                    strings.pick("Sieve Ayarlarını Paylaş", "Share Sieve Settings", "مشاركة إعدادات Sieve", "Поделиться настройками Sieve")
                                 )
                             )
                         },
@@ -993,7 +1160,8 @@ private fun SieveRootApp(
                                 strings.pick(
                                     "Ayar JSON'u (sırlar gizlenerek) kopyalandı",
                                     "Settings JSON copied (secrets redacted)",
-                                    "تم نسخ إعدادات JSON (مع إخفاء الأسرار)"
+                                    "تم نسخ إعدادات JSON (مع إخفاء الأسرار)",
+                                    "JSON настроек скопирован (секреты скрыты)"
                                 ),
                                 Toast.LENGTH_SHORT
                             ).show()
@@ -1003,7 +1171,7 @@ private fun SieveRootApp(
                             cm?.setPrimaryClip(ClipData.newPlainText(label, value))
                             Toast.makeText(
                                 context,
-                                strings.pick("Kopyalandı: $value", "Copied: $value", "تم النسخ: $value"),
+                                strings.pick("Kopyalandı: $value", "Copied: $value", "تم النسخ: $value", "Скопировано: $value"),
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -1013,7 +1181,12 @@ private fun SieveRootApp(
                                 applyConfigAndRebuildTun(parsed)
                                 Toast.makeText(
                                     context,
-                                    strings.pick("Ayarlar başarıyla geri yüklendi", "Settings restored successfully", "تمت استعادة الإعدادات بنجاح"),
+                                    strings.pick(
+                                        "Ayarlar başarıyla geri yüklendi",
+                                        "Settings restored successfully",
+                                        "تمت استعادة الإعدادات بنجاح",
+                                        "Настройки успешно восстановлены"
+                                    ),
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 true
@@ -1035,10 +1208,6 @@ private fun SieveRootApp(
                                         ?: UpdateChecker.checkForUpdate(context, lang = strings.lang)
                                 }
                                 updateResult = res
-                                FieldTestLogger.logEvent(
-                                    "UPDATE",
-                                    "source=${res.source} latest=${res.latestVersion ?: "none"} hasUpdate=${res.hasUpdate}"
-                                )
                                 isCheckingUpdate = false
                             }
                         },
@@ -1051,14 +1220,14 @@ private fun SieveRootApp(
                                 } catch (_: Throwable) {
                                     Toast.makeText(
                                         context,
-                                        strings.pick("Bağlantı açılamadı.", "Could not open link.", "تعذر فتح الرابط."),
+                                        strings.pick("Bağlantı açılamadı.", "Could not open link.", "تعذر فتح الرابط.", "Не удалось открыть ссылку."),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
                             } else {
                                 Toast.makeText(
                                     context,
-                                    strings.pick("Güvenilmeyen bağlantı engellendi.", "Untrusted link blocked.", "تم حظر رابط غير موثوق."),
+                                    strings.pick("Güvenilmeyen bağlantı engellendi.", "Untrusted link blocked.", "تم حظر رابط غير موثوق.", "Недоверенная ссылка заблокирована."),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -1070,70 +1239,24 @@ private fun SieveRootApp(
                 }
             }
         }
+        }
+    }
+}
 
-        if (FieldTestLogger.isEnabled && showMarkerDialog) {
-            FieldTestMarkerDialog(
-                lang = strings.lang,
-                onDismiss = { showMarkerDialog = false },
-                onSubmit = { category ->
-                    showMarkerDialog = false
-                    scope.launch {
-                        val newSize = withContext(Dispatchers.IO) {
-                            FieldTestLogger.logUserMarker(
-                                context = context,
-                                category = category,
-                                cfg = config,
-                                status = status,
-                                transport = SieveVpnService.activeTransportLabel,
-                                autoKyk = SieveVpnService.autoKykActive
-                            )
-                            FieldTestLogger.totalLogSizeKb(context)
-                        }
-                        fieldLogSizeKb = newSize
-                        Toast.makeText(
-                            context,
-                            strings.pick(
-                                "Sorun işareti log dosyasına kaydedildi.",
-                                "Issue marker saved to log file.",
-                                "تم حفظ علامة المشكلة في ملف السجل."
-                            ),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            )
+private fun parseStrategiesJson(raw: String): Map<String, String> {
+    return try {
+        val obj = JSONObject(raw)
+        val out = linkedMapOf<String, String>()
+        val keys = obj.keys().asSequence().toList().sorted()
+        for (k in keys) {
+            val v = obj.optString(k, "").trim()
+            if (k.isNotBlank() && v.isNotBlank()) {
+                out[k] = v
+            }
         }
-
-        if (FieldTestLogger.isEnabled && showFieldLogsDialog) {
-            FieldTestLogsDialog(
-                lang = strings.lang,
-                files = fieldLogFiles,
-                selectedFile = selectedLogFile,
-                onSelectFile = { selectedLogFile = it },
-                onShareFile = { info ->
-                    shareReport(info)
-                },
-                onShareAllWhatsApp = { shareReport() },
-                onClearAll = {
-                    scope.launch {
-                        val (list, sz) = withContext(Dispatchers.IO) {
-                            FieldTestLogger.clearAllLogs(context)
-                            FieldTestLogger.listDailyLogs(context) to FieldTestLogger.totalLogSizeKb(context)
-                        }
-                        fieldLogFiles = list
-                        fieldLogSizeKb = sz
-                        selectedLogFile = list.firstOrNull()
-                        Toast.makeText(
-                            context,
-                            strings.pick("Günlük loglar temizlendi.", "Daily logs cleared.", "تم مسح السجلات اليومية."),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onDismiss = { showFieldLogsDialog = false }
-            )
-        }
-        }
+        out
+    } catch (_: Throwable) {
+        emptyMap()
     }
 }
 

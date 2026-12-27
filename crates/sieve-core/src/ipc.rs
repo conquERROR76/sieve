@@ -27,6 +27,10 @@ pub enum IpcRequest {
     ResetAllStrategies,
     RunHealthScan,
     PingDoh,
+    BenchmarkDns,
+    RunDnsLeakTest { #[serde(default)] extended: bool },
+    AuditWifiSecurity,
+    GetDailyStats,
     ScanMissingCdns { window_secs: u64 },
     GetLogs { #[serde(default)] since_seq: u64 },
     ClearLogs,
@@ -96,6 +100,9 @@ fn timeout_for_request(req: &IpcRequest) -> Duration {
         IpcRequest::TestDomain { .. }
         | IpcRequest::BatchTestDomains { .. }
         | IpcRequest::RunHealthScan
+        | IpcRequest::BenchmarkDns
+        | IpcRequest::RunDnsLeakTest { .. }
+        | IpcRequest::AuditWifiSecurity
         | IpcRequest::RunDiscordDiag
         | IpcRequest::TestRelay { .. }
         | IpcRequest::SetGsbWifi { .. }
