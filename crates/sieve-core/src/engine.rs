@@ -39,6 +39,8 @@ pub struct EngineStatus {
     pub gsb_auto_dns_ms: Option<u64>,
     pub operation_mode: OperationMode,
     pub social_media_crisis_mode: bool,
+    #[serde(default)]
+    pub eduroam_gaming_mode: bool,
     pub isp_preset: IspPreset,
     #[serde(default)]
     pub skip_system_dns: bool,
@@ -826,6 +828,7 @@ impl SieveEngine {
             gsb_auto_dns_ms: dns_ms,
             operation_mode: cfg.operation_mode,
             social_media_crisis_mode: cfg.social_media_crisis_mode,
+            eduroam_gaming_mode: cfg.eduroam_gaming_mode,
             isp_preset: cfg.isp_preset,
             skip_system_dns: cfg.skip_system_dns,
             doh_fail_open: self.dns_server.is_doh_fail_open(),
@@ -1107,12 +1110,69 @@ impl SieveEngine {
                 }
                 match self.update_config_locked(cfg).await {
                     Ok(()) => {
+                        crate::diag_archive::record_event(
+                            "CRISIS_MODE",
+                            &format!("enabled={}", enabled),
+                        );
                         log_line(if enabled {
                             "Sosyal Medya Kriz Modu AÇILDI (Instagram, YouTube, WhatsApp, Ekşi, X, TikTok, Telegram)."
                         } else {
                             "Sosyal Medya Kriz Modu kapatıldı."
                         });
                         to_resp(self.status())
+                    }
+                    Err(e) => IpcResponse::err(e),
+                }
+            }
+            IpcRequest::ToggleEduroamGamingMode { enabled } => {
+                let _guard = self.lifecycle_lock.lock().await;
+                let mut cfg = self.config.read().unwrap_or_else(|e| e.into_inner()).clone();
+                cfg.eduroam_gaming_mode = enabled;
+                cfg.exclusion_shield.protect_anticheat_games = !enabled;
+                if enabled {
+                    cfg.strip_quic_https_records = true;
+                    cfg.enable_dot_fallback = true;
+                    if cfg.isp_preset == IspPreset::Auto {
+                        cfg.isp_preset = IspPreset::GsbWifi;
+                    }
+                }
+                match self.update_config_locked(cfg).await {
+                    Ok(()) => {
+                        crate::diag_archive::record_event(
+                            "EDUROAM_GAME",
+                            &format!("enabled={}", enabled),
+                        );
+                        log_line(if enabled {
+                            "Eduroam / Kampüs Oyun Modu AÇILDI (FortiGate DPI + DoT + UDP Tünel hazır)."
+                        } else {
+                            "Eduroam / Kampüs Oyun Modu kapatıldı."
+                        });
+                        to_resp(self.status())
+                    }
+                    Err(e) => IpcResponse::err(e),
+                }
+            }
+            IpcRequest::MarkDiagIssue { note } => {
+                let marker = crate::diag_archive::mark_issue(&note);
+                log_line(format!("Sorun işaretlendi: {}", marker.note));
+                to_resp(marker)
+            }
+            IpcRequest::ExportDiagArchive => {
+                let cfg = self.config.read().unwrap_or_else(|e| e.into_inner()).clone();
+                let st = self.status();
+                let hdr = format!(
+                    "running={} mode={:?} isp={:?} bypass_total={} ads={} mem_mb={:.1}",
+                    st.running,
+                    st.operation_mode,
+                    st.isp_preset,
+                    st.metrics.total_bypassed,
+                    st.ad_block_count,
+                    st.service_memory_mb
+                );
+                match crate::diag_archive::export_archive_file(&cfg, &hdr) {
+                    Ok(rep) => {
+                        log_line(format!("Gizlilik korumalı tanı arşivi kaydedildi: {}", rep.filename));
+                        to_resp(rep)
                     }
                     Err(e) => IpcResponse::err(e),
                 }

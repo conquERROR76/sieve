@@ -1,5 +1,5 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "v1.0.0"
+  #define MyAppVersion "v1.1.0"
 #endif
 #ifndef BuildNumber
   #error Supply /DBuildNumber from BUILD_NUMBER
@@ -13,7 +13,7 @@
 [Setup]
 AppId={{8E9F4A17-5C31-4E5E-A2B3-9D1C7F440021}
 AppName={#MyAppName}
-AppVersion=1.0.0.{#BuildNumber}
+AppVersion=1.1.0.{#BuildNumber}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
@@ -33,11 +33,11 @@ MinVersion=10.0.17763
 PrivilegesRequired=admin
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion=1.0.0.{#BuildNumber}
+VersionInfoVersion=1.1.0.{#BuildNumber}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Sieve Kurulum Sihirbazı — Gürültüyü süz, İnterneti özgürleştir.
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion=1.0.0.0
+VersionInfoProductVersion=1.1.0.0
 
 [Languages]
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"

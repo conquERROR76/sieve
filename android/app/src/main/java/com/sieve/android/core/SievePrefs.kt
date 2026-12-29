@@ -32,7 +32,7 @@ object SievePrefs {
         "bykyo", "dark", "amoled", "light",
         "emerald", "crimson", "violet", "ocean", "sunset"
     )
-    private val VALID_LANGUAGES = setOf("system", "tr", "en", "ar", "ru")
+    private val VALID_LANGUAGES = AppLang.entries.map { it.code }.toSet() + "system"
     private const val MAX_LIST_ENTRIES = 500
     private const val MAX_ENTRY_LEN = 253
 

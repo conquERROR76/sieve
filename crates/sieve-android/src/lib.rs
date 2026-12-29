@@ -355,3 +355,77 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeResetAllStr
     engine().reset_all_strategies();
     JNI_TRUE
 }
+
+use sieve_core::virtual_lan::{LanProto, VirtualLanStatus};
+
+fn room_result(env: &JNIEnv, result: Result<VirtualLanStatus, String>) -> jstring {
+    let json = match result {
+        Ok(status) => serde_json::json!(status),
+        Err(message) => serde_json::json!({"error":message}),
+    };
+    to_jstring(env, &json.to_string())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeVlanStatus(
+    env: JNIEnv, _: JClass,
+) -> jstring {
+    room_result(&env, Ok(engine().vlan.status()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeVlanStartHost(
+    mut env: JNIEnv, _: JClass, name: JString, port: jint, udp: jboolean,
+) -> jstring {
+    let name = jstr_to_string(&mut env, name);
+    let proto = if udp == JNI_TRUE { LanProto::Udp } else { LanProto::Tcp };
+    room_result(&env, runtime().block_on(engine().vlan.start_host(
+        name, u16::try_from(port).unwrap_or_default(), proto, None,
+    )))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeVlanJoin(
+    mut env: JNIEnv, _: JClass, code: JString,
+) -> jstring {
+    let code = jstr_to_string(&mut env, code);
+    room_result(&env, runtime().block_on(engine().vlan.join_room(code.trim(), None)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeVlanStop(
+    env: JNIEnv, _: JClass,
+) -> jstring {
+    runtime().block_on(engine().vlan.stop());
+    room_result(&env, Ok(engine().vlan.status()))
+}
+
+// STUN tests general voice transport reachability without a Discord login.
+async fn voice_udp_probe() -> Option<()> {
+    let ip = *engine().doh.resolve_a("stun.l.google.com", false).await.first()?;
+    let sock = sieve_core::net_protect::bind_protected_udp("0.0.0.0:0").await.ok()?;
+    sock.connect((ip, 19302)).await.ok()?;
+    let mut request = [0u8; 20];
+    request[1] = 1;
+    request[4..8].copy_from_slice(&0x2112a442u32.to_be_bytes());
+    getrandom::getrandom(&mut request[8..]).ok()?;
+    sock.send(&request).await.ok()?;
+    let mut reply = [0u8; 512];
+    let n = sock.recv(&mut reply).await.ok()?;
+    (n >= 20 && reply[..2] == [1, 1] && reply[4..20] == request[4..]).then_some(())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeRunDiscordDiag(
+    env: JNIEnv, _: JClass,
+) -> jstring {
+    let result = runtime().block_on(async {
+        let limit = std::time::Duration::from_secs(3);
+        let (access, udp) = tokio::join!(
+            tokio::time::timeout(limit, sieve_core::diagnostics::run_discord_diagnostics(&engine().doh)),
+            tokio::time::timeout(limit, voice_udp_probe()),
+        );
+        serde_json::json!({"access":access.ok(),"udp":matches!(udp, Ok(Some(())))})
+    });
+    to_jstring(&env, &result.to_string())
+}

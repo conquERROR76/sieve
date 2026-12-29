@@ -50,6 +50,9 @@ pub enum IpcRequest {
     DetectLocalRelays,
     BatchTestDomains { domains: Vec<String> },
     ToggleSocialCrisisMode { enabled: bool },
+    ToggleEduroamGamingMode { enabled: bool },
+    MarkDiagIssue { note: String },
+    ExportDiagArchive,
     RunDiscordDiag,
     TestRelay { url: String },
     ToggleDiscordBridge { enabled: bool },
@@ -113,6 +116,8 @@ fn timeout_for_request(req: &IpcRequest) -> Duration {
         IpcRequest::UpdateConfig { .. }
         | IpcRequest::ToggleHotspot { .. }
         | IpcRequest::ToggleSocialCrisisMode { .. }
+        | IpcRequest::ToggleEduroamGamingMode { .. }
+        | IpcRequest::ExportDiagArchive
         | IpcRequest::ToggleDiscordBridge { .. }
         | IpcRequest::ToggleAdBlock { .. }
         | IpcRequest::StartVirtualLanHost { .. }

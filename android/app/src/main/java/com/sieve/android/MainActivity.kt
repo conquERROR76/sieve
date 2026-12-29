@@ -905,7 +905,7 @@ private fun SieveRootApp(
                     context,
                     strings.pick(
                         "Güvenli Wi-Fi eklendi: $clean",
-                        "Trusted Wi-Fi added: $clean",
+                        strings.lang.formatText("Trusted Wi-Fi added: @0", "$clean"),
                         "تمت إضافة واي فاي موثوق: $clean",
                         "Добавлен доверенный Wi-Fi: $clean"
                     ),
@@ -1028,6 +1028,7 @@ private fun SieveRootApp(
             Box(modifier = Modifier.padding(innerPadding)) {
                 when (selectedTab) {
                     0 -> HomeTab(
+                        gameTools = { com.sieve.android.ui.GameTools(strings.lang) },
                         status = status,
                         config = config,
                         strings = strings,
@@ -1147,7 +1148,7 @@ private fun SieveRootApp(
                                     context,
                                     strings.pick(
                                         "$domain stratejisi sıfırlandı",
-                                        "Strategy reset for $domain",
+                                        strings.lang.formatText("Strategy reset for @0", "$domain"),
                                         "تمت إعادة تعيين استراتيجية $domain",
                                         "Стратегия для $domain сброшена"
                                     ),
@@ -1205,7 +1206,7 @@ private fun SieveRootApp(
                                     context,
                                     strings.pick(
                                         "$domain özel listeye eklendi",
-                                        "$domain added to custom list",
+                                        strings.lang.formatText("@0 added to custom list", "$domain"),
                                         "تمت إضافة $domain إلى القائمة المخصصة",
                                         "$domain добавлен в список"
                                     ),
@@ -1225,7 +1226,7 @@ private fun SieveRootApp(
                                     context,
                                     strings.pick(
                                         "$domain reklam engelinden muaf tutuldu",
-                                        "$domain exempted from AdBlock",
+                                        strings.lang.formatText("@0 exempted from AdBlock", "$domain"),
                                         "تم استثناء $domain من مانع الإعلانات",
                                         "$domain добавлен в исключения рекламы"
                                     ),
@@ -1245,7 +1246,7 @@ private fun SieveRootApp(
                                     context,
                                     strings.pick(
                                         "$domain özel reklam engeline eklendi",
-                                        "$domain added to custom AdBlock list",
+                                        strings.lang.formatText("@0 added to custom AdBlock list", "$domain"),
                                         "تمت إضافة $domain إلى حظر الإعلانات المخصص",
                                         "$domain добавлен в блок рекламы"
                                     ),
@@ -1351,7 +1352,7 @@ private fun SieveRootApp(
                             cm?.setPrimaryClip(ClipData.newPlainText(label, value))
                             Toast.makeText(
                                 context,
-                                strings.pick("Kopyalandı: $value", "Copied: $value", "تم النسخ: $value", "Скопировано: $value"),
+                                strings.pick("Kopyalandı: $value", strings.lang.formatText("Copied: @0", "$value"), "تم النسخ: $value", "Скопировано: $value"),
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -1550,7 +1551,7 @@ private fun SieveRootApp(
                             context,
                             strings.pick(
                                 "Sorun işareti kaydedildi: $category",
-                                "Issue marker saved: $category",
+                                strings.lang.formatText("Issue marker saved: @0", "$category"),
                                 "تم حفظ علامة المشكلة: $category",
                                 "Метка сохранена: $category"
                             ),

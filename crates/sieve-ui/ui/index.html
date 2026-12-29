@@ -144,21 +144,21 @@
   }
 
   :root[data-theme="bykyo"] {
-    --bg: #070709;
+    --bg: #0D0D0F;
     --sidebar: #0c0c0f;
     --card: #121216;
     --card-hover: #1a1a20;
     --input: #09090c;
     --border: #27272f;
-    --border-bright: #facc15;
-    --text: #ffffff;
+    --border-bright: #FFDD00;
+    --text: #F5F5F7;
     --muted: #b4b4c0;
-    --accent: #facc15;
+    --accent: #FFDD00;
     --accent-hover: #eab308;
     --green: #22c55e;
     --green-dim: rgba(34, 197, 94, 0.16);
-    --amber: #facc15;
-    --amber-dim: rgba(250, 204, 21, 0.16);
+    --amber: #FFDD00;
+    --amber-dim: rgba(255, 221, 0, 0.16);
     --red: #ef4444;
     --red-dim: rgba(239, 68, 68, 0.16);
     --topbar-bg: rgba(12, 12, 15, 0.92);
@@ -167,12 +167,12 @@
     --seg-active: #27272f;
     --cat-bg: #1c1c24;
     --cat-text: #e4e4e7;
-    --chip-text: #ffffff;
+    --chip-text: #F5F5F7;
     --ok-text: #86efac;
     --warn-text: #fde047;
     --err-text: #fca5a5;
-    --nav-active-text: #facc15;
-    --pill-blue-text: #facc15;
+    --nav-active-text: #FFDD00;
+    --pill-blue-text: #FFDD00;
     --toast-bg: #18181b;
     --toast-err-text: #fecaca;
     --drawer-bg: #101014;
@@ -190,32 +190,32 @@
   :root[data-theme="bykyo"] .btn.primary,
   :root[data-theme="bykyo"] .power-btn:not(.on),
   :root[data-theme="bykyo"] .qc-power:not(.on) {
-    background: linear-gradient(135deg, #facc15, #eab308);
+    background: linear-gradient(135deg, #FFDD00, #eab308);
     color: #09090b;
     border-color: #fde047;
-    box-shadow: 0 4px 16px rgba(250, 204, 21, 0.25);
+    box-shadow: 0 4px 16px rgba(255, 221, 0, 0.25);
   }
   :root[data-theme="bykyo"] .btn.primary:hover,
   :root[data-theme="bykyo"] .power-btn:not(.on):hover,
   :root[data-theme="bykyo"] .qc-power:not(.on):hover {
-    background: linear-gradient(135deg, #fde047, #facc15);
+    background: linear-gradient(135deg, #fde047, #FFDD00);
     color: #09090b;
   }
   :root[data-theme="bykyo"] .nav-btn.active,
   :root[data-theme="bykyo"] .qc-tile.active,
   :root[data-theme="bykyo"] .tb-btn.settings.active {
-    background: rgba(250, 204, 21, 0.16);
-    border-color: rgba(250, 204, 21, 0.55);
-    color: #facc15;
+    background: rgba(255, 221, 0, 0.16);
+    border-color: rgba(255, 221, 0, 0.55);
+    color: #FFDD00;
   }
   :root[data-theme="bykyo"] .qc-seg-btn.active {
-    background: #facc15;
+    background: #FFDD00;
     color: #09090b;
     font-weight: 700;
   }
   :root[data-theme="bykyo"] .brand-logo {
     background: linear-gradient(180deg, #27272a, #09090b);
-    border-color: rgba(250, 204, 21, 0.55);
+    border-color: rgba(255, 221, 0, 0.55);
   }
   @media (prefers-color-scheme: light) {
     :root[data-theme="system"] {
@@ -941,6 +941,14 @@
 
   ::-webkit-scrollbar { width: 7px; height: 7px; }
   ::-webkit-scrollbar-thumb { background: #293244; border-radius: 999px; }
+  .mode-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(235px,1fr)); gap:12px }
+  .mode-card { font:inherit; color:var(--text); text-align:start; cursor:pointer }
+  .mode-card strong { display:block; margin-bottom:6px; font-size:14px }
+  .mode-card::before { content:"○"; float:inline-end; font-size:20px; margin-inline-start:8px }
+  .mode-card[aria-checked=true] { border-color:var(--accent) }
+  .mode-card[aria-checked=true]::before { content:"✓"; color:var(--accent) }
+  .mode-card:disabled { opacity:.6; cursor:default }
+  #archivePath { overflow-wrap:anywhere; user-select:text }
 </style>
 </head>
 <body>
@@ -966,7 +974,7 @@
     <button class="tb-btn settings" id="glossaryBtn" type="button" title="Terimler Sözlüğü" aria-label="Terimler Sözlüğü">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
     </button>
-    <button class="tb-lang" id="langToggleBtn" type="button" title="Dil değiştir / Switch language (TR · EN · AR · RU)" aria-label="Language">
+    <button class="tb-lang" id="langToggleBtn" type="button" title="Dil değiştir / Switch language" aria-label="Language">
       <span id="langToggleLabel">TR</span>
     </button>
     <button class="tb-btn settings" id="settingsNavBtn" data-tab="system" type="button" title="Ayarlar · Sistem &amp; Kalkan" aria-label="Ayarlar">
@@ -1000,7 +1008,7 @@
       <div class="brand-text-col">
         <div class="brand-name-row">
           <div class="brand-title">Sieve</div>
-          <span class="brand-ver" id="brandSub">v1.0.0</span>
+          <span class="brand-ver" id="brandSub">v1.1.0</span>
         </div>
         <div class="brand-slogan">Gürültüyü süz, İnterneti özgürleştir.</div>
       </div>
@@ -1140,6 +1148,16 @@
           </button>
         </div>
 
+        <div class="mode-grid">
+          <button class="card mode-card" type="button" id="campusMode" role="switch" aria-checked="false" disabled>
+            <strong>Eduroam / Kampüs oyun modu</strong>
+            <span class="card-sub">FortiGate DPI için DoT yedeğini açar ve anti-cheat istisnasını kapatır. UDP tünelini ayrıca yapılandırın.</span>
+          </button>
+          <button class="card mode-card" type="button" id="crisisMode" role="switch" aria-checked="false" disabled>
+            <strong>Sosyal medya kriz modu</strong>
+            <span class="card-sub">Instagram · YouTube · X · TikTok · Telegram · WhatsApp · Ekşi Sözlük</span>
+          </button>
+        </div>
         <div class="card gsb-bar" id="gsbBar">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="M2 8a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/>
@@ -1783,7 +1801,7 @@
       <!-- TAB 5: SYSTEM & SHIELD -->
       <section class="view" id="view-system">
         <div class="card">
-          <div class="card-title"><span>İmzalı güncellemeler</span><span id="updateBuild" class="pill">v1.0.0</span></div>
+          <div class="card-title"><span>İmzalı güncellemeler</span><span id="updateBuild" class="pill">v1.1.0</span></div>
           <div class="card-sub">GitHub Releases üzerinden yeni derlemeyi bulur. İmza ve dosya özeti doğrulanınca kurulumu sen başlatırsın.</div>
           <div class="row update-controls">
             <input id="updateRepo" type="text" maxlength="240" placeholder="https://github.com/kullanıcı/depo" aria-label="Sieve GitHub deposu">
@@ -1791,7 +1809,7 @@
             <button class="btn" id="updateCheck" type="button">Şimdi denetle</button>
             <button class="btn primary" type="button" id="updateInstall" hidden>Güncellemeyi kur</button>
           </div>
-          <div class="row update-controls"><label><input id="updateAuto" type="checkbox">Tepsi açıkken günlük denetle ve imzalı paketi indir</label></div>
+          <div class="row update-controls"><label><input id="updateAuto" type="checkbox">Tepsi açıkken iki saatte bir denetle ve imzalı paketi indir</label></div>
           <div class="card-sub" id="updateStatus" role="status"></div>
         </div>
         <div class="card">
@@ -1804,6 +1822,14 @@
                 <option value="en">English</option>
                 <option value="ar">العربية (RTL)</option>
                 <option value="ru">Русский</option>
+                <option value="de">Deutsch</option>
+                <option value="sl">Slovenščina</option>
+                <option value="es">Español</option>
+                <option value="zh">简体中文</option>
+                <option value="pt">Português (Portugal)</option>
+                <option value="pt-BR">Português (Brasil)</option>
+                <option value="fr">Français</option>
+                <option value="hi">हिन्दी</option>
               </select>
             </div>
             <div>
@@ -1942,13 +1968,20 @@
 
         <div class="card">
           <div class="card-title"><span>Ayar Yedeği &amp; Teşhis Raporu</span></div>
-          <div class="card-sub" style="margin-bottom:10px;">Ayarlarını JSON olarak kopyalayabilir, başka bilgisayardan içe aktarabilir veya sorun bildirirken kullanabileceğin gizli bilgiden arındırılmış teşhis raporunu panoya alabilirsin.</div>
+          <div class="card-sub" style="margin-bottom:10px;">Gizli bilgiler dışa aktarılırken maskelenir. Sorun notuna kişisel bilgi yazmayın.</div>
           <div class="row">
-            <button class="btn sm" id="exportCfgBtn">Ayarları Dışa Aktar (JSON Kopyala)</button>
+            <button class="btn sm" id="exportCfgBtn">Maskelenmiş JSON indir</button>
             <button class="btn sm" id="toggleImportBtn">Ayarları İçe Aktar</button>
             <button class="btn sm" id="copyDiagBtn">Teşhis Raporunu Kopyala</button>
           </div>
+          <div class="row" style="margin-top:12px">
+            <input id="issueNote" type="text" maxlength="240" placeholder="Sorunu kısaca açıklayın">
+            <button class="btn sm" id="markIssue">Sorun işaretle</button>
+            <button class="btn sm" id="exportArchive">Gizlilik korumalı tanı arşivi indir</button>
+          </div>
+          <div id="archivePath" class="mono" role="status"></div>
           <div class="import-panel" id="importPanel">
+            <input type="file" id="importFile" accept=".json,application/json">
             <textarea id="importJsonInput" class="mono" rows="6" placeholder="Dışa aktarılan Sieve JSON ayarını buraya yapıştırın…"></textarea>
             <div class="row">
               <button class="btn primary sm" id="applyImportBtn">İçe Aktar ve Uygula</button>
@@ -1960,7 +1993,7 @@
         <div class="card">
           <div class="card-title"><span>Güvenlik, Kurtarma ve Açık Kaynak Şeffaflığı</span></div>
           <div class="card-sub" style="margin-bottom:12px; line-height:1.55;">
-            Sieve v1.0.0 çalışma zamanında sıfır <span class="mono">netsh.exe</span> / <span class="mono">schtasks.exe</span> / <span class="mono">powershell.exe</span> çağırır; tüm DNS, Firewall ve servis işlemleri doğrudan yerleşik Windows Win32/COM API'leriyle yapılır. Kapanışta <span class="mono">PRESHUTDOWN</span> kancası DNS ve PAC ayarlarını kesin geri yükler.
+            Sieve v1.1.0 çalışma zamanında sıfır <span class="mono">netsh.exe</span> / <span class="mono">schtasks.exe</span> / <span class="mono">powershell.exe</span> çağırır; tüm DNS, Firewall ve servis işlemleri doğrudan yerleşik Windows Win32/COM API'leriyle yapılır. Kapanışta <span class="mono">PRESHUTDOWN</span> kancası DNS ve PAC ayarlarını kesin geri yükler.
           </div>
           <div class="row">
             <button class="btn warn" id="flushDnsBtn">DNS Önbelleğini Temizle</button>
@@ -2078,10 +2111,491 @@ const ISP_LABELS_EN = {
   gsb_wifi: "GSBWIFI (Dormitory Wi-Fi)"
 };
 
-const SUPPORTED_LANGS = ["tr", "en", "ar", "ru"];
+const SUPPORTED_LANGS = ["tr", "en", "ar", "ru", "de", "sl", "es", "zh", "pt", "pt-BR", "fr", "hi"];
+// Each row follows SUPPORTED_LANGS, starting at en for 11 entries or de for 8.
+const LOCALIZED = {
+  "Support the project: https://buymeacoffee.com/bykyo": ["Projekt unterstützen","Podprite projekt","Apoya el proyecto","支持项目","Apoie o projeto","Apoie o projeto","Soutenir le projet","परियोजना का समर्थन करें"],
+  "Discord Güncelleme Köprüsü (": ["Discord update bridge (","جسر تحديث Discord (","Мост обновлений Discord (","Discord-Update-Brücke (","Most za posodobitve Discorda (","Puente de actualización de Discord (","Discord 更新桥接 (","Ponte de atualização do Discord (","Ponte de atualização do Discord (","Relais de mise à jour Discord (","Discord अपडेट ब्रिज ("],
+  "Copied": ["Kopiert.","Kopirano.","Copiado.","已复制。","Copiado.","Copiado.","Copié.","कॉपी किया गया।"],
+  "Domains": ["Domains","Domene","Dominios","域名","Domínios","Domínios","Domaines","डोमेन"],
+  "Scan duration": ["Prüfdauer","Čas pregleda","Duración","扫描耗时","Duração","Duração","Durée","जाँच अवधि"],
+  "Blocked ads": ["Blockierte Werbung","Blokirani oglasi","Anuncios bloqueados","已拦截广告","Anúncios bloqueados","Anúncios bloqueados","Publicités bloquées","रोके गए विज्ञापन"],
+  "Discord restart": ["Discord neu starten.","Znova zaženite Discord.","Reinicia Discord.","请重启 Discord。","Reinicie o Discord.","Reinicie o Discord.","Redémarrez Discord.","Discord फिर शुरू करें।"],
+  "DNS servers": ["DNS-Server","Strežniki DNS","Servidores DNS","DNS 服务器","Servidores DNS","Servidores DNS","Serveurs DNS","DNS सर्वर"],
+  "Export failed": ["Export fehlgeschlagen","Izvoz ni uspel","Error al exportar","导出失败","Falha na exportação","Falha ao exportar","Échec de l’exportation","निर्यात विफल"],
+  "Import failed": ["Import fehlgeschlagen","Uvoz ni uspel","Error al importar","导入失败","Falha na importação","Falha ao importar","Échec de l’importation","आयात विफल"],
+  "Eduroam / Kampüs oyun modu": ["Eduroam / Campus game mode", "وضع ألعاب الحرم الجامعي / Eduroam", "Игровой режим кампуса / Eduroam", "Eduroam / Campus-Spielmodus", "Eduroam / Igre v kampusu", "Eduroam / Juegos en el campus", "Eduroam / 校园游戏模式", "Eduroam / Jogos no campus", "Eduroam / Jogos no campus", "Eduroam / Jeux sur le campus", "Eduroam / कैंपस गेम मोड"],
+  "FortiGate DPI için DoT yedeğini açar ve anti-cheat istisnasını kapatır. UDP tünelini ayrıca yapılandırın.": ["Enables DoT fallback for FortiGate DPI and disables the anti-cheat exclusion. Configure the UDP tunnel separately.", "يفعّل DoT الاحتياطي مع FortiGate DPI ويلغي استثناء مكافحة الغش. اضبط نفق UDP بشكل منفصل.", "Включает резервный DoT для FortiGate DPI и отключает исключение для античита. Туннель UDP настраивается отдельно.", "Aktiviert DoT als Reserve für FortiGate DPI und deaktiviert die Anti-Cheat-Ausnahme. UDP-Tunnel separat einrichten.", "Vklopi rezervni DoT za FortiGate DPI in izklopi izjemo za zaščito pred goljufanjem. Predor UDP nastavite posebej.", "Activa DoT de respaldo para FortiGate DPI y desactiva la excepción antitrampas. Configura el túnel UDP por separado.", "为 FortiGate DPI 启用备用 DoT，并关闭反作弊程序的排除规则。请单独配置 UDP 隧道。", "Ativa o DoT de recurso para FortiGate DPI e desativa a exceção do sistema antitrapaça. Configure o túnel UDP em separado.", "Ativa o DoT de reserva para FortiGate DPI e desativa a exceção do anticheat. Configure o túnel UDP separadamente.", "Active le relais DoT pour FortiGate DPI et désactive l’exclusion anti-triche. Configurez le tunnel UDP séparément.", "FortiGate DPI के लिए वैकल्पिक DoT चालू करता है और एंटी-चीट अपवाद हटाता है। UDP टनल अलग से सेट करें।"],
+  "Maskelenmiş JSON indir": ["Download masked JSON", "تنزيل JSON بعد إخفاء الأسرار", "Скачать JSON без секретов", "Maskiertes JSON herunterladen", "Prenesi prikriti JSON", "Descargar JSON con datos ocultos", "下载脱敏 JSON", "Transferir JSON com dados ocultos", "Baixar JSON com dados ocultos", "Télécharger le JSON anonymisé", "गोपनीय डेटा छिपाकर JSON डाउनलोड करें"],
+  "Gizli bilgiler dışa aktarılırken maskelenir. Sorun notuna kişisel bilgi yazmayın.": ["Secrets are masked on export. Keep personal details out of issue notes.", "يتم إخفاء الأسرار عند التصدير. لا تكتب معلومات شخصية في الملاحظة.", "Секреты скрываются при экспорте. Не указывайте личные данные в заметке.", "Geheimnisse werden beim Export maskiert. Keine persönlichen Daten in die Notiz eintragen.", "Ob izvozu se občutljivi podatki skrijejo. V opombo ne vpisujte osebnih podatkov.", "Los datos confidenciales se ocultan al exportar. No incluyas datos personales en la nota.", "导出时会隐藏敏感信息。请勿在问题备注中填写个人信息。", "Os dados confidenciais ficam ocultos na exportação. Não inclua dados pessoais na nota.", "Dados sigilosos são ocultados na exportação. Não inclua dados pessoais na nota.", "Les secrets sont masqués à l’exportation. Évitez les données personnelles dans la note.", "निर्यात में गोपनीय जानकारी छिपाई जाती है। नोट में निजी जानकारी न लिखें।"],
+  "Sorunu kısaca açıklayın": ["Briefly describe the issue", "صف المشكلة بإيجاز", "Кратко опишите проблему", "Problem kurz beschreiben", "Na kratko opišite težavo", "Describe brevemente el problema", "简述问题", "Descreva o problema", "Descreva o problema", "Décrivez brièvement le problème", "समस्या संक्षेप में लिखें"],
+  "Sorun işaretle": ["Mark issue", "تسجيل المشكلة", "Отметить проблему", "Problem markieren", "Označi težavo", "Marcar problema", "标记问题", "Assinalar problema", "Marcar problema", "Signaler un problème localement", "समस्या चिह्नित करें"],
+  "Sorun işaretlendi.": ["Issue marked.", "تم تسجيل المشكلة.", "Проблема отмечена.", "Problem markiert.", "Težava označena.", "Problema marcado.", "已标记问题。", "Problema assinalado.", "Problema marcado.", "Problème marqué.", "समस्या चिह्नित की गई।"],
+  "Gizlilik korumalı tanı arşivi indir": ["Export masked diagnostic archive", "تصدير أرشيف التشخيص مع إخفاء البيانات", "Экспорт обезличенной диагностики", "Bereinigtes Diagnosearchiv exportieren", "Izvozi anonimiziran diagnostični arhiv", "Exportar diagnóstico con datos ocultos", "导出脱敏诊断档案", "Exportar arquivo de diagnóstico anonimizado", "Exportar arquivo de diagnóstico anonimizado", "Exporter l’archive de diagnostic anonymisée", "गोपनीय जानकारी छिपाकर निदान संग्रह निर्यात करें"],
+  "Tepsi açıkken iki saatte bir denetle ve imzalı paketi indir": ["Check every two hours while in the tray and download signed updates", "تحقق كل ساعتين في الخلفية ونزّل التحديثات الموقّعة", "Проверять каждые два часа в трее и загружать подписанные обновления", "Im Infobereich alle zwei Stunden prüfen und signierte Updates herunterladen", "V ozadju vsaki dve uri preveri in prenesi podpisane posodobitve", "Comprobar cada dos horas en la bandeja y descargar actualizaciones firmadas", "在系统托盘运行时每两小时检查并下载已签名的更新", "Na área de notificação, procurar e transferir atualizações assinadas a cada duas horas", "Na bandeja, verificar e baixar atualizações assinadas a cada duas horas", "Dans la zone de notification, vérifier et télécharger les mises à jour signées toutes les deux heures", "ट्रे में हर दो घंटे में जाँचें और हस्ताक्षरित अपडेट डाउनलोड करें"],
+  "Filter the noise, free the internet.": ["Filtere Störungen, befreie das Internet.", "Odstrani motnje, osvobodi internet.", "Filtra el ruido, libera internet.", "滤除干扰，自由上网。", "Filtre o ruído, liberte a Internet.", "Filtre o ruído, liberte a Internet.", "Filtrez le bruit, libérez Internet.", "शोर हटाएँ, इंटरनेट को आज़ाद करें।"],
+  "Checking service…": ["Dienst wird geprüft…", "Preverjanje storitve…", "Comprobando servicio…", "正在检查服务…", "A verificar o serviço…", "Verificando o serviço…", "Vérification du service…", "सेवा की जाँच…"],
+  "Settings · System & Shield": ["Einstellungen · System und Schutz", "Nastavitve · Sistem in zaščita", "Ajustes · Sistema y protección", "设置 · 系统与防护", "Definições · Sistema e proteção", "Configurações · Sistema e proteção", "Paramètres · Système et protection", "सेटिंग · सिस्टम और सुरक्षा"],
+  "Settings": ["Einstellungen", "Nastavitve", "Ajustes", "设置", "Definições", "Configurações", "Paramètres", "सेटिंग"],
+  "Minimize": ["Minimieren", "Minimiraj", "Minimizar", "最小化", "Minimizar", "Minimizar", "Réduire", "छोटा करें"],
+  "Maximize / Restore": ["Maximieren / Wiederherstellen", "Povečaj / Obnovi", "Maximizar / Restaurar", "最大化 / 还原", "Maximizar / Restaurar", "Maximizar / Restaurar", "Agrandir / Restaurer", "बड़ा करें / बहाल करें"],
+  "Maximize": ["Maximieren", "Povečaj", "Maximizar", "最大化", "Maximizar", "Maximizar", "Agrandir", "बड़ा करें"],
+  "Close": ["Schließen", "Zapri", "Cerrar", "关闭", "Fechar", "Fechar", "Fermer", "बंद करें"],
+  "Start Sieve": ["Sieve starten", "Zaženi Sieve", "Iniciar Sieve", "启动 Sieve", "Iniciar Sieve", "Iniciar Sieve", "Démarrer Sieve", "Sieve चालू करें"],
+  "Stop Sieve": ["Sieve stoppen", "Ustavi Sieve", "Detener Sieve", "停止 Sieve", "Parar Sieve", "Parar Sieve", "Arrêter Sieve", "Sieve रोकें"],
+  "Home & Health": ["Übersicht und Diagnose", "Pregled in stanje", "Inicio y estado", "首页与健康检查", "Início e estado", "Início e estado", "Accueil et état", "होम और स्थिति"],
+  "Sites & CDN": ["Websites und CDN", "Spletna mesta in CDN", "Sitios y CDN", "网站与 CDN", "Sites e CDN", "Sites e CDN", "Sites et CDN", "साइटें और CDN"],
+  "DNS & Transparency": ["DNS und Transparenz", "DNS in preglednost", "DNS y transparencia", "DNS 与透明度", "DNS e transparência", "DNS e transparência", "DNS et transparence", "DNS और पारदर्शिता"],
+  "Feedback": ["Feedback", "Povratne informacije", "Comentarios", "反馈", "Comentários", "Comentários", "Avis", "सुझाव"],
+  "Suggest a feature or report a bug on GitHub": ["Idee oder Fehler auf GitHub melden", "Predlagajte izboljšavo ali prijavite napako na GitHubu", "Enviar sugerencia o error en GitHub", "在 GitHub 提交建议或报告错误", "Enviar sugestão ou erro no GitHub", "Enviar sugestão ou erro no GitHub", "Suggérer une fonction ou signaler un bug sur GitHub", "GitHub पर सुझाव या बग भेजें"],
+  "Developer's GitHub profile": ["GitHub-Profil des Entwicklers", "Profil razvijalca na GitHubu", "Perfil del desarrollador en GitHub", "开发者的 GitHub 主页", "Perfil do programador no GitHub", "Perfil do desenvolvedor no GitHub", "Profil GitHub du développeur", "डेवलपर की GitHub प्रोफ़ाइल"],
+  "SieveService is not installed or running yet. Set up and connect in one click.": ["SieveService fehlt oder läuft nicht. Mit einem Klick einrichten und verbinden.", "SieveService ni nameščen ali ne deluje. Nastavite in povežite se z enim klikom.", "SieveService no está instalado o en ejecución. Configúralo y conecta con un clic.", "SieveService 未安装或未运行。点击即可设置并连接。", "SieveService não está instalado ou em execução. Configure e ligue com um clique.", "SieveService não está instalado ou em execução. Configure e ligue com um clique.", "SieveService est absent ou arrêté. Configurez et connectez-vous en un clic.", "SieveService इंस्टॉल नहीं है या बंद है। एक क्लिक में सेटअप करके जुड़ें।"],
+  "One-Click Setup & Connect": ["Einrichten und verbinden", "Nastavi in poveži", "Configurar y conectar", "一键设置并连接", "Configurar e ligar", "Configurar e conectar", "Configurer et connecter", "सेटअप करके जुड़ें"],
+  "A new Sieve update is ready!": ["Sieve-Update verfügbar!", "Posodobitev je na voljo!", "¡Actualización disponible!", "Sieve 更新已就绪！", "Atualização disponível!", "Atualização disponível!", "Mise à jour disponible !", "Sieve अपडेट तैयार है!"],
+  "Update Now": ["Jetzt aktualisieren", "Posodobi zdaj", "Actualizar ahora", "立即更新", "Atualizar agora", "Atualizar agora", "Mettre à jour", "अभी अपडेट करें"],
+  "Quick Start Wizard": ["Schnellstart", "Hitri začetek", "Inicio rápido", "快速入门", "Início rápido", "Início rápido", "Démarrage rapide", "त्वरित सेटअप"],
+  "Apply Recommended Setup": ["Empfohlene Einstellungen übernehmen", "Uporabi priporočene nastavitve", "Aplicar ajustes recomendados", "应用推荐设置", "Aplicar definições recomendadas", "Aplicar configurações recomendadas", "Appliquer les réglages conseillés", "सुझाई गई सेटिंग लागू करें"],
+  "Sieve Protection Off": ["Sieve-Schutz aus", "Zaščita Sieve je izklopljena", "Protección desactivada", "Sieve 防护已关闭", "Proteção desativada", "Proteção desativada", "Protection désactivée", "सुरक्षा बंद है"],
+  "Smart Auto selects the best bypass method for websites. Shielded games and banks connect directly.": ["Automatische Auswahl für Websites. Geschützte Spiele und Banken verbinden sich direkt.", "Samodejna izbira za spletna mesta. Zaščitene igre in banke se povežejo neposredno.", "Selección automática para sitios. Juegos protegidos y bancos se conectan directamente.", "自动选择网站访问方式。受保护的游戏和银行直连。", "Seleção automática para sites. Jogos protegidos e bancos têm ligação direta.", "Seleção automática para sites. Jogos protegidos e bancos têm conexão direta.", "Sélection automatique pour les sites. Connexion directe pour les jeux protégés et les banques.", "साइटों के लिए अपने आप तरीका चुनता है। सुरक्षित गेम और बैंक सीधे जुड़ते हैं।"],
+  "Connect": ["Verbinden", "Poveži", "Conectar", "连接", "Ligar", "Conectar", "Connecter", "जुड़ें"],
+  "GSBWiFi · KYK Dormitory Network": ["GSBWiFi · KYK-Wohnheim", "GSBWiFi · Dom KYK", "GSBWiFi · Residencia KYK", "GSBWiFi · KYK 宿舍网络", "GSBWiFi · Residência KYK", "GSBWiFi · Residência KYK", "GSBWiFi · Résidence KYK", "GSBWiFi · KYK छात्रावास"],
+  "After connecting to the dorm Wi-Fi, configure DNS and browser proxy in one click.": ["Im Wohnheim-WLAN DNS und Browser-Proxy mit einem Klick einrichten.", "V omrežju doma nastavite DNS in posrednik brskalnika z enim klikom.", "Configura DNS y proxy del navegador al conectarte a la red de la residencia.", "连接宿舍 Wi-Fi 后一键设置 DNS 和浏览器代理。", "Na rede da residência, configure o DNS e o proxy do navegador com um clique.", "Na rede da residência, configure o DNS e o proxy do navegador com um clique.", "Sur le Wi-Fi de la résidence, configurez le DNS et le proxy du navigateur en un clic.", "छात्रावास के Wi-Fi से जुड़कर एक क्लिक में DNS और ब्राउज़र प्रॉक्सी सेट करें।"],
+  "GSB Login": ["GSB-Anmeldung", "Prijava GSB", "Acceso GSB", "登录 GSB", "Entrar no GSB", "Entrar no GSB", "Connexion GSB", "GSB लॉगिन"],
+  "Restore": ["Wiederherstellen", "Obnovi", "Restaurar", "恢复", "Restaurar", "Restaurar", "Restaurer", "बहाल करें"],
+  "Speed Test · 4 MB": ["Geschwindigkeitstest · 4 MB", "Preizkus hitrosti · 4 MB", "Prueba de velocidad · 4 MB", "测速 · 4 MB", "Teste de velocidade · 4 MB", "Teste de velocidade · 4 MB", "Test de débit · 4 Mo", "गति परीक्षण · 4 MB"],
+  "Compare direct vs. Sieve download speed via Cloudflare": ["Cloudflare-Download mit und ohne Sieve vergleichen", "Primerjaj prenos prek Cloudflare s Sieve in brez njega", "Comparar descarga de Cloudflare con y sin Sieve", "对比通过 Sieve 和直连 Cloudflare 的下载速度", "Comparar velocidade via Cloudflare com e sem Sieve", "Comparar velocidade via Cloudflare com e sem Sieve", "Comparer le débit Cloudflare avec et sans Sieve", "Cloudflare पर Sieve और सीधे डाउनलोड की तुलना करें"],
+  "Set up GSBWiFi": ["GSBWiFi einrichten", "Nastavi GSBWiFi", "Configurar GSBWiFi", "设置 GSBWiFi", "Configurar GSBWiFi", "Configurar GSBWiFi", "Configurer GSBWiFi", "GSBWiFi सेट करें"],
+  "Enable profile automatically when joining GSBWiFi": ["Profil bei GSBWiFi automatisch aktivieren", "Samodejno vklopi profil v GSBWiFi", "Activar perfil al conectar a GSBWiFi", "连接 GSBWiFi 时自动启用配置", "Ativar perfil ao ligar ao GSBWiFi", "Ativar perfil ao conectar ao GSBWiFi", "Activer le profil sur GSBWiFi", "GSBWiFi पर प्रोफ़ाइल अपने आप चालू करें"],
+  "Connection History": ["Verbindungsverlauf", "Zgodovina povezav", "Historial de conexiones", "连接历史", "Histórico de ligações", "Histórico de conexões", "Historique des connexions", "कनेक्शन इतिहास"],
+  "Connection Quality & Speed": ["Verbindungsqualität und Geschwindigkeit", "Kakovost in hitrost povezave", "Calidad y velocidad", "连接质量与速度", "Qualidade e velocidade", "Qualidade e velocidade", "Qualité et débit", "गुणवत्ता और गति"],
+  "Metric Type": ["Messgröße", "Vrsta meritve", "Tipo de métrica", "指标类型", "Tipo de métrica", "Tipo de métrica", "Type de mesure", "माप का प्रकार"],
+  "All metrics": ["Alle Messwerte", "Vse meritve", "Todas las métricas", "所有指标", "Todas as métricas", "Todas as métricas", "Toutes les mesures", "सभी माप"],
+  "Download speed": ["Downloadrate", "Hitrost prenosa", "Velocidad de descarga", "下载速度", "Velocidade de transferência", "Velocidade de download", "Débit descendant", "डाउनलोड गति"],
+  "Connection latency": ["Latenz", "Zakasnitev", "Latencia", "连接延迟", "Latência", "Latência", "Latence", "विलंब"],
+  "Refresh": ["Aktualisieren", "Osveži", "Actualizar", "刷新", "Atualizar", "Atualizar", "Actualiser", "रीफ़्रेश करें"],
+  "Time": ["Zeit", "Čas", "Hora", "时间", "Hora", "Hora", "Heure", "समय"],
+  "Metric": ["Messwert", "Meritev", "Métrica", "指标", "Métrica", "Métrica", "Mesure", "माप"],
+  "Direct": ["Direkt", "Neposredno", "Directo", "直连", "Direto", "Direto", "Direct", "सीधा"],
+  "Last 120 records are kept locally. Latency is the session average of Sieve connections. Speed is only recorded when you run a test.": ["120 lokale Einträge. Latenz als Sitzungsmittel, Geschwindigkeit nur bei Tests.", "120 lokalnih zapisov. Povprečna zakasnitev seje, hitrost le pri preizkusih.", "120 registros locales. Latencia media de sesión y velocidad solo en pruebas.", "本地保留最近 120 条记录。延迟为会话平均值，仅测速时记录速度。", "120 registos locais. Latência média da sessão e velocidade apenas em testes.", "120 registros locais. Latência média da sessão e velocidade apenas em testes.", "120 entrées locales. Latence moyenne de session, débit mesuré uniquement lors des tests.", "पिछली 120 प्रविष्टियाँ स्थानीय हैं। विलंब सत्र का औसत है और गति केवल परीक्षण में दर्ज होती है।"],
+  "Active Connections": ["Aktive Verbindungen", "Aktivne povezave", "Conexiones activas", "活动连接", "Ligações ativas", "Conexões ativas", "Connexions actives", "सक्रिय कनेक्शन"],
+  "Avg. Latency": ["Ø Latenz", "Povp. zakasnitev", "Latencia media", "平均延迟", "Latência média", "Latência média", "Latence moyenne", "औसत विलंब"],
+  "Bypassed Requests": ["Umgeleitete Anfragen", "Preusmerjene zahteve", "Solicitudes redirigidas", "已绕过的请求", "Pedidos redirecionados", "Pedidos redirecionados", "Requêtes redirigées", "बायपास अनुरोध"],
+  "Service RAM": ["Dienst-RAM", "RAM storitve", "RAM del servicio", "服务内存", "RAM do serviço", "RAM do serviço", "RAM du service", "सेवा की RAM"],
+  "Operation Mode": ["Betriebsart", "Način delovanja", "Modo de funcionamiento", "工作模式", "Modo de funcionamento", "Modo de funcionamento", "Mode de fonctionnement", "कार्य मोड"],
+  "Smart Auto uses a fail-open PAC proxy to unblock SNI-filtered sites automatically without adding them manually.": ["PAC umgeht SNI-Filter automatisch. Bei Ausfall wird direkt verbunden.", "PAC samodejno obide filtre SNI. Ob napaki uporabi neposredno povezavo.", "PAC evita filtros SNI automáticamente y conecta directamente si falla.", "PAC 自动绕过 SNI 过滤，失败时直连。", "O PAC contorna filtros SNI automaticamente e liga diretamente em caso de falha.", "O PAC contorna filtros SNI automaticamente e liga diretamente em caso de falha.", "Le PAC contourne les filtres SNI et passe en direct en cas d’échec.", "PAC अपने आप SNI फ़िल्टर बायपास करता है। विफलता पर सीधा कनेक्शन होता है।"],
+  "ISP Profile": ["Anbieterprofil", "Profil ponudnika", "Perfil del proveedor", "运营商配置", "Perfil do operador", "Perfil do provedor", "Profil du FAI", "ISP प्रोफ़ाइल"],
+  "Auto (Recommended)": ["Automatisch (empfohlen)", "Samodejno (priporočeno)", "Automático (recomendado)", "自动（推荐）", "Automático (recomendado)", "Automático (recomendado)", "Automatique (conseillé)", "स्वचालित (सुझाया गया)"],
+  "Prioritizes the fastest TLS bypass strategy order for your ISP.": ["Schnellste TLS-Strategie für Ihren Anbieter zuerst.", "Najprej najhitrejša strategija TLS za ponudnika.", "Prioriza la estrategia TLS más rápida para tu operador.", "优先使用适合运营商的最快 TLS 策略。", "Prioriza a estratégia TLS mais rápida para o operador.", "Prioriza a estratégia TLS mais rápida para o provedor.", "Privilégie la stratégie TLS la plus rapide pour votre FAI.", "ISP के लिए सबसे तेज़ TLS रणनीति पहले।"],
+  "Bypass Strength": ["Umgehungsstärke", "Moč obhoda", "Intensidad de evasión", "绕过强度", "Intensidade de contorno", "Intensidade de contorno", "Niveau de contournement", "बायपास स्तर"],
+  "Turbo (Fastest)": ["Turbo (am schnellsten)", "Turbo (najhitreje)", "Turbo (más rápido)", "极速（最快）", "Turbo (mais rápido)", "Turbo (mais rápido)", "Turbo (le plus rapide)", "टर्बो (सबसे तेज़)"],
+  "Balanced (Safe TLS · Recommended)": ["Ausgewogen (sicheres TLS, empfohlen)", "Uravnoteženo (varen TLS, priporočeno)", "Equilibrado (TLS seguro, recomendado)", "均衡（安全 TLS，推荐）", "Equilibrado (TLS seguro, recomendado)", "Equilibrado (TLS seguro, recomendado)", "Équilibré (TLS sûr, conseillé)", "संतुलित (सुरक्षित TLS, सुझाया गया)"],
+  "Strong (Legacy Line / Includes OOB)": ["Stark (ältere Leitungen, mit OOB)", "Močno (stare povezave, OOB)", "Fuerte (líneas antiguas, OOB)", "强力（旧线路，含 OOB）", "Forte (linhas antigas, OOB)", "Forte (linhas antigas, OOB)", "Fort (anciennes lignes, OOB)", "प्रबल (पुरानी लाइन, OOB सहित)"],
+  "OOB is only enabled in Strong mode on this PC and stays disabled for Hotspot devices.": ["OOB nur im starken Modus auf diesem PC, nie am Hotspot.", "OOB samo v močnem načinu na tem računalniku, nikoli na dostopni točki.", "OOB solo en modo fuerte en este PC, nunca en la zona wifi.", "仅本机强力模式启用 OOB，热点设备禁用。", "OOB apenas no modo forte neste PC, nunca no hotspot.", "OOB apenas no modo forte neste PC, nunca no hotspot.", "OOB uniquement en mode fort sur ce PC, jamais sur le point d’accès.", "OOB केवल इस पीसी पर प्रबल मोड में है, हॉटस्पॉट पर बंद रहता है।"],
+  "Batch Test Popular Sites": ["Beliebte Websites testen", "Preizkus priljubljenih mest", "Probar sitios populares", "批量测试热门网站", "Testar sites populares", "Testar sites populares", "Tester les sites populaires", "लोकप्रिय साइटों की जाँच"],
+  "Run Batch Test": ["Sammeltest starten", "Zaženi skupinski preizkus", "Iniciar prueba múltiple", "开始批量测试", "Iniciar teste em lote", "Iniciar teste em lote", "Lancer le test groupé", "समूह परीक्षण करें"],
+  "3-Second Line & System Health Scan": ["Netz- und Systemprüfung · 3 s", "Pregled omrežja in sistema · 3 s", "Diagnóstico de red y sistema · 3 s", "网络和系统检查 · 3 秒", "Diagnóstico de rede e sistema · 3 s", "Diagnóstico de rede e sistema · 3 s", "Diagnostic réseau et système · 3 s", "नेटवर्क और सिस्टम जाँच · 3 सेकंड"],
+  "Apply Recommended": ["Empfehlung anwenden", "Uporabi priporočilo", "Aplicar recomendación", "应用推荐项", "Aplicar recomendação", "Aplicar recomendação", "Appliquer les conseils", "सुझाव लागू करें"],
+  "Scan Now": ["Jetzt prüfen", "Preveri zdaj", "Analizar ahora", "立即扫描", "Analisar agora", "Analisar agora", "Analyser", "अभी जाँचें"],
+  "Ad Blocker": ["Werbeblocker", "Blokiranje oglasov", "Bloqueador de anuncios", "广告拦截", "Bloqueador de anúncios", "Bloqueador de anúncios", "Bloqueur de publicité", "विज्ञापन अवरोधक"],
+  "When enabled, blocks ads and trackers at DNS + Proxy level on both this PC and all phones, tablets, and TVs connected to Hotspot.": ["Blockiert Werbung und Tracker per DNS und Proxy auf PC und Hotspot-Geräten.", "Blokira oglase in sledilnike prek DNS in posrednika na računalniku ter povezanih napravah.", "Bloquea anuncios y rastreadores por DNS y proxy en el PC y los dispositivos conectados.", "通过 DNS 和代理拦截本机及热点设备上的广告与跟踪器。", "Bloqueia anúncios e rastreadores via DNS e proxy no PC e nos dispositivos do hotspot.", "Bloqueia anúncios e rastreadores via DNS e proxy no PC e nos dispositivos do hotspot.", "Bloque pubs et traqueurs par DNS et proxy sur le PC et les appareils connectés.", "DNS और प्रॉक्सी से पीसी और हॉटस्पॉट उपकरणों के विज्ञापन और ट्रैकर रोकता है।"],
+  "Discord Diagnostics & Desktop Update Bridge": ["Discord-Diagnose und Update-Brücke", "Diagnostika in most za posodobitve Discorda", "Diagnóstico y puente de actualización de Discord", "Discord 诊断与桌面更新桥接", "Diagnóstico e ponte de atualização do Discord", "Diagnóstico e ponte de atualização do Discord", "Diagnostic et relais de mise à jour Discord", "Discord जाँच और अपडेट ब्रिज"],
+  "Discord Diagnostics": ["Discord-Diagnose", "Diagnostika Discorda", "Diagnóstico de Discord", "Discord 诊断", "Diagnóstico do Discord", "Diagnóstico do Discord", "Diagnostic Discord", "Discord जाँच"],
+  "Off · Installs no root CA and never decrypts messages; only routes update checks over TLS 1.3.": ["Aus · Keine Stamm-CA, keine Entschlüsselung. Nur Updateprüfung über TLS 1.3.", "Izklop · Brez korenskega CA in dešifriranja. Le posodobitve prek TLS 1.3.", "Desactivado · Sin CA raíz ni descifrado. Solo actualizaciones por TLS 1.3.", "关闭 · 不安装根证书，不解密消息，仅通过 TLS 1.3 检查更新。", "Desativado · Sem CA raiz ou descodificação. Apenas atualizações via TLS 1.3.", "Desativado · Sem CA raiz ou descodificação. Apenas atualizações via TLS 1.3.", "Inactif · Aucune autorité racine ni déchiffrement. Vérifications via TLS 1.3 uniquement.", "बंद · रूट CA या संदेश डिक्रिप्शन नहीं। केवल TLS 1.3 से अपडेट जाँच।"],
+  "GSB Mode": ["GSB-Modus", "Način GSB", "Modo GSB", "GSB 模式", "Modo GSB", "Modo GSB", "Mode GSB", "GSB मोड"],
+  "Virtual LAN": ["Virtuelles LAN", "Navidezni LAN", "LAN virtual", "虚拟局域网", "LAN virtual", "LAN virtual", "LAN virtuel", "वर्चुअल LAN"],
+  "Games ›": ["Spiele", "Igre", "Juegos", "游戏", "Jogos", "Jogos", "Jeux", "गेम"],
+  "Share ›": ["Teilen", "Deli", "Compartir", "共享", "Partilhar", "Comcompartilhamentor", "Partager", "साझा करें"],
+  "Smart Auto": ["Intelligente Automatik", "Pametna avtomatika", "Automático inteligente", "智能自动模式", "Automático inteligente", "Automático inteligente", "Automatique intelligent", "स्मार्ट स्वचालित मोड"],
+  "Selected Only": ["Nur Auswahl", "Samo izbrano", "Solo seleccionados", "仅选中项", "Apenas selecionados", "Somente selecionados", "Sélection uniquement", "केवल चयनित"],
+  "Off": ["Aus", "Izklop", "Inactivo", "关闭", "Desligado", "Desligado", "Inactif", "बंद"],
+  "Flush DNS Cache": ["DNS und PAC im Notfall zurücksetzen", "Ponastavi DNS in PAC v sili", "Restablecer DNS y PAC de emergencia", "紧急重置 DNS 和 PAC", "Reposição de emergência de DNS e PAC", "Redefinir DNS e PAC em emergência", "Réinitialisation d’urgence du DNS et du PAC", "आपातकाल में DNS और PAC रीसेट करें"],
+  "Emergency DNS & PAC Reset": ["DNS und PAC im Notfall zurücksetzen", "Ponastavi DNS in PAC v sili", "Restablecer DNS y PAC de emergencia", "紧急重置 DNS 和 PAC", "Reposição de emergência de DNS e PAC", "Redefinir DNS e PAC em emergência", "Réinitialisation d’urgence du DNS et du PAC", "आपातकाल में DNS और PAC रीसेट करें"],
+  "Active": ["Aktiv", "Aktivno", "Activo", "运行中", "Ativo", "Ativo", "Actif", "सक्रिय"],
+  "Hotspot Sharing": ["Hotspot-Freigabe", "Skupna raba dostopne točke", "Compartir conexión", "共享热点", "Partilha de ligação", "Comcompartilhamentor conexão", "Partage de connexion", "हॉटस्पॉट साझा करें"],
+  "Sosyal medya kriz modu": ["Social media crisis mode", "وضع طوارئ التواصل الاجتماعي", "Экстренный режим соцсетей", "Krisenmodus für soziale Medien", "Krizni način za družbena omrežja", "Modo de crisis para redes sociales", "社交媒体应急模式", "Modo de crise das redes sociais", "Modo de crise das redes sociais", "Mode de crise des réseaux sociaux", "सोशल मीडिया संकट मोड"],
+  "· Filter the noise, free the internet.": ["Filtere Störungen, befreie das Internet.", "Odstrani motnje, osvobodi internet.", "Filtra el ruido, libera internet.", "滤除干扰，自由上网。", "Filtre o ruído, liberte a Internet.", "Filtre o ruído, liberte a Internet.", "Filtrez le bruit, libérez Internet.", "शोर हटाएँ, इंटरनेट को आज़ाद करें।"],
+  "GSBWIFI (Dormitory Wi-Fi)": ["GSBWiFi · KYK-Wohnheim", "GSBWiFi · Dom KYK", "GSBWiFi · Residencia KYK", "GSBWiFi · KYK 宿舍网络", "GSBWiFi · Residência KYK", "GSBWiFi · Residência KYK", "GSBWiFi · Résidence KYK", "GSBWiFi · KYK छात्रावास"],
+  "Setup & Connect": ["Einrichten und verbinden", "Nastavi in poveži", "Configurar y conectar", "一键设置并连接", "Configurar e ligar", "Configurar e conectar", "Configurer et connecter", "सेटअप करके जुड़ें"],
+  "Virtual LAN (Games)": ["Virtuelles LAN", "Navidezni LAN", "LAN virtual", "虚拟局域网", "LAN virtual", "LAN virtual", "LAN virtuel", "वर्चुअल LAN"],
+  "Stop": ["Sieve stoppen", "Ustavi Sieve", "Detener Sieve", "停止 Sieve", "Parar Sieve", "Parar Sieve", "Arrêter Sieve", "Sieve रोकें"],
+  "On": ["Aktiv", "Aktivno", "Activo", "运行中", "Ativo", "Ativo", "Actif", "सक्रिय"],
+  "Enable GSBWiFi": ["GSBWiFi einrichten", "Nastavi GSBWiFi", "Configurar GSBWiFi", "设置 GSBWiFi", "Configurar GSBWiFi", "Configurar GSBWiFi", "Configurer GSBWiFi", "GSBWiFi सेट करें"],
+  "Add Any Blocked Site & Test Connection": ["Website hinzufügen und testen", "Dodaj in preveri mesto", "Añadir y probar sitio", "添加并测试网站", "Adicionar e testar site", "Adicionar e testar site", "Ajouter et tester un site", "साइट जोड़ें और जाँचें"],
+  "Reset All Strategies": ["Alle Strategien zurücksetzen", "Ponastavi vse strategije", "Restablecer estrategias", "重置所有策略", "Repor estratégias", "Repor estratégias", "Réinitialiser les stratégies", "सभी रणनीतियाँ रीसेट करें"],
+  "Test Connection": ["Verbindung testen", "Preveri povezavo", "Probar conexión", "测试连接", "Testar ligação", "Testar conexão", "Tester la connexion", "कनेक्शन जाँचें"],
+  "Add & Unblock": ["Hinzufügen und freigeben", "Dodaj in odblokiraj", "Añadir y desbloquear", "添加并解封", "Adicionar e desbloquear", "Adicionar e desbloquear", "Ajouter et débloquer", "जोड़कर अनब्लॉक करें"],
+  "Site Half-Loading? — Missing CDN / Subdomain Finder": ["Fehlende CDNs und Subdomains suchen", "Poišči manjkajoče CDN in poddomene", "Buscar CDN y subdominios ausentes", "查找缺失的 CDN 和子域名", "Procurar CDN e subdomínios em falta", "Procurar CDN e subdomínios em falta", "Rechercher les CDN et sous-domaines manquants", "गुम CDN और उपडोमेन खोजें"],
+  "Scan Last 30s DNS Traffic": ["DNS der letzten 30 s prüfen", "Preglej DNS zadnjih 30 s", "Analizar últimos 30 s de DNS", "扫描最近 30 秒的 DNS 流量", "Analisar últimos 30 s de DNS", "Analisar últimos 30 s de DNS", "Analyser les 30 dernières secondes DNS", "पिछले 30 सेकंड का DNS स्कैन करें"],
+  "If a site loads broken or incomplete, reload it and click here to find blocked CDN/API domains and add them in one click.": ["Unvollständige Seite neu laden, dann hier blockierte CDNs und APIs finden und hinzufügen.", "Ponovno naložite stran in tu poiščite ter dodajte blokirane domene CDN/API.", "Recarga la página y busca aquí dominios CDN o API bloqueados para añadirlos.", "重新加载未完整显示的网页，然后点击此处查找并添加被拦截的 CDN/API 域名。", "Recarregue a página e procure aqui domínios CDN/API bloqueados para os adicionar.", "Recarregue a página e procure aqui domínios CDN/API bloqueados para os adicionar.", "Rechargez la page puis trouvez et ajoutez ici les domaines CDN/API bloqués.", "अधूरा पेज फिर लोड करें और यहाँ अवरुद्ध CDN/API डोमेन खोजकर जोड़ें।"],
+  "Search & Filter Sites": ["Websites suchen und filtern", "Iskanje in filtriranje mest", "Buscar y filtrar sitios", "搜索与筛选网站", "Pesquisar e filtrar sites", "Pesquisar e filtrar sites", "Rechercher et filtrer les sites", "साइटें खोजें और फ़िल्टर करें"],
+  "Search built-in packs or custom sites (e.g. discord, mediafire, gofile)…": ["Pakete oder Websites suchen…", "Poišči pakete ali mesta…", "Buscar paquetes o sitios…", "搜索规则包或网站…", "Pesquisar pacotes ou sites…", "Pesquisar pacotes ou sites…", "Rechercher des packs ou sites…", "पैक या साइट खोजें…"],
+  "Built-in Service & Community Packs": ["Dienst- und Community-Pakete", "Paketi storitev in skupnosti", "Paquetes de servicios y comunidad", "内置服务和社区规则包", "Pacotes de serviços e da comunidade", "Pacotes de serviços e da comunidade", "Packs de services et de la communauté", "सेवा और समुदाय पैक"],
+  "My Custom Sites & Groups": ["Meine Websites und Gruppen", "Moja mesta in skupine", "Mis sitios y grupos", "我的网站和分组", "Os meus sites e grupos", "Os meus sites e grupos", "Mes sites et groupes", "मेरी साइटें और समूह"],
+  "Windows Mobile Hotspot Sharing": ["Mobiler Windows-Hotspot", "Mobilna dostopna točka Windows", "Zona móvil de Windows", "Windows 移动热点共享", "Hotspot móvel do Windows", "Hotspot móvel do Windows", "Point d’accès mobile Windows", "Windows मोबाइल हॉटस्पॉट"],
+  "Share uncensored internet with phones, tablets, and consoles connected to your Hotspot. Turning this on connects Sieve, prepares sharing, and opens Windows Hotspot settings.": ["Internet mit Geräten am Windows-Hotspot teilen. Aktiviert Sieve und richtet die Freigabe ein.", "Delite internet prek dostopne točke Windows. Vklopi Sieve in nastavi skupno rabo.", "Comparte internet por la zona wifi de Windows. Activa Sieve y configura el acceso.", "与 Windows 热点设备共享网络。开启后将连接 Sieve 并配置共享。", "Partilhe a Internet pelo hotspot do Windows. Ativa o Sieve e configura a partilha.", "Compartilhe a Internet pelo hotspot do Windows. Ativa o Sieve e configura a compartilhamento.", "Partagez Internet via le point d’accès Windows. Active Sieve et configure le partage.", "Windows हॉटस्पॉट से इंटरनेट साझा करें। इससे Sieve और साझाकरण चालू होते हैं।"],
+  "1. Sieve Active": ["1. Sieve aktiv", "1. Sieve deluje", "1. Sieve activo", "1. Sieve 已启动", "1. Sieve ativo", "1. Sieve ativo", "1. Sieve actif", "1. Sieve सक्रिय"],
+  "2. Windows Hotspot On": ["2. Windows-Hotspot aktiv", "2. Dostopna točka vključena", "2. Zona wifi activa", "2. Windows 热点已开启", "2. Hotspot ativo", "2. Hotspot ativo", "2. Point d’accès actif", "2. हॉटस्पॉट चालू"],
+  "3. Sharing Enabled": ["3. Freigabe aktiv", "3. Skupna raba aktivna", "3. Uso compartido activo", "3. 已启用共享", "3. Partilha ativa", "3. Comcomcompartilhamentomentomento ativa", "3. Partage actif", "3. साझाकरण चालू"],
+  "Hotspot Status": ["Hotspot-Status", "Stanje dostopne točke", "Estado de zona wifi", "热点状态", "Estado do hotspot", "Estado do hotspot", "État du point d’accès", "हॉटस्पॉट स्थिति"],
+  "Active Sharing IP": ["Freigabe-IP", "IP skupne rabe", "IP compartida", "共享 IP", "IP de partilha", "IP de compartilhamento", "IP de partage", "साझा IP"],
+  "Connected Devices": ["Verbundene Geräte", "Povezane naprave", "Dispositivos conectados", "已连接设备", "Dispositivos ligados", "Dispositivos ligados", "Appareils connectés", "जुड़े उपकरण"],
+  "Sharing Mode": ["Freigabemodus", "Način skupne rabe", "Modo de uso compartido", "共享模式", "Modo de partilha", "Modo de compartilhamento", "Mode de partage", "साझाकरण मोड"],
+  "DNS + Universal Proxy": ["DNS + Universalproxy", "DNS + univerzalni posrednik", "DNS + proxy universal", "DNS + 通用代理", "DNS + proxy universal", "DNS + proxy universal", "DNS + proxy universel", "DNS + सार्वभौमिक प्रॉक्सी"],
+  "Proxy / PAC Only": ["Nur Proxy / PAC", "Samo posrednik / PAC", "Solo proxy / PAC", "仅代理 / PAC", "Só proxy / PAC", "Só proxy / PAC", "Proxy / PAC uniquement", "केवल प्रॉक्सी / PAC"],
+  "Save Port": ["Port speichern", "Shrani vrata", "Guardar puerto", "保存端口", "Guardar porta", "Salvar porta", "Enregistrer le port", "पोर्ट सहेजें"],
+  "Windows Hotspot Settings": ["Windows-Hotspot einrichten", "Nastavitve dostopne točke Windows", "Ajustes de zona wifi de Windows", "Windows 热点设置", "Definições do hotspot do Windows", "Configurações do hotspot do Windows", "Paramètres du point d’accès Windows", "Windows हॉटस्पॉट सेटिंग"],
+  "Prevent iPhone/iPad iCloud Private Relay bypass (canary)": ["iCloud Privat-Relay auf iPhone/iPad sperren", "Blokiraj zasebni rele iCloud na iPhone/iPad", "Bloquear Relay privado de iCloud en iPhone/iPad", "阻止 iPhone/iPad 使用 iCloud 专用代理", "Bloquear reencaminhamento privado do iCloud em iPhone/iPad", "Bloquear reencaminhamento privado do iCloud em iPhone/iPad", "Bloquer Relais privé iCloud sur iPhone/iPad", "iPhone/iPad पर iCloud प्राइवेट रिले रोकें"],
+  "Phone / Tablet Easy Setup (QR Code, iOS Profile & PAC)": ["Smartphone/Tablet per QR einrichten", "Nastavitev telefona ali tablice s QR", "Configurar móvil o tableta por QR", "手机和平板扫码设置", "Configurar telemóvel ou tablet por QR", "Configurar celular ou tablet por QR", "Configuration mobile par QR", "फ़ोन / टैबलेट QR सेटअप"],
+  "Loading QR…": ["QR wird geladen…", "Nalaganje QR…", "Cargando QR…", "正在加载二维码…", "A carregar QR…", "Carregando QR…", "Chargement du QR…", "QR लोड हो रहा है…"],
+  "Copy": ["Kopieren", "Kopiraj", "Copiar", "复制", "Copiar", "Copiar", "Copier", "कॉपी करें"],
+  "Automatic Proxy (PAC) URL": ["Automatische Proxy-URL (PAC)", "URL samodejnega posrednika (PAC)", "URL de proxy automático (PAC)", "自动代理网址 (PAC)", "URL de proxy automático (PAC)", "URL de proxy automático (PAC)", "URL du proxy automatique (PAC)", "स्वचालित प्रॉक्सी URL (PAC)"],
+  "Manual HTTP / SOCKS5 Proxy": ["Manueller HTTP-/SOCKS5-Proxy", "Ročni posrednik HTTP/SOCKS5", "Proxy manual HTTP/SOCKS5", "手动 HTTP / SOCKS5 代理", "Proxy manual HTTP/SOCKS5", "Proxy manual HTTP/SOCKS5", "Proxy manuel HTTP/SOCKS5", "मैनुअल HTTP / SOCKS5 प्रॉक्सी"],
+  "0 devices": ["0 Geräte", "0 naprav", "0 dispositivos", "0 台设备", "0 dispositivos", "0 dispositivos", "0 appareil", "0 उपकरण"],
+  "IP Address": ["IP-Adresse", "Naslov IP", "Dirección IP", "IP 地址", "Endereço IP", "Endereço IP", "Adresse IP", "IP पता"],
+  "MAC Address": ["MAC-Adresse", "Naslov MAC", "Dirección MAC", "MAC 地址", "Endereço MAC", "Endereço MAC", "Adresse MAC", "MAC पता"],
+  "Proxy Requests": ["Proxy-Anfragen", "Zahteve posrednika", "Solicitudes proxy", "代理请求", "Pedidos de proxy", "Pedidos de proxy", "Requêtes proxy", "प्रॉक्सी अनुरोध"],
+  "No active connected devices.": ["Keine aktiven Geräte.", "Ni aktivnih naprav.", "Sin dispositivos activos.", "暂无活动设备。", "Sem dispositivos ativos.", "Sem dispositivos ativos.", "Aucun appareil actif.", "कोई सक्रिय उपकरण नहीं।"],
+  "Virtual LAN & Game Room (Hamachi / Radmin Alternative)": ["Virtuelles LAN und Spielraum", "Navidezni LAN in igralnica", "LAN virtual y sala de juego", "虚拟局域网与游戏房间", "LAN virtual e sala de jogo", "LAN virtual e sala de jogo", "LAN virtuel et salon de jeu", "वर्चुअल LAN और गेम रूम"],
+  "Driverless · Anti-Cheat Safe": ["Treiberlos · Anti-Cheat-kompatibel", "Brez gonilnika · Združljivo z Anti-Cheat", "Sin controladores · Compatible con antitrampas", "免驱动 · 兼容反作弊", "Sem controladores · Compatível com anticheat", "Sem controladores · Compatível com anticheat", "Sans pilote · Compatible anti-triche", "बिना ड्राइवर · एंटी-चीट संगत"],
+  "Ready": ["Bereit", "Pripravljeno", "Listo", "就绪", "Pronto", "Pronto", "Prêt", "तैयार"],
+  "1. Host Room (Server)": ["1. Raum erstellen (Server)", "1. Ustvari sobo (strežnik)", "1. Crear sala (servidor)", "1. 创建房间（服务器）", "1. Criar sala (servidor)", "1. Criar sala (servidor)", "1. Créer un salon (serveur)", "1. रूम बनाएँ (सर्वर)"],
+  "Share a game server running on your PC with friends via an encrypted invite code.": ["Lokalen Spielserver per Einladung teilen.", "Delite lokalni igralni strežnik s povabilom.", "Comparte un servidor local con una invitación.", "通过邀请码共享本地游戏服务器。", "Partilhe um servidor local com um convite.", "Compartilhe um servidor local com um convite.", "Partagez un serveur local sur invitation.", "निमंत्रण से स्थानीय गेम सर्वर साझा करें।"],
+  "Game Presets": ["Spielvorlagen", "Prednastavitve iger", "Ajustes de juego", "游戏预设", "Perfis de jogos", "Perfis de jogos", "Préréglages de jeu", "गेम प्रीसेट"],
+  "Custom Port…": ["Eigener Port…", "Vrata po meri…", "Puerto personalizado…", "自定义端口…", "Porta personalizada…", "Porta personalizada…", "Port personnalisé…", "कस्टम पोर्ट…"],
+  "Room name (e.g. bykyo Minecraft)": ["Raumname", "Ime sobe", "Nombre de sala", "房间名称", "Nome da sala", "Nome da sala", "Nom du salon", "रूम का नाम"],
+  "Game Port": ["Spielport", "Vrata igre", "Puerto del juego", "游戏端口", "Porta do jogo", "Porta do jogo", "Port du jeu", "गेम पोर्ट"],
+  "Host Room & Generate Invite Code": ["Raum erstellen und Code erzeugen", "Ustvari sobo in kodo", "Crear sala y código", "创建房间并生成邀请码", "Criar sala e código", "Criar sala e código", "Créer le salon et le code", "रूम और कोड बनाएँ"],
+  "2. Join Room (Friend)": ["2. Raum beitreten", "2. Pridruži se sobi", "2. Entrar en sala", "2. 加入房间", "2. Entrar na sala", "2. Entrar na sala", "2. Rejoindre le salon", "2. रूम में जुड़ें"],
+  "Paste the sieve-lan://... invite code here": ["Einladungscode einfügen (sieve-lan://…)", "Prilepite kodo sieve-lan://…", "Pega el código sieve-lan://…", "粘贴 sieve-lan://… 邀请码", "Cole o código sieve-lan://…", "Cole o código sieve-lan://…", "Collez le code sieve-lan://…", "sieve-lan://… कोड चिपकाएँ"],
+  "Local port (empty = game port)": ["Lokaler Port (leer = Spielport)", "Lokalna vrata (prazno = vrata igre)", "Puerto local (vacío = juego)", "本地端口（留空使用游戏端口）", "Porta local (vazia = jogo)", "Porta local (vazia = jogo)", "Port local (vide = jeu)", "स्थानीय पोर्ट (खाली = गेम पोर्ट)"],
+  "Join Room": ["Beitreten", "Pridruži se", "Entrar en sala", "加入房间", "Entrar na sala", "Entrar na sala", "Rejoindre", "जुड़ें"],
+  "Active Virtual LAN Room": ["Aktiver LAN-Raum", "Aktivna soba LAN", "Sala LAN activa", "当前局域网房间", "Sala LAN ativa", "Sala LAN ativa", "Salon LAN actif", "सक्रिय LAN रूम"],
+  "Close Room": ["Raum schließen", "Zapri sobo", "Cerrar sala", "关闭房间", "Fechar sala", "Fechar sala", "Fermer le salon", "रूम बंद करें"],
+  "Mode": ["Modus", "Način", "Modo", "模式", "Modo", "Modo", "Mode", "मोड"],
+  "Sent": ["Gesendet", "Poslano", "Enviado", "已发送", "Enviado", "Enviado", "Envoyé", "भेजा"],
+  "Received": ["Empfangen", "Prejeto", "Recibido", "已接收", "Recebido", "Recebido", "Reçu", "प्राप्त"],
+  "Encrypted Invite Code to Send Your Friend": ["Verschlüsselter Einladungscode", "Šifrirana koda povabila", "Código de invitación cifrado", "加密邀请码", "Código de convite cifrado", "Código de convite cifrado", "Code d’invitation chiffré", "एन्क्रिप्टेड निमंत्रण कोड"],
+  "Copy Code": ["Code kopieren", "Kopiraj kodo", "Copiar código", "复制邀请码", "Copiar código", "Copiar código", "Copier le code", "कोड कॉपी करें"],
+  "Local Address to Connect In-Game": ["Lokale Spieladresse", "Lokalni naslov igre", "Dirección local del juego", "游戏内连接地址", "Endereço local do jogo", "Endereço local do jogo", "Adresse locale du jeu", "स्थानीय गेम पता"],
+  "Copy Address": ["Adresse kopieren", "Kopiraj naslov", "Copiar dirección", "复制地址", "Copiar endereço", "Copiar endereço", "Copier l’adresse", "पता कॉपी करें"],
+  "⚠ CGNAT (100.64.x.x) detected on your internet line. Works on local networks; for remote friends, opting out of CGNAT or a static IP from your ISP may be required.": ["⚠ CGNAT erkannt. Für externe Spieler ist ggf. eine öffentliche oder feste IP nötig.", "⚠ Zaznan CGNAT. Za oddaljene igralce bo morda potreben javni ali stalni IP.", "⚠ CGNAT detectado. Para jugadores remotos puede hacer falta una IP pública o fija.", "⚠ 检测到 CGNAT。可在本地使用，远程玩家可能需要公网或静态 IP。", "⚠ CGNAT detetado. Jogadores remotos podem precisar de IP público ou fixo.", "⚠ CGNAT detectado. Jogadores remotos podem precisar de IP público ou fixo.", "⚠ CGNAT détecté. Une IP publique ou fixe peut être nécessaire à distance.", "⚠ CGNAT मिला। दूरस्थ खिलाड़ियों के लिए सार्वजनिक या स्थिर IP की आवश्यकता हो सकती है।"],
+  "System-Wide Encrypted DNS (DoH) & Ping Test": ["Verschlüsseltes DNS (DoH) und Ping", "Šifrirani DNS (DoH) in ping", "DNS cifrado (DoH) y ping", "系统加密 DNS (DoH) 与延迟测试", "DNS cifrado (DoH) e ping", "DNS cifrado (DoH) e ping", "DNS chiffré (DoH) et ping", "एन्क्रिप्टेड DNS (DoH) और पिंग"],
+  "Run Ping Test": ["Ping testen", "Preveri ping", "Probar ping", "测试延迟", "Testar ping", "Testar ping", "Tester le ping", "पिंग जाँचें"],
+  "DoH Provider": ["DoH-Anbieter", "Ponudnik DoH", "Proveedor DoH", "DoH 提供商", "Fornecedor DoH", "Fornecedor DoH", "Fournisseur DoH", "DoH प्रदाता"],
+  "Auto (Fastest)": ["Automatisch (schnellster)", "Samodejno (najhitrejši)", "Automático (más rápido)", "自动（最快）", "Automático (mais rápido)", "Automático (mais rápido)", "Automatique (plus rapide)", "स्वचालित (सबसे तेज़)"],
+  "AdGuard (Standard)": ["AdGuard (Standard)", "AdGuard (standardni)", "AdGuard (estándar)", "AdGuard（标准）", "AdGuard (normal)", "AdGuard (normal)", "AdGuard (standard)", "AdGuard (मानक)"],
+  "AdGuard (Ad-Blocking)": ["AdGuard (Werbefilter)", "AdGuard (brez oglasov)", "AdGuard (sin anuncios)", "AdGuard（广告拦截）", "AdGuard (sem anúncios)", "AdGuard (sem anúncios)", "AdGuard (anti-pub)", "AdGuard (विज्ञापन रोकें)"],
+  "Custom DoH / DoT URL": ["Eigene DoH-/DoT-URL", "URL DoH/DoT po meri", "URL DoH/DoT personalizada", "自定义 DoH / DoT 地址", "URL DoH/DoT personalizado", "URL DoH/DoT personalizado", "URL DoH/DoT personnalisée", "कस्टम DoH / DoT URL"],
+  "Save": ["Speichern", "Shrani", "Guardar", "保存", "Guardar", "Salvar", "Enregistrer", "सहेजें"],
+  "Resolve all system DNS queries over encrypted DoH": ["Alle DNS-Anfragen per DoH verschlüsseln", "Šifriraj vse poizvedbe DNS z DoH", "Cifrar consultas DNS con DoH", "通过 DoH 加密所有系统 DNS 查询", "Cifrar todas as consultas DNS com DoH", "Cifrar todas as consultas DNS com DoH", "Chiffrer les requêtes DNS avec DoH", "सभी DNS अनुरोध DoH से एन्क्रिप्ट करें"],
+  "Automatically fall back to DoT (:853) if DoH is blocked": ["Bei DoH-Sperre auf DoT (:853) wechseln", "Ob blokadi DoH preklopi na DoT (:853)", "Usar DoT (:853) si se bloquea DoH", "DoH 被阻止时自动切换到 DoT (:853)", "Usar DoT (:853) se o DoH for bloqueado", "Usar DoT (:853) se o DoH for bloqueado", "Passer à DoT (:853) si DoH est bloqué", "DoH अवरुद्ध हो तो DoT (:853) इस्तेमाल करें"],
+  "Automatically detect DNS poisoning": ["DNS-Manipulation erkennen", "Zaznaj zastrupitev DNS", "Detectar manipulación DNS", "自动检测 DNS 污染", "Detetar manipulação de DNS", "Detectar manipulação de DNS", "Détecter l’empoisonnement DNS", "DNS में छेड़छाड़ पहचानें"],
+  "Split-DNS (Corporate / Local Suffixes — Routed to Local DHCP DNS)": ["Split-DNS · Lokale Suffixe über DHCP-DNS", "Razdeljeni DNS · Lokalne pripone prek DHCP DNS", "DNS dividido · Sufijos locales por DNS DHCP", "分流 DNS · 本地后缀使用 DHCP DNS", "DNS dividido · Sufixos locais via DNS DHCP", "DNS dividido · Sufixos locais via DNS DHCP", "DNS partagé · Suffixes locaux via DNS DHCP", "स्प्लिट DNS · स्थानीय सफ़िक्स DHCP DNS से"],
+  "Add": ["Hinzufügen", "Dodaj", "Añadir", "添加", "Adicionar", "Adicionar", "Ajouter", "जोड़ें"],
+  "Per-App Live Traffic & .exe Exclusion Shield": ["App-Datenverkehr und .exe-Ausnahmen", "Promet aplikacij in izjeme .exe", "Tráfico por aplicación y exclusiones .exe", "应用实时流量与 .exe 排除项", "Tráfego por aplicação e exceções .exe", "Tráfego por aplicação e exceções .exe", "Trafic par application et exclusions .exe", "ऐप ट्रैफ़िक और .exe अपवाद"],
+  "Clear": ["Leeren", "Počisti", "Limpiar", "清空", "Limpar", "Limpar", "Effacer", "साफ़ करें"],
+  "Exclude .exe": [".exe ausschließen", "Izloči .exe", "Excluir .exe", "排除 .exe", "Excluir .exe", "Excluir .exe", "Exclure .exe", ".exe बाहर रखें"],
+  "App": ["App", "Aplikacija", "Aplicación", "应用", "Aplicação", "Aplicativo", "Application", "ऐप"],
+  "Target": ["Ziel", "Cilj", "Destino", "目标", "Destino", "Destino", "Destination", "लक्ष्य"],
+  "Status": ["Status", "Stanje", "Estado", "状态", "Estado", "Estado", "État", "स्थिति"],
+  "No app traffic recorded yet.": ["Kein App-Datenverkehr.", "Ni prometa aplikacij.", "Sin tráfico de aplicaciones.", "暂无应用流量。", "Sem tráfego de aplicações.", "Sem tráfego de aplicativos.", "Aucun trafic enregistré.", "ऐप ट्रैफ़िक दर्ज नहीं हुआ।"],
+  "Anti-Cheat & Banking Protection (Exclusion Shield)": ["Anti-Cheat- und Bankenschutz", "Zaščita iger in bank", "Protección antitrampas y bancaria", "反作弊与银行防护", "Proteção anticheat e bancária", "Proteção anticheat e bancária", "Protection anti-triche et bancaire", "एंटी-चीट और बैंक सुरक्षा"],
+  "Anti-Cheat & Games (Vanguard, EAC, Steam)": ["Anti-Cheat und Spiele", "Zaščita pred goljufanjem in igre", "Antitrampas y juegos", "反作弊与游戏", "Anticheat e jogos", "Anticheat e jogos", "Anti-triche et jeux", "एंटी-चीट और गेम"],
+  "e-Gov & Turkish Banks": ["E-Government und türkische Banken", "E-uprava in turške banke", "Administración y bancos turcos", "电子政务与土耳其银行", "Governo digital e bancos turcos", "Governo digital e bancos turcos", "Services publics et banques turques", "ई-सरकार और तुर्की बैंक"],
+  "Live Stream (Full Transparency — TLS Is Never Decrypted)": ["Live-Protokoll · Keine TLS-Entschlüsselung", "Dnevnik v živo · Brez dešifriranja TLS", "Registro en vivo · Sin descifrar TLS", "实时日志 · 不解密 TLS", "Registo em tempo real · Sem decifrar TLS", "Registro em tempo real · Sem decifrar TLS", "Journal en direct · Sans déchiffrement TLS", "लाइव लॉग · TLS डिक्रिप्ट नहीं होता"],
+  "Pause": ["Pausieren", "Premor", "Pausar", "暂停", "Pausar", "Pausar", "Pause", "रोकें"],
+  "Export .txt": [".txt exportieren", "Izvozi .txt", "Exportar .txt", "导出 .txt", "Exportar .txt", "Exportar .txt", "Exporter .txt", ".txt निर्यात करें"],
+  "Search logs (e.g. discord, tlsrec, error)…": ["Protokolle durchsuchen…", "Poišči v dnevniku…", "Buscar en el registro…", "搜索日志…", "Pesquisar registos…", "Pesquisar registros…", "Rechercher dans le journal…", "लॉग खोजें…"],
+  "All": ["Alle", "Vse", "Todos", "全部", "Todos", "Todos", "Tout", "सभी"],
+  "Bypassed": ["Umgeleitet", "Preusmerjeno", "Redirigidas", "已绕过", "Redirecionados", "Redirecionados", "Redirigées", "बायपास"],
+  "Errors": ["Fehler", "Napake", "Errores", "错误", "Erros", "Erros", "Erreurs", "त्रुटियाँ"],
+  "Signed Updates": ["Signierte Updates", "Podpisane posodobitve", "Actualizaciones firmadas", "已签名更新", "Atualizações assinadas", "Atualizações assinadas", "Mises à jour signées", "हस्ताक्षरित अपडेट"],
+  "Checks GitHub Releases for new builds. You start the installation after signature and hash verification.": ["Prüft GitHub Releases. Nach Signatur- und Hashprüfung starten Sie die Installation.", "Preveri izdaje GitHub. Po preverjanju podpisa in zgoščene vrednosti zaženite namestitev.", "Consulta GitHub Releases. Inicia la instalación tras verificar firma y hash.", "检查 GitHub 发布版本。验证签名和哈希后由你启动安装。", "Consulta o GitHub Releases. Inicie a instalação após verificar a assinatura e o hash.", "Consulta o GitHub Releases. Inicie a instalação após verificar a assinatura e o hash.", "Consulte GitHub Releases. Lancez l’installation après vérification de la signature et du hachage.", "GitHub Releases जाँचता है। हस्ताक्षर और हैश की जाँच के बाद इंस्टॉल करें।"],
+  "Sieve GitHub repository": ["Sieve-GitHub-Repository", "Repozitorij Sieve na GitHubu", "Repositorio de Sieve en GitHub", "Sieve GitHub 仓库", "Repositório GitHub do Sieve", "Repositório GitHub do Sieve", "Dépôt GitHub de Sieve", "Sieve GitHub रिपॉज़िटरी"],
+  "Check Now": ["Jetzt suchen", "Preveri zdaj", "Buscar ahora", "立即检查", "Verificar agora", "Verificar agora", "Vérifier maintenant", "अभी जाँचें"],
+  "Install Update": ["Update installieren", "Namesti posodobitev", "Instalar actualización", "安装更新", "Instalar atualização", "Instalar atualização", "Installer la mise à jour", "अपडेट इंस्टॉल करें"],
+  "Appearance, Theme, Language & Setup Wizard": ["Darstellung, Sprache und Einrichtung", "Videz, jezik in namestitev", "Aspecto, idioma y configuración", "外观、语言与设置向导", "Aspeto, idioma e configuração", "Aparência, idioma e configuração", "Apparence, langue et configuration", "दिखावट, भाषा और सेटअप"],
+  "Color Theme": ["Farbschema", "Barvna tema", "Tema de color", "颜色主题", "Tema de cores", "Tema de cores", "Thème", "रंग थीम"],
+  "ByKyo Theme (Default)": ["ByKyo (Standard)", "ByKyo (privzeto)", "ByKyo (predeterminado)", "ByKyo（默认）", "ByKyo (predefinido)", "ByKyo (padrão)", "ByKyo (par défaut)", "ByKyo (डिफ़ॉल्ट)"],
+  "Dark Theme": ["Dunkel", "Temna", "Oscuro", "深色", "Escuro", "Escuro", "Sombre", "गहरा"],
+  "AMOLED Dark Theme": ["AMOLED dunkel", "Temna AMOLED", "AMOLED oscuro", "AMOLED 深色", "AMOLED escuro", "AMOLED escuro", "AMOLED sombre", "AMOLED गहरा"],
+  "Light Theme": ["Hell", "Svetla", "Claro", "浅色", "Claro", "Claro", "Clair", "हल्का"],
+  "System Default": ["Systemstandard", "Sistemsko", "Del sistema", "跟随系统", "Do sistema", "Do sistema", "Système", "सिस्टम डिफ़ॉल्ट"],
+  "Density": ["Dichte", "Gostota", "Densidad", "密度", "Densidade", "Densidade", "Densité", "घनत्व"],
+  "Comfortable": ["Komfortabel", "Udobno", "Cómoda", "舒适", "Confortável", "Confortável", "Confortable", "आरामदायक"],
+  "Compact": ["Kompakt", "Strnjeno", "Compacta", "紧凑", "Compacto", "Compacto", "Compact", "सघन"],
+  "Show Setup Wizard": ["Einrichtungsassistent anzeigen", "Pokaži čarovnika", "Mostrar asistente", "显示设置向导", "Mostrar assistente", "Mostrar assistente", "Afficher l’assistant", "सेटअप विज़ार्ड दिखाएँ"],
+  "Contact Developer & Suggest Features": ["Entwickler kontaktieren", "Stik z razvijalcem", "Contactar con el desarrollador", "联系开发者与建议功能", "Contactar o programador", "Contactar o desenvolvedor", "Contacter le développeur", "डेवलपर से संपर्क करें"],
+  "Submit Idea / Bug on GitHub": ["Idee oder Fehler auf GitHub melden", "Prijavi idejo ali napako na GitHubu", "Enviar idea o error en GitHub", "在 GitHub 提交建议或错误", "Enviar ideia ou erro no GitHub", "Enviar ideia ou erro no GitHub", "Envoyer une idée ou un bug sur GitHub", "GitHub पर विचार या बग भेजें"],
+  "If you have a feature idea or experience an issue on a site/network, report it directly to the developer via GitHub Issues.": ["Vorschläge und Probleme direkt über GitHub Issues melden.", "Predloge in težave pošljite prek GitHub Issues.", "Envía sugerencias y problemas mediante GitHub Issues.", "通过 GitHub Issues 直接向开发者反馈建议或问题。", "Envie sugestões e problemas pelo GitHub Issues.", "Envie sugestões e problemas pelo GitHub Issues.", "Envoyez vos idées ou problèmes via GitHub Issues.", "GitHub Issues से सुझाव या समस्याएँ भेजें।"],
+  "GSBWIFI (KYK Dormitory) Diagnostics & Captive Portal": ["GSBWIFI-Diagnose und Anmeldeportal", "Diagnostika in prijava GSBWIFI", "Diagnóstico y portal GSBWIFI", "GSBWIFI 诊断与认证门户", "Diagnóstico e portal GSBWIFI", "Diagnóstico e portal GSBWIFI", "Diagnostic et portail GSBWIFI", "GSBWIFI जाँच और लॉगिन पोर्टल"],
+  "Scan Local Tunnel / WARP": ["Lokale Tunnel / WARP suchen", "Poišči predore / WARP", "Buscar túneles / WARP", "扫描本地隧道 / WARP", "Procurar túneis / WARP", "Procurar túneis / WARP", "Détecter les tunnels / WARP", "स्थानीय टनल / WARP खोजें"],
+  "Open wifi.gsb.gov.tr": ["wifi.gsb.gov.tr öffnen", "Odpri wifi.gsb.gov.tr", "Abrir wifi.gsb.gov.tr", "打开 wifi.gsb.gov.tr", "Abrir wifi.gsb.gov.tr", "Abrir wifi.gsb.gov.tr", "Ouvrir wifi.gsb.gov.tr", "wifi.gsb.gov.tr खोलें"],
+  "Copy Report": ["Bericht kopieren", "Kopiraj poročilo", "Copiar informe", "复制报告", "Copiar relatório", "Copiar relatório", "Copier le rapport", "रिपोर्ट कॉपी करें"],
+  "GSBWIFI Network Test": ["GSBWIFI-Netztest", "Preizkus GSBWIFI", "Prueba de red GSBWIFI", "GSBWIFI 网络测试", "Teste de rede GSBWIFI", "Teste de rede GSBWIFI", "Test réseau GSBWIFI", "GSBWIFI नेटवर्क जाँच"],
+  "Run after logging into GSBWIFI: reports captive portal, static DNS warning, UDP:53, UDP Game/STUN ping, DoH vs DoT (:853), local tunnels, and TLS responses.": ["Nach Anmeldung Portal, DNS, UDP, STUN, DoH, DoT, Tunnel und TLS prüfen.", "Po prijavi preveri portal, DNS, UDP, STUN, DoH, DoT, predore in TLS.", "Tras iniciar sesión, comprueba portal, DNS, UDP, STUN, DoH, DoT, túneles y TLS.", "登录后检查门户、DNS、UDP、STUN、DoH、DoT、隧道及 TLS。", "Após entrar, teste o portal, DNS, UDP, STUN, DoH, DoT, túneis e TLS.", "Após entrar, teste o portal, DNS, UDP, STUN, DoH, DoT, túneis e TLS.", "Après connexion, testez portail, DNS, UDP, STUN, DoH, DoT, tunnels et TLS.", "लॉगिन के बाद पोर्टल, DNS, UDP, STUN, DoH, DoT, टनल और TLS जाँचें।"],
+  "Enable this if changing DNS breaks all sites on GSBWIFI; Windows DNS stays on DHCP while browsers/Discord still use Sieve's fast built-in DoH.": ["Bei DNS-Problemen bleibt Windows bei DHCP. Browser und Discord nutzen Sieve-DoH.", "Ob težavah DNS Windows ohrani DHCP, brskalniki in Discord uporabljajo DoH Sieve.", "Si falla DNS, Windows conserva DHCP y los navegadores y Discord usan DoH de Sieve.", "DNS 更改导致断网时启用。Windows 保留 DHCP，浏览器和 Discord 使用 Sieve DoH。", "Se o DNS falhar, o Windows mantém DHCP e os navegadores e o Discord usam o DoH do Sieve.", "Se o DNS falhar, o Windows mantém DHCP e os navegadores e o Discord usam o DoH do Sieve.", "En cas de panne DNS, Windows conserve DHCP, les navigateurs et Discord utilisent le DoH de Sieve.", "DNS में समस्या पर Windows DHCP रखता है और ब्राउज़र व Discord Sieve DoH इस्तेमाल करते हैं।"],
+  "Behavior, Startup & Protocol Protection": ["Start und Protokollschutz", "Zagon in zaščita protokolov", "Inicio y protección de protocolos", "启动与协议保护", "Arranque e proteção de protocolos", "Arranque e proteção de protocolos", "Démarrage et protection des protocoles", "स्टार्टअप और प्रोटोकॉल सुरक्षा"],
+  "Automatically enable protection on startup / service start": ["Schutz beim Start automatisch aktivieren", "Ob zagonu vklopi zaščito", "Activar protección al iniciar", "启动时自动开启保护", "Ativar proteção ao iniciar", "Ativar proteção ao iniciar", "Activer la protection au démarrage", "स्टार्टअप पर सुरक्षा चालू करें"],
+  "Filter QUIC / HTTP3 (HTTPS/SVCB) records — ensures Chrome & Edge use DPI-bypassed TLS": ["QUIC-/HTTP3-Einträge filtern (TLS für Chrome und Edge)", "Filtriraj zapise QUIC/HTTP3 (TLS za Chrome in Edge)", "Filtrar QUIC/HTTP3 para usar TLS en Chrome y Edge", "过滤 QUIC / HTTP3 记录，让 Chrome 和 Edge 使用 TLS", "Filtrar QUIC/HTTP3 para usar TLS no Chrome e Edge", "Filtrar QUIC/HTTP3 para usar TLS no Chrome e Edge", "Filtrer QUIC/HTTP3 pour utiliser TLS dans Chrome et Edge", "Chrome और Edge में TLS हेतु QUIC/HTTP3 फ़िल्टर करें"],
+  "Automatically configure Windows system PAC (recommended for Smart Auto)": ["Windows-PAC automatisch einrichten (empfohlen)", "Samodejno nastavi Windows PAC (priporočeno)", "Configurar PAC de Windows automáticamente (recomendado)", "自动配置 Windows PAC（推荐）", "Configurar PAC do Windows automaticamente (recomendado)", "Configurar PAC do Windows automaticamente (recomendado)", "Configurer le PAC Windows automatiquement (conseillé)", "Windows PAC अपने आप सेट करें (सुझाया गया)"],
+  "Custom Exclusion Shield (Sites Sieve Never Touches)": ["Eigene Ausnahmen · Immer direkt", "Izjeme po meri · Vedno neposredno", "Exclusiones · Siempre directo", "自定义排除项 · 始终直连", "Exceções · Sempre direto", "Exceções · Sempre direto", "Exclusions · Toujours en direct", "कस्टम अपवाद · हमेशा सीधे"],
+  "Add work domains, private banks, or any site you want Sieve to pass through directly in every mode.": ["Firmen-, Bank- und andere Domains für direkte Verbindungen hinzufügen.", "Dodajte službene, bančne in druge domene za neposredno povezavo.", "Añade dominios de trabajo, bancos u otros para conexión directa.", "添加始终直连的工作、银行或其他域名。", "Adicione domínios de trabalho, bancos ou outros para ligação direta.", "Adicione domínios de trabalho, bancos ou outros para conexão direta.", "Ajoutez des domaines professionnels, bancaires ou autres en accès direct.", "कार्यालय, बैंक या अन्य सीधे जुड़ने वाले डोमेन जोड़ें।"],
+  "Tunnel / Eduroam Mode (BYO: VLESS, HTTPS, SOCKS5, HTTP)": ["Tunnel / Eduroam · Eigener Server", "Predor / Eduroam · Lastni strežnik", "Túnel / Eduroam · Servidor propio", "隧道 / Eduroam · 自备服务器", "Túnel / Eduroam · Servidor próprio", "Túnel / Eduroam · Servidor próprio", "Tunnel / Eduroam · Serveur personnel", "टनल / Eduroam · निजी सर्वर"],
+  "Pure Rust · Zero External .exe": ["Nur Rust · Keine externe .exe", "Samo Rust · Brez zunanjih .exe", "Solo Rust · Sin .exe externos", "纯 Rust · 无外部 .exe", "Só Rust · Sem .exe externos", "Só Rust · Sem .exe externos", "Rust pur · Aucun .exe externe", "केवल Rust · कोई बाहरी .exe नहीं"],
+  "Test": ["Testen", "Preizkusi", "Probar", "测试", "Testar", "Testar", "Tester", "जाँचें"],
+  "Routing Mode": ["Routingmodus", "Usmerjanje", "Modo de enrutamiento", "路由模式", "Modo de encaminhamento", "Modo de encaminhamento", "Mode de routage", "रूटिंग मोड"],
+  "Blocked / IP-Blackholed Sites Only (Default)": ["Nur gesperrte Sites und IPs (Standard)", "Samo blokirana mesta in IP (privzeto)", "Solo sitios e IP bloqueados (por defecto)", "仅被封锁的网站与 IP（默认）", "Só sites e IP bloqueados (predefinido)", "Só sites e IP bloqueados (padrão)", "Sites et IP bloqués uniquement (par défaut)", "केवल अवरुद्ध साइटें और IP (डिफ़ॉल्ट)"],
+  "All Web + Torrent Traffic (Except Shield · Recommended for Eduroam)": ["Web und Torrents außer Ausnahmen (Eduroam)", "Splet in torrenti razen izjem (Eduroam)", "Web y torrents salvo exclusiones (Eduroam)", "所有网页和种子流量，排除项除外（推荐用于 Eduroam）", "Web e torrents salvo exceções (Eduroam)", "Web e torrents salvo exceções (Eduroam)", "Web et torrents hors exclusions (Eduroam)", "वेब और टोरेंट, अपवाद छोड़कर (Eduroam)"],
+  "qBittorrent / Torrent SOCKS5 Proxy Setup (Eduroam)": ["qBittorrent mit SOCKS5 einrichten", "Nastavi SOCKS5 za qBittorrent", "Configurar SOCKS5 en qBittorrent", "设置 qBittorrent SOCKS5 代理", "Configurar SOCKS5 no qBittorrent", "Configurar SOCKS5 no qBittorrent", "Configurer SOCKS5 dans qBittorrent", "qBittorrent SOCKS5 सेटअप"],
+  "Copy SOCKS5 Address": ["SOCKS5-Adresse kopieren", "Kopiraj naslov SOCKS5", "Copiar dirección SOCKS5", "复制 SOCKS5 地址", "Copiar endereço SOCKS5", "Copiar endereço SOCKS5", "Copier l’adresse SOCKS5", "SOCKS5 पता कॉपी करें"],
+  "Network Adapters & Conflict Scan": ["Netzwerkadapter und Konflikte", "Omrežne kartice in spori", "Adaptadores de red y conflictos", "网络适配器与冲突检查", "Adaptadores de rede e conflitos", "Adaptadores de rede e conflitos", "Cartes réseau et conflits", "नेटवर्क अडैप्टर और टकराव"],
+  "Scanning…": ["Suche läuft…", "Pregledovanje…", "Analizando…", "正在扫描…", "A analisar…", "Analisando…", "Analyse…", "स्कैन जारी है…"],
+  "Rescan": ["Erneut suchen", "Ponovi pregled", "Volver a analizar", "重新扫描", "Voltar a analisar", "Voltar a analisar", "Relancer", "फिर जाँचें"],
+  "Config Backup & Diagnostic Report": ["Sicherung und Diagnosebericht", "Varnostna kopija in diagnostika", "Copia de ajustes y diagnóstico", "设置备份与诊断报告", "Cópia de segurança e diagnóstico", "Cópia de segurança e diagnóstico", "Sauvegarde et diagnostic", "सेटिंग बैकअप और निदान"],
+  "Import Config": ["Einstellungen importieren", "Uvozi nastavitve", "Importar ajustes", "导入设置", "Importar definições", "Importar configurações", "Importer les paramètres", "सेटिंग आयात करें"],
+  "Copy Diagnostic Report": ["Diagnosebericht kopieren", "Kopiraj diagnostiko", "Copiar diagnóstico", "复制诊断报告", "Copiar diagnóstico", "Copiar diagnóstico", "Copier le diagnostic", "निदान रिपोर्ट कॉपी करें"],
+  "Paste exported Sieve JSON config here…": ["Sieve-JSON hier einfügen…", "Prilepite nastavitve JSON…", "Pega aquí el JSON de Sieve…", "在此粘贴 Sieve JSON 设置…", "Cole aqui o JSON do Sieve…", "Cole aqui o JSON do Sieve…", "Collez ici le JSON de Sieve…", "Sieve JSON यहाँ चिपकाएँ…"],
+  "Import & Apply": ["Importieren und anwenden", "Uvozi in uporabi", "Importar y aplicar", "导入并应用", "Importar e aplicar", "Importar e aplicar", "Importer et appliquer", "आयात करके लागू करें"],
+  "Cancel": ["Abbrechen", "Prekliči", "Cancelar", "取消", "Cancelar", "Cancelar", "Annuler", "रद्द करें"],
+  "Security, Recovery & Open-Source Transparency": ["DNS-Cache leeren", "Počisti predpomnilnik DNS", "Vaciar caché DNS", "清除 DNS 缓存", "Limpar cache de DNS", "Limpar cache DNS", "Vider le cache DNS", "DNS कैश साफ़ करें"],
+  "Reset Learned Strategies": ["Gelernte Strategien zurücksetzen", "Ponastavi naučene strategije", "Restablecer estrategias aprendidas", "重置已学习的策略", "Repor estratégias aprendidas", "Repor estratégias aprendidas", "Réinitialiser les stratégies apprises", "सीखी गई रणनीतियाँ रीसेट करें"],
+  "Preparing connection…": ["Einrichten und verbinden", "Nastavi in poveži", "Configurar y conectar", "一键设置并连接", "Configurar e ligar", "Configurar e conectar", "Configurer et connecter", "सेटअप करके जुड़ें"],
+  "1. Service": ["1. Dienst", "1. Storitev", "1. Servicio", "1. 服务", "1. Serviço", "1. Serviço", "1. Service", "1. सेवा"],
+  "3. Strategy": ["3. Strategie", "3. Strategija", "3. Estrategia", "3. 策略", "3. Estratégia", "3. Estratégia", "3. Stratégie", "3. रणनीति"],
+  "4. Connection": ["4. Verbindung", "4. Povezava", "4. Conexión", "4. 连接", "4. Ligação", "4. Conexão", "4. Connexion", "4. कनेक्शन"],
+  "Confirm": ["Bestätigen", "Potrdi", "Confirmar", "确认", "Confirmar", "Confirmar", "Confirmer", "पुष्टि करें"],
+  "Glossary": ["Glossar", "Slovar", "Glosario", "术语表", "Glossário", "Glossário", "Glossaire", "शब्दावली"],
+  "Search term or description (e.g. DPI, SNI, DoH, MITM, PAC)…": ["Begriff oder Erklärung suchen…", "Poišči izraz ali opis…", "Buscar término o descripción…", "搜索术语或说明…", "Pesquisar termo ou descrição…", "Pesquisar termo ou descrição…", "Rechercher un terme ou sa définition…", "शब्द या विवरण खोजें…"],
+  "7-Day Summary Stats": ["Letzte 7 Tage", "Zadnjih 7 dni", "Últimos 7 días", "近 7 天统计", "Últimos 7 dias", "Últimos 7 dias", "7 derniers jours", "पिछले 7 दिन"],
+  "Whitelist (Allowed Domains)": ["Erlaubte Domains", "Dovoljene domene", "Dominios permitidos", "允许的域名", "Domínios permitidos", "Domínios permitidos", "Domaines autorisés", "अनुमत डोमेन"],
+  "Custom Blocklist": ["Eigene Sperrliste", "Seznam blokiranih domen", "Lista de bloqueo propia", "自定义拦截列表", "Lista de bloqueio própria", "Lista de bloqueio própria", "Liste de blocage personnelle", "कस्टम ब्लॉक सूची"],
+  "27 DNS Speed Test": ["27 DNS-Server testen", "Preizkusi 27 strežnikov DNS", "Probar 27 servidores DNS", "27 个 DNS 测速", "Testar 27 servidores DNS", "Testar 27 servidores DNS", "Tester 27 serveurs DNS", "27 DNS का गति परीक्षण"],
+  "Benchmarks 27 global DNS providers over TLS (:853); apply the fastest in one click.": ["27 DNS-Anbieter über TLS (:853) testen und den schnellsten auswählen.", "Preizkusite 27 ponudnikov prek TLS (:853) in izberite najhitrejšega.", "Prueba 27 proveedores por TLS (:853) y elige el más rápido.", "通过 TLS (:853) 测试 27 家 DNS 提供商，一键应用最快的服务。", "Teste 27 fornecedores via TLS (:853) e escolha o mais rápido.", "Teste 27 fornecedores via TLS (:853) e escolha o mais rápido.", "Testez 27 fournisseurs via TLS (:853) et choisissez le plus rapide.", "TLS (:853) से 27 DNS जाँचें और सबसे तेज़ चुनें।"],
+  "Provider": ["Anbieter", "Ponudnik", "Proveedor", "提供商", "Fornecedor", "Fornecedor", "Fournisseur", "प्रदाता"],
+  "Category": ["Kategorie", "Kategorija", "Categoría", "类别", "Categoria", "Categoria", "Catégorie", "श्रेणी"],
+  "Median": ["Median", "Mediana", "Mediana", "中位数", "Mediana", "Mediana", "Médiane", "माध्यिका"],
+  "Min / Max": ["Min. / Max.", "Najm. / Najv.", "Mín. / Máx.", "最小 / 最大", "Mín. / Máx.", "Mín. / Máx.", "Min / Max", "न्यूनतम / अधिकतम"],
+  "Local DNS Leak Test": ["Lokaler DNS-Lecktest", "Preizkus uhajanja DNS", "Prueba local de fugas DNS", "本地 DNS 泄漏测试", "Teste local de fugas de DNS", "Teste local de vazamentos de DNS", "Test local de fuite DNS", "स्थानीय DNS लीक जाँच"],
+  "Standard (6)": ["Standard (6)", "Običajni (6)", "Estándar (6)", "标准 (6)", "Normal (6)", "Normal (6)", "Standard (6)", "मानक (6)"],
+  "Extended (24)": ["Erweitert (24)", "Razširjeni (24)", "Ampliado (24)", "扩展 (24)", "Alargado (24)", "Alargado (24)", "Étendu (24)", "विस्तृत (24)"],
+  "Checks which DNS resolvers receive your system queries and detects ISP DNS leaks.": ["Prüft DNS-Empfänger und Lecks zum Anbieter.", "Preveri prejemnike poizvedb DNS in uhajanje k ponudniku.", "Detecta qué servidores reciben las consultas y si se filtran al operador.", "检查接收查询的解析器并检测运营商 DNS 泄漏。", "Verifica quem recebe consultas DNS e deteta fugas para o operador.", "Verifica quem recebe consultas DNS e detecta vazamentos para o provedor.", "Identifie les résolveurs et les fuites DNS vers le FAI.", "DNS अनुरोध पाने वाले सर्वर और ISP लीक जाँचता है।"],
+  "Public Wi-Fi Security Audit & Trusted Networks": ["Öffentliche und vertrauenswürdige WLANs", "Javna in zaupanja vredna omrežja Wi-Fi", "Redes wifi públicas y de confianza", "公共 Wi-Fi 安全检查与可信网络", "Redes Wi-Fi públicas e de confiança", "Redes Wi-Fi públicas e de confiança", "Wi-Fi publics et réseaux fiables", "सार्वजनिक और भरोसेमंद Wi-Fi"],
+  "Run Wi-Fi Security Audit": ["WLAN-Sicherheit prüfen", "Preveri varnost Wi-Fi", "Comprobar seguridad wifi", "检查 Wi-Fi 安全性", "Verificar segurança Wi-Fi", "Verificar segurança Wi-Fi", "Vérifier la sécurité Wi-Fi", "Wi-Fi सुरक्षा जाँचें"],
+  "Public Wi-Fi Shield": ["Schutz in öffentlichen WLANs", "Zaščita v javnih omrežjih Wi-Fi", "Protección wifi pública", "公共 Wi-Fi 防护", "Proteção em Wi-Fi público", "Proteção em Wi-Fi público", "Protection Wi-Fi public", "सार्वजनिक Wi-Fi सुरक्षा"],
+  "Adds extra protection against DNS hijacking and TLS MITM on untrusted cafe/hotel/public Wi-Fi.": ["Zusätzlicher Schutz vor DNS- und TLS-Manipulation.", "Dodatna zaščita pred zlorabo DNS in TLS.", "Protección adicional frente a manipulación DNS y TLS.", "增强对 DNS 和 TLS 篡改的防护。", "Proteção adicional contra manipulação de DNS e TLS.", "Proteção adicional contra manipulação de DNS e TLS.", "Protection renforcée contre les manipulations DNS et TLS.", "DNS और TLS छेड़छाड़ से अतिरिक्त सुरक्षा।"],
+  "Trusted Wi-Fi Networks (SSID)": ["Vertrauenswürdige WLANs (SSID)", "Zaupanja vredna omrežja (SSID)", "Redes de confianza (SSID)", "可信 Wi-Fi 网络 (SSID)", "Redes de confiança (SSID)", "Redes de confiança (SSID)", "Réseaux fiables (SSID)", "भरोसेमंद नेटवर्क (SSID)"],
+  "Language": ["Language", "اللغة", "Язык", "Sprache", "Jezik", "Idioma", "语言", "Idioma", "Idioma", "Langue", "भाषा"],
+  "Resume": ["Fortsetzen", "Nadaljuj", "Reanudar", "继续", "Retomar", "Retomar", "Reprendre", "जारी रखें"],
+  "DPI Blocked": ["Durch DPI gesperrt", "Blokira DPI", "Bloqueado por DPI", "被 DPI 拦截", "Bloqueado por DPI", "Bloqueado por DPI", "Bloqué par DPI", "DPI ने रोका"],
+  "Error / Reset": ["Fehler / Zurückgesetzt", "Napaka / Ponastavitev", "Error / Reinicio", "错误 / 重置", "Erro / Reposição", "Erro / Reposição", "Erreur / Réinitialisation", "त्रुटि / रीसेट"],
+  "Open": ["Offen", "Odprto", "Abierto", "开放", "Aberto", "Aberto", "Ouvert", "खुला"],
+  "Unknown": ["Unbekannt", "Neznano", "Desconocido", "未知", "Desconhecido", "Desconhecido", "Inconnu", "अज्ञात"],
+  "No Split-DNS suffixes.": ["Keine Split-DNS-Suffixe.", "Ni pripon DNS.", "Sin sufijos DNS.", "无分流 DNS 后缀。", "Sem sufixos DNS.", "Sem sufixos DNS.", "Aucun suffixe DNS.", "कोई DNS सफ़िक्स नहीं।"],
+  "No excluded .exe apps.": ["Keine .exe-Ausnahmen.", "Ni izjem .exe.", "Sin exclusiones .exe.", "无 .exe 排除项。", "Sem exceções .exe.", "Sem exceções .exe.", "Aucune exclusion .exe.", "कोई .exe अपवाद नहीं।"],
+  "Source saved.": ["Quelle gespeichert.", "Vir shranjen.", "Origen guardado.", "来源已保存。", "Origem guardada.", "Origem guardada.", "Source enregistrée.", "स्रोत सहेजा गया।"],
+  "No measurements of this type yet.": ["Noch keine Messwerte.", "Še ni meritev.", "Todavía no hay mediciones.", "暂无这类测量数据。", "Ainda sem medições.", "Ainda sem medições.", "Aucune mesure disponible.", "अभी कोई माप नहीं।"],
+  "Quick download": ["Schnelltest", "Hitri prenos", "Descarga rápida", "快速下载", "Transferência rápida", "Transferência rápida", "Téléchargement rapide", "त्वरित डाउनलोड"],
+  "DNS response": ["DNS-Antwort", "Odgovor DNS", "Respuesta DNS", "DNS 响应", "Resposta DNS", "Resposta DNS", "Réponse DNS", "DNS प्रतिक्रिया"],
+  "Session average": ["Sitzungsschnitt", "Povprečje seje", "Media de sesión", "会话平均值", "Média da sessão", "Média da sessão", "Moyenne de session", "सत्र औसत"],
+  "GSBWiFi · Profile active": ["GSBWiFi · Profil aktiv", "GSBWiFi · Profil aktiven", "GSBWiFi · Perfil activo", "GSBWiFi · 配置已启用", "GSBWiFi · Perfil ativo", "GSBWiFi · Perfil ativo", "GSBWiFi · Profil actif", "GSBWiFi · प्रोफ़ाइल सक्रिय"],
+  "GSBWiFi · Profile saved": ["GSBWiFi · Profil gespeichert", "GSBWiFi · Profil shranjen", "GSBWiFi · Perfil guardado", "GSBWiFi · 已保存", "GSBWiFi · Perfil guardado", "GSBWiFi · Perfil salvo", "GSBWiFi · Profil enregistré", "GSBWiFi · प्रोफ़ाइल सहेजी गई"],
+  "Checking network…": ["Netzwerk wird geprüft…", "Preverjanje omrežja…", "Comprobando red…", "正在检查网络…", "A verificar a rede…", "Verificando a rede…", "Vérification du réseau…", "नेटवर्क जाँच…"],
+  "Preparing…": ["Vorbereitung…", "Priprava…", "Preparando…", "正在准备…", "A preparar…", "Preparando…", "Préparation…", "तैयारी…"],
+  "Try again": ["Erneut versuchen", "Poskusi znova", "Reintentar", "重试", "Tentar novamente", "Tentar novamente", "Réessayer", "फिर कोशिश करें"],
+  "Reconfigure": ["Neu einrichten", "Nastavi znova", "Reconfigurar", "重新配置", "Reconfigurar", "Reconfigurar", "Reconfigurer", "फिर सेट करें"],
+  "Cancel test": ["Test abbrechen", "Prekliči test", "Cancelar prueba", "取消测试", "Cancelar teste", "Cancelar teste", "Annuler le test", "परीक्षण रद्द करें"],
+  "Service Disconnected": ["Dienst getrennt", "Storitev ni povezana", "Servicio desconectado", "服务已断开", "Serviço desligado", "Serviço desligado", "Service déconnecté", "सेवा डिस्कनेक्ट है"],
+  "Service Connected · Active": ["Dienst verbunden · Aktiv", "Storitev povezana · Aktivno", "Servicio conectado · Activo", "服务已连接 · 运行中", "Serviço ligado · Ativo", "Serviço conectado · Ativo", "Service connecté · Actif", "सेवा जुड़ी है · सक्रिय"],
+  "Service Connected": ["Dienst verbunden", "Storitev povezana", "Servicio conectado", "服务已连接", "Serviço ligado", "Serviço conectado", "Service connecté", "सेवा जुड़ी है"],
+  "Sieve Protection Active": ["Sieve-Schutz aktiv", "Zaščita Sieve deluje", "Protección activa", "Sieve 防护已开启", "Proteção ativa", "Proteção ativa", "Protection active", "सुरक्षा चालू है"],
+  "Background service is not ready": ["Hintergrunddienst nicht bereit", "Storitev ni pripravljena", "Servicio en segundo plano no disponible", "后台服务未就绪", "Serviço em segundo plano indisponível", "Serviço em segundo plano indisponível", "Service en arrière-plan indisponible", "बैकग्राउंड सेवा तैयार नहीं"],
+  "Repairing…": ["Reparatur…", "Popravilo…", "Reparando…", "正在修复…", "A reparar…", "Reparando…", "Réparation…", "मरम्मत जारी…"],
+  "Starting…": ["Start…", "Zagon…", "Iniciando…", "正在启动…", "A iniciar…", "Iniciando…", "Démarrage…", "चालू हो रहा है…"],
+  "Stopping…": ["Wird gestoppt…", "Ustavljanje…", "Deteniendo…", "正在停止…", "A parar…", "Parando…", "Arrêt…", "रुक रहा है…"],
+  "Sieve is active!": ["Sieve ist aktiv!", "Sieve deluje!", "¡Sieve activo!", "Sieve 已启动！", "Sieve ativo!", "Sieve ativo!", "Sieve est actif !", "Sieve सक्रिय है!"],
+  "Sieve stopped, DNS/PAC restored.": ["Sieve gestoppt, DNS/PAC wiederhergestellt.", "Sieve ustavljen, DNS/PAC obnovljen.", "Sieve detenido, DNS/PAC restaurado.", "Sieve 已停止，DNS/PAC 已恢复。", "Sieve parado, DNS/PAC restaurado.", "Sieve parado, DNS/PAC restaurado.", "Sieve arrêté, DNS/PAC restaurés.", "Sieve बंद, DNS/PAC बहाल।"],
+  "Settings saved.": ["Einstellungen gespeichert.", "Nastavitve shranjene.", "Ajustes guardados.", "设置已保存。", "Definições guardadas.", "Configurações salvas.", "Paramètres enregistrés.", "सेटिंग सहेजी गई।"],
+  "Administrator Approval Required": ["Administratorrechte erforderlich", "Potrebna je odobritev skrbnika", "Se requiere permiso de administrador", "需要管理员批准", "É necessária autorização do administrador", "É necessária autorização do administrador", "Autorisation administrateur requise", "व्यवस्थापक की अनुमति आवश्यक"],
+  "Apply as Administrator": ["Als Administrator anwenden", "Uporabi kot skrbnik", "Aplicar como administrador", "以管理员身份应用", "Aplicar como administrador", "Aplicar como administrador", "Appliquer en tant qu’administrateur", "व्यवस्थापक के रूप में लागू करें"],
+  "This security-sensitive setting requires Windows Administrator (UAC) approval. Continue?": ["Diese Änderung erfordert Windows-Administratorrechte (UAC). Fortfahren?", "Potrebna je odobritev skrbnika Windows (UAC). Nadaljujem?", "Se requiere permiso de administrador de Windows (UAC). ¿Continuar?", "此设置需要 Windows 管理员批准 (UAC)。继续吗？", "É necessária autorização do administrador do Windows (UAC). Continuar?", "É necessária autorização do administrador do Windows (UAC). Continuar?", "Cette modification exige l’accord administrateur Windows (UAC). Continuer ?", "Windows व्यवस्थापक (UAC) की अनुमति चाहिए। जारी रखें?"],
+  "Settings applied with administrator approval.": ["Mit Administratorrechten angewendet.", "Potrdil skrbnik.", "Aplicado con permiso de administrador.", "已获管理员批准并应用。", "Aplicado com autorização do administrador.", "Aplicado com autorização do administrador.", "Appliqué avec accord administrateur.", "व्यवस्थापक की अनुमति से लागू हुआ।"],
+  "No custom exclusions added yet.": ["Keine eigenen Ausnahmen.", "Ni izjem po meri.", "Sin exclusiones propias.", "暂无自定义排除项。", "Sem exceções próprias.", "Sem exceções próprias.", "Aucune exclusion personnelle.", "कोई कस्टम अपवाद नहीं।"],
+  "Connected to Room": ["Raum verbunden", "Povezani v sobo", "Conectado a sala", "已加入房间", "Ligado à sala", "Ligado à sala", "Salon rejoint", "रूम से जुड़ा"],
+  "Virtual LAN Room": ["Virtueller LAN-Raum", "Navidezna soba LAN", "Sala LAN virtual", "虚拟局域网房间", "Sala LAN virtual", "Sala LAN virtual", "Salon LAN virtuel", "वर्चुअल LAN रूम"],
+  "Host": ["Gastgeber", "Gostitelj", "Anfitrión", "房主", "Anfitrião", "Anfitrião", "Hôte", "होस्ट"],
+  "Guest": ["Gast", "Gost", "Invitado", "访客", "Convidado", "Convidado", "Invité", "अतिथि"],
+  "General": ["Allgemein", "Splošno", "General", "通用", "Geral", "Geral", "Général", "सामान्य"],
+  "Reset": ["Zurücksetzen", "Ponastavi", "Restablecer", "重置", "Repor", "Repor", "Réinitialiser", "रीसेट"],
+  "Remove": ["Entfernen", "Odstrani", "Quitar", "移除", "Remover", "Remover", "Retirer", "हटाएँ"],
+  "Not found": ["Nicht gefunden", "Ni najdeno", "No encontrado", "未找到", "Não encontrado", "Não encontrado", "Introuvable", "नहीं मिला"],
+  "None": ["Keine", "Brez", "Ninguno", "无", "Nenhum", "Nenhum", "Aucun", "कोई नहीं"],
+  "Protected": ["Geschützt", "Zaščiteno", "Protegido", "已保护", "Protegido", "Protegido", "Protégé", "सुरक्षित"],
+  "At Risk (Open)": ["Gefährdet (offen)", "Ogroženo (odprto)", "En riesgo (abierto)", "有风险（开放）", "Em risco (aberto)", "Em risco (aberto)", "À risque (ouvert)", "जोखिम (खुला)"],
+  "ISP DNS Check": ["Anbieter-DNS prüfen", "Preverjanje DNS ponudnika", "Comprobación DNS del operador", "运营商 DNS 检查", "Verificação DNS do operador", "Verificação DNS do provedor", "Vérification DNS du FAI", "ISP DNS जाँच"],
+  "Tampered": ["Manipuliert", "Spremenjeno", "Manipulado", "被篡改", "Manipulado", "Manipulado", "Altéré", "छेड़छाड़"],
+  "Clean": ["Unauffällig", "Čisto", "Limpio", "正常", "Limpo", "Limpo", "Sain", "साफ़"],
+  "IPv6 DNS Leak": ["IPv6-DNS-Leck", "Uhajanje DNS IPv6", "Fuga DNS IPv6", "IPv6 DNS 泄漏", "Fuga DNS IPv6", "Vazamento DNS IPv6", "Fuite DNS IPv6", "IPv6 DNS लीक"],
+  "Fastest DoH": ["Schnellster DoH", "Najhitrejši DoH", "DoH más rápido", "最快 DoH", "DoH mais rápido", "DoH mais rápido", "DoH le plus rapide", "सबसे तेज़ DoH"],
+  "Recommended Strategy": ["Empfohlene Strategie", "Priporočena strategija", "Estrategia recomendada", "推荐策略", "Estratégia recomendada", "Estratégia recomendada", "Stratégie recommandée", "सुझाई गई रणनीति"],
+  "No matching glossary term found.": ["Kein Begriff gefunden.", "Ni zadetkov.", "Sin términos coincidentes.", "找不到相关术语。", "Nenhum termo encontrado.", "Nenhum termo encontrado.", "Aucun terme trouvé.", "कोई शब्द नहीं मिला।"],
+  "No 7-day statistics recorded yet.": ["Keine Daten der letzten 7 Tage.", "Ni podatkov za zadnjih 7 dni.", "Sin datos de los últimos 7 días.", "近 7 天暂无数据。", "Sem dados dos últimos 7 dias.", "Sem dados dos últimos 7 dias.", "Aucune donnée sur 7 jours.", "पिछले 7 दिन के आँकड़े उपलब्ध नहीं।"],
+  "Fast": ["Schnell", "Hitro", "Rápido", "快速", "Rápido", "Rápido", "Rapide", "तेज़"],
+  "Privacy": ["Datenschutz", "Zasebnost", "Privacidad", "隐私", "Privacidade", "Privacidade", "Confidentialité", "गोपनीयता"],
+  "Security": ["Sicherheit", "Varnost", "Seguridad", "安全", "Segurança", "Segurança", "Sécurité", "सुरक्षा"],
+  "Family": ["Familie", "Družina", "Familia", "家庭", "Família", "Família", "Famille", "परिवार"],
+  "Benchmarking…": ["Leistungstest…", "Merjenje…", "Midiendo…", "正在测速…", "A medir…", "Medindo…", "Mesure…", "माप जारी…"],
+  "Timeout": ["Zeitüberschreitung", "Čas je potekel", "Tiempo agotado", "超时", "Tempo esgotado", "Tempo esgotado", "Délai dépassé", "समय समाप्त"],
+  "Apply": ["Anwenden", "Uporabi", "Aplicar", "应用", "Aplicar", "Aplicar", "Appliquer", "लागू करें"],
+  "Test failed.": ["Test fehlgeschlagen.", "Preizkus ni uspel.", "Falló la prueba.", "测试失败。", "O teste falhou.", "O teste falhou.", "Échec du test.", "परीक्षण विफल।"],
+  "No DNS servers observed.": ["Keine DNS-Server erkannt.", "Ni zaznanih strežnikov DNS.", "No se detectaron servidores DNS.", "未发现 DNS 服务器。", "Nenhum servidor DNS detetado.", "Nenhum servidor DNS detectado.", "Aucun serveur DNS détecté.", "DNS सर्वर नहीं मिले।"],
+  "No trusted Wi-Fi networks added yet.": ["Keine vertrauenswürdigen WLANs.", "Ni zaupanja vrednih omrežij.", "Sin redes de confianza.", "暂无可信网络。", "Sem redes de confiança.", "Sem redes de confiança.", "Aucun réseau fiable.", "कोई भरोसेमंद नेटवर्क नहीं।"],
+  "Enter a Wi-Fi name (SSID).": ["WLAN-Namen eingeben (SSID).", "Vnesite ime omrežja (SSID).", "Escribe el nombre de red (SSID).", "请输入 Wi-Fi 名称 (SSID)。", "Introduza o nome da rede (SSID).", "Digite o nome da rede (SSID).", "Entrez le nom du réseau (SSID).", "Wi-Fi नाम (SSID) दर्ज करें।"],
+  "Auditing…": ["Prüfung…", "Preverjanje…", "Comprobando…", "正在检查…", "A verificar…", "Verificando…", "Vérification…", "जाँच जारी…"],
+  "SAFE": ["SICHER", "VARNO", "SEGURO", "安全", "SEGURO", "SEGURO", "SÛR", "सुरक्षित"],
+  "DANGER (MITM)": ["GEFAHR (MITM)", "NEVARNOST (MITM)", "PELIGRO (MITM)", "危险 (MITM)", "PERIGO (MITM)", "PERIGO (MITM)", "DANGER (MITM)", "खतरा (MITM)"],
+  "CAUTION": ["VORSICHT", "POZOR", "PRECAUCIÓN", "注意", "CUIDADO", "CUIDADO", "PRUDENCE", "सावधान"],
+  "Trust Current Wi-Fi": ["Diesem WLAN vertrauen", "Zaupaj omrežju", "Confiar en esta red", "信任当前 Wi-Fi", "Confiar nesta rede", "Confiar nesta rede", "Approuver ce Wi-Fi", "इस Wi-Fi पर भरोसा करें"],
+  "Trusted ✓": ["Vertrauenswürdig ✓", "Zaupanja vredno ✓", "De confianza ✓", "已信任 ✓", "De confiança ✓", "De confiança ✓", "Fiable ✓", "भरोसेमंद ✓"],
+  "Release repo not configured. No network requests made.": ["Kein Repository. Keine Netzwerkanfragen.", "Ni repozitorija. Brez omrežnih zahtev.", "Sin repositorio. No se harán solicitudes.", "未配置仓库，不发送网络请求。", "Sem repositório. Não são feitos pedidos.", "Sem repositório. Não são feitos pedidos.", "Aucun dépôt. Aucune requête réseau.", "रिपॉज़िटरी सेट नहीं है। कोई अनुरोध नहीं भेजा गया।"],
+  "Last download · Direct ": ["Letzter Download · Direkt ", "Zadnji prenos · Neposredno ", "Última descarga · Directa ", "最近下载 · 直连 ", "Última transferência · Direta ", "Última download · Direta ", "Dernier téléchargement · Direct ", "पिछला डाउनलोड · सीधा "],
+  " records · Newest first": [" Einträge · Neueste zuerst", " zapisov · Najnovejši najprej", " registros · Más recientes primero", " 条 · 最新优先", " registos · Mais recentes primeiro", " registros · Mais recentes primeiro", " entrées · Plus récentes d’abord", " प्रविष्टियाँ · नवीनतम पहले"],
+  "Windows DNS is preserved. Click “Restore” when switching networks to recover previous settings.": ["Windows-DNS bleibt erhalten. Beim Netzwechsel auf „Wiederherstellen“ klicken.", "Windows DNS se ohrani. Ob menjavi omrežja izberite Obnovi.", "Se conserva DNS de Windows. Pulsa Restaurar al cambiar de red.", "保留 Windows DNS。切换网络时点击“恢复”。", "O DNS do Windows é mantido. Ao mudar de rede, selecione Restaurar.", "O DNS do Windows é mantido. Ao mudar de rede, selecione Restaurar.", "DNS Windows conservé. Cliquez sur Restaurer en changeant de réseau.", "Windows DNS सुरक्षित है। नेटवर्क बदलते समय बहाल करें दबाएँ।"],
+  " [DoH temporarily unreachable, using DHCP DNS.]": [" [DoH nicht verfügbar, DHCP-DNS aktiv.]", " [DoH ni dosegljiv, uporabljen DHCP DNS.]", " [DoH no disponible, usando DNS DHCP.]", " [DoH 暂不可用，正在使用 DHCP DNS。]", " [DoH indisponível, a usar DNS DHCP.]", " [DoH indisponível, a usar DNS DHCP.]", " [DoH indisponible, DNS DHCP utilisé.]", " [DoH उपलब्ध नहीं, DHCP DNS चालू है।]"],
+  "Sieve service will be started and the fastest DoH & DPI strategy will be configured automatically.": ["Sieve startet und wählt automatisch die schnellste DoH- und DPI-Konfiguration.", "Sieve se zažene in izbere najhitrejše nastavitve DoH in DPI.", "Sieve arrancará y elegirá la configuración DoH y DPI más rápida.", "启动 Sieve 并自动配置最快的 DoH 和 DPI 策略。", "O Sieve inicia e seleciona a configuração DoH e DPI mais rápida.", "O Sieve inicia e seleciona a configuração DoH e DPI mais rápida.", "Sieve démarre et choisit les réglages DoH et DPI les plus rapides.", "Sieve शुरू होकर सबसे तेज़ DoH और DPI रणनीति चुनेगा।"],
+  "DNS, SNI, and fail-open PAC gateway are running. You can now access blocked sites directly.": ["DNS, SNI und PAC sind aktiv. Gesperrte Seiten sind erreichbar.", "DNS, SNI in PAC delujejo. Dostop do blokiranih mest je omogočen.", "DNS, SNI y PAC activos. Ya puedes acceder a sitios bloqueados.", "DNS、SNI 和 PAC 已运行，可访问被封锁的网站。", "DNS, SNI e PAC ativos. Já pode aceder aos sites bloqueados.", "DNS, SNI e PAC ativos. Já pode aceder aos sites bloqueados.", "DNS, SNI et PAC actifs. Les sites bloqués sont accessibles.", "DNS, SNI और PAC चालू हैं। अवरुद्ध साइटें अब खोल सकते हैं।"],
+  "Failed to apply: ": ["Anwenden fehlgeschlagen: ", "Uporaba ni uspela: ", "Error al aplicar: ", "应用失败：", "Erro ao aplicar: ", "Erro ao aplicar: ", "Échec de l’application : ", "लागू नहीं हुआ: "],
+  "Failed to save: ": ["Speichern fehlgeschlagen: ", "Shranjevanje ni uspelo: ", "Error al guardar: ", "保存失败：", "Erro ao guardar: ", "Erro ao guardar: ", "Échec de l’enregistrement : ", "सहेजा नहीं गया: "],
+  "Off · No installed Discord desktop profile found (you can still enable the bridge).": ["Aus · Kein Discord-Profil. Brücke kann aktiviert werden.", "Izklop · Ni profila Discord. Most lahko vklopite.", "Desactivado · Sin perfil Discord. Puedes activar el puente.", "关闭 · 未找到 Discord 桌面配置，仍可开启桥接。", "Desativado · Sem perfil Discord. Pode ativar a ponte.", "Desativado · Sem perfil Discord. Pode ativar a ponte.", "Inactif · Aucun profil Discord. Le relais peut être activé.", "बंद · Discord प्रोफ़ाइल नहीं मिली। ब्रिज चालू कर सकते हैं।"],
+  " (linked)": [" (verknüpft)", " (povezano)", " (vinculado)", "（已关联）", " (associado)", " (associado)", " (lié)", " (जुड़ा है)"],
+  "Ad Blocker enabled! Active on this PC and all Hotspot devices.": ["Werbeblocker auf PC und Hotspot aktiv.", "Oglasi so blokirani na računalniku in dostopni točki.", "Bloqueo activo en PC y zona wifi.", "已为电脑和热点设备开启广告拦截。", "Bloqueio ativo no PC e hotspot.", "Bloqueio ativo no PC e hotspot.", "Blocage actif sur le PC et le point d’accès.", "पीसी और हॉटस्पॉट पर विज्ञापन रोकना चालू है।"],
+  "Ad Blocker disabled.": ["Werbeblocker deaktiviert.", "Blokiranje oglasov izklopljeno.", "Bloqueador desactivado.", "广告拦截已关闭。", "Bloqueador desativado.", "Bloqueador desativado.", "Bloqueur désactivé.", "विज्ञापन अवरोधक बंद है।"],
+  "Virtual LAN room created! Send the invite code to your friend.": ["Raum erstellt. Einladungscode teilen.", "Soba je ustvarjena. Pošljite kodo.", "Sala creada. Envía el código.", "房间已创建，请发送邀请码。", "Sala criada. Envie o código.", "Sala criada. Envie o código.", "Salon créé. Envoyez le code.", "रूम बना दिया। निमंत्रण कोड भेजें।"],
+  "Virtual LAN room closed.": ["Raum geschlossen.", "Soba zaprta.", "Sala cerrada.", "房间已关闭。", "Sala fechada.", "Sala fechada.", "Salon fermé.", "रूम बंद है।"],
+  "Route IP-blocked / geo-blocked sites directly through Fallback Relay": ["IP- und Ländersperren über Ersatz-Relay umgehen", "Za blokade IP ali regije uporabi rezervni rele", "Usar relé alternativo para bloqueos de IP o región", "通过备用中继访问 IP 或地区限制的网站", "Usar retransmissor alternativo para bloqueios de IP ou região", "Usar retransmissor alternativo para bloqueios de IP ou região", "Relais de secours pour blocages IP ou géographiques", "IP या क्षेत्र से अवरुद्ध साइटों के लिए वैकल्पिक रिले"],
+  "No built-in pack matches your search.": ["Kein passendes Paket.", "Ni ustreznih paketov.", "Ningún paquete coincide.", "无匹配的内置规则包。", "Nenhum pacote encontrado.", "Nenhum pacote encontrado.", "Aucun pack correspondant.", "कोई पैक नहीं मिला।"],
+  "Browser DoH: ": ["Browser-DoH: ", "DoH brskalnika: ", "DoH del navegador: ", "浏览器 DoH：", "DoH do navegador: ", "DoH do navegador: ", "DoH du navigateur : ", "ब्राउज़र DoH: "],
+  "Missing: ": ["Fehlt: ", "Manjka: ", "Falta: ", "缺少：", "Em falta: ", "Em falta: ", "Manque : ", "गुम: "],
+  "✓ Sharing ready": ["✓ Freigabe bereit", "✓ Skupna raba pripravljena", "✓ Conexión compartida lista", "✓ 共享已就绪", "✓ Partilha pronta", "✓ Comcompartilhamentomento pronta", "✓ Partage prêt", "✓ साझाकरण तैयार"],
+  "Potentially conflicting DPI tool detected: ": ["Möglicher DPI-Konflikt: ", "Možen spor DPI: ", "Posible conflicto DPI: ", "检测到可能冲突的 DPI 工具：", "Possível conflito DPI: ", "Possível conflito DPI: ", "Conflit DPI possible : ", "संभावित DPI टकराव: "],
+  "No conflicting DPI tools or WinDivert drivers detected.": ["Keine Konflikte mit DPI-Tools oder WinDivert.", "Ni sporov z orodji DPI ali WinDivert.", "Sin conflictos con herramientas DPI ni WinDivert.", "未发现冲突的 DPI 工具或 WinDivert 驱动。", "Sem conflitos com ferramentas DPI ou WinDivert.", "Sem conflitos com ferramentas DPI ou WinDivert.", "Aucun conflit avec les outils DPI ou WinDivert.", "DPI टूल या WinDivert टकराव नहीं मिला।"],
+  "Enter a valid domain (e.g. example.com).": ["Gültige Domain eingeben (example.com).", "Vnesite veljavno domeno (example.com).", "Introduce un dominio válido (example.com).", "请输入有效域名（例如 example.com）。", "Introduza um domínio válido (example.com).", "Digite um domínio válido (example.com).", "Entrez un domaine valide (example.com).", "मान्य डोमेन दर्ज करें (example.com)।"],
+  "Testing 27 DNS providers over DoT (:853), 3 probes each (~5–10s)…": ["27 Anbieter über DoT (:853), je 3 Tests (5–10 s)…", "27 ponudnikov DoT (:853), po 3 preizkusi (5–10 s)…", "27 proveedores DoT (:853), 3 pruebas cada uno (5–10 s)…", "正在测试 27 家 DoT (:853)，各 3 次（约 5–10 秒）…", "27 fornecedores DoT (:853), 3 testes cada (5–10 s)…", "27 fornecedores DoT (:853), 3 testes cada (5–10 s)…", "27 fournisseurs DoT (:853), 3 essais chacun (5–10 s)…", "27 DoT (:853) प्रदाता, हर एक के 3 परीक्षण (5–10 सेकंड)…"],
+  "Client IP: ": ["Client-IP: ", "IP odjemalca: ", "IP del cliente: ", "客户端 IP：", "IP do cliente: ", "IP do cliente: ", "IP du client : ", "क्लाइंट IP: "],
+  "Auditing DNS hijacking and TLS certificate chain (MITM)…": ["DNS-Umleitung und TLS-Zertifikatskette prüfen (MITM)…", "Preverjanje DNS in verige potrdil TLS (MITM)…", "Comprobando secuestro DNS y certificados TLS (MITM)…", "正在检查 DNS 劫持与 TLS 证书链 (MITM)…", "A verificar desvio DNS e certificados TLS (MITM)…", "Verificando desvio DNS e certificados TLS (MITM)…", "Vérification du détournement DNS et des certificats TLS (MITM)…", "DNS हाइजैक और TLS प्रमाणपत्र जाँच जारी (MITM)…"],
+  "Chat & Gaming": ["Chat und Spiele", "Klepet in igre", "Chat y juegos", "聊天与游戏", "Conversa e jogos", "Conversa e jogos", "Discussion et jeux", "चैट और गेम"],
+  "File Sharing": ["Dateifreigabe", "Skupna raba datotek", "Compartir archivos", "文件共享", "Partilha de ficheiros", "Comcompartilhamentomento de arquivos", "Partage de fichiers", "फ़ाइल साझाकरण"],
+  "File & Paste Sharing": ["Dateien und Texte", "Datoteke in besedila", "Archivos y texto", "文件与文本共享", "Ficheiros e texto", "Arquivos e texto", "Fichiers et textes", "फ़ाइल और टेक्स्ट"],
+  "Community Pack": ["Community-Paket", "Paket skupnosti", "Paquete comunitario", "社区规则包", "Pacote da comunidade", "Pacote da comunidade", "Pack communautaire", "समुदाय पैक"],
+  "Social & Media": ["Soziale Netzwerke und Medien", "Družbena omrežja in mediji", "Redes y medios", "社交与媒体", "Redes sociais e multimédia", "Redes sociais e multimédia", "Réseaux et médias", "सोशल और मीडिया"],
+  "Developer & Archive": ["Entwicklung und Archiv", "Razvoj in arhiv", "Desarrollo y archivo", "开发与存档", "Desenvolvimento e arquivo", "Desenvolvimento e arquivo", "Développement et archives", "डेवलपमेंट और संग्रह"],
+  "Desktop app, web, CDN, media & gateway (*.discord.com etc.)": ["Desktop-App, Web, CDN, Medien und Gateway", "Namizna aplikacija, splet, CDN, mediji in prehod", "Escritorio, web, CDN, multimedia y puerta de enlace", "桌面应用、网页、CDN、媒体和网关", "Aplicação, Web, CDN, multimédia e gateway", "Aplicativo, Web, CDN, multimédia e gateway", "Application, Web, CDN, médias et passerelle", "डेस्कटॉप ऐप, वेब, CDN, मीडिया और गेटवे"],
+  "Web, client, API & authentication (*.roblox.com)": ["Web, Client, API und Anmeldung", "Splet, odjemalec, API in prijava", "Web, cliente, API y autenticación", "网页、客户端、API 与身份验证", "Web, cliente, API e autenticação", "Web, cliente, API e autenticação", "Web, client, API et authentification", "वेब, क्लाइंट, API और लॉगिन"],
+  "Main site & dynamic download servers (*.mediafire.com)": ["Hauptseite und Downloadserver", "Glavna stran in strežniki za prenos", "Sitio principal y servidores de descarga", "主站与动态下载服务器", "Site principal e servidores de transferência", "Site principal e servidores de download", "Site principal et serveurs de téléchargement", "मुख्य साइट और डाउनलोड सर्वर"],
+  "Main site, API & storage servers (*.gofile.io)": ["Hauptseite, API und Speicher", "Glavna stran, API in shramba", "Sitio, API y almacenamiento", "主站、API 与存储服务器", "Site, API e armazenamento", "Site, API e armazenamento", "Site, API et stockage", "मुख्य साइट, API और संग्रहण"],
+  "No custom sites added yet. Smart Auto already unblocks most filtered sites automatically; any domain added here is permanently covered as a wildcard (*.site.com).": ["Keine eigenen Websites. Automatik ist verfügbar. Einträge gelten auch für Subdomains.", "Ni lastnih mest. Samodejni način deluje tudi brez njih. Vnosi vključujejo poddomene.", "Sin sitios propios. El modo automático ya funciona. Las entradas incluyen subdominios.", "尚未添加网站。智能自动模式可用，添加的域名包含所有子域名。", "Sem sites próprios. O modo automático já funciona. As entradas incluem subdomínios.", "Sem sites próprios. O modo automático já funciona. As entradas incluem subdomínios.", "Aucun site ajouté. Le mode automatique fonctionne déjà. Les entrées incluent les sous-domaines.", "कोई साइट नहीं जोड़ी। स्वचालित मोड उपलब्ध है। प्रविष्टियों में उपडोमेन शामिल हैं।"],
+  "Connected Hotspot Devices": ["Verbundene Geräte", "Povezane naprave", "Dispositivos conectados", "已连接设备", "Dispositivos ligados", "Dispositivos ligados", "Appareils connectés", "जुड़े उपकरण"],
+  "Tests Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük, and WhatsApp (HTTPS in GSBWiFi mode, TLS otherwise).": ["Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük, WhatsApp · GSBWiFi → HTTPS / TLS", "Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük, WhatsApp · GSBWiFi → HTTPS / TLS", "Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük, WhatsApp · GSBWiFi → HTTPS / TLS", "Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük, WhatsApp · GSBWiFi → HTTPS / TLS", "Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük, WhatsApp · GSBWiFi → HTTPS / TLS", "Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük, WhatsApp · GSBWiFi → HTTPS / TLS", "Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük, WhatsApp · GSBWiFi → HTTPS / TLS", "Discord, Roblox, MediaFire, GoFile, Instagram, YouTube, Ekşi Sözlük, WhatsApp · GSBWiFi → HTTPS / TLS"],
+  "27 DNS Speed Test (DoT :853)": ["27 DNS-Server testen (DoT :853)", "Preizkusi 27 strežnikov DNS (DoT :853)", "Probar 27 servidores DNS (DoT :853)", "27 个 DNS 测速 (DoT :853)", "Testar 27 servidores DNS (DoT :853)", "Testar 27 servidores DNS (DoT :853)", "Tester 27 serveurs DNS (DoT :853)", "27 DNS का गति परीक्षण (DoT :853)"],
+  "e.g. instagram.com, discord.com, gofile.io or full URL": ["instagram.com, discord.com, gofile.io, https://…", "instagram.com, discord.com, gofile.io, https://…", "instagram.com, discord.com, gofile.io, https://…", "instagram.com, discord.com, gofile.io, https://…", "instagram.com, discord.com, gofile.io, https://…", "instagram.com, discord.com, gofile.io, https://…", "instagram.com, discord.com, gofile.io, https://…", "instagram.com, discord.com, gofile.io, https://…"],
+  "https://dns.example.com/dns-query or tls://1.1.1.1:853": ["https://dns.example.com/dns-query / tls://1.1.1.1:853", "https://dns.example.com/dns-query / tls://1.1.1.1:853", "https://dns.example.com/dns-query / tls://1.1.1.1:853", "https://dns.example.com/dns-query / tls://1.1.1.1:853", "https://dns.example.com/dns-query / tls://1.1.1.1:853", "https://dns.example.com/dns-query / tls://1.1.1.1:853", "https://dns.example.com/dns-query / tls://1.1.1.1:853", "https://dns.example.com/dns-query / tls://1.1.1.1:853"],
+  "e.g. corp or nas.home": ["corp / nas.home", "corp / nas.home", "corp / nas.home", "corp / nas.home", "corp / nas.home", "corp / nas.home", "corp / nas.home", "corp / nas.home"],
+  "e.g. bank.exe or vgc.exe": ["bank.exe / vgc.exe", "bank.exe / vgc.exe", "bank.exe / vgc.exe", "bank.exe / vgc.exe", "bank.exe / vgc.exe", "bank.exe / vgc.exe", "bank.exe / vgc.exe", "bank.exe / vgc.exe"],
+  "e.g. mybank.com or corp.local": ["mybank.com / corp.local", "mybank.com / corp.local", "mybank.com / corp.local", "mybank.com / corp.local", "mybank.com / corp.local", "mybank.com / corp.local", "mybank.com / corp.local", "mybank.com / corp.local"],
+  "vless://uuid@server:443?security=tls&type=tcp or socks5://127.0.0.1:40000": ["vless://uuid@server:443?security=tls&type=tcp / socks5://127.0.0.1:40000", "vless://uuid@server:443?security=tls&type=tcp / socks5://127.0.0.1:40000", "vless://uuid@server:443?security=tls&type=tcp / socks5://127.0.0.1:40000", "vless://uuid@server:443?security=tls&type=tcp / socks5://127.0.0.1:40000", "vless://uuid@server:443?security=tls&type=tcp / socks5://127.0.0.1:40000", "vless://uuid@server:443?security=tls&type=tcp / socks5://127.0.0.1:40000", "vless://uuid@server:443?security=tls&type=tcp / socks5://127.0.0.1:40000", "vless://uuid@server:443?security=tls&type=tcp / socks5://127.0.0.1:40000"],
+  "e.g. example.com": ["example.com", "example.com", "example.com", "example.com", "example.com", "example.com", "example.com", "example.com"],
+  "e.g. ads.example.com": ["ads.example.com", "ads.example.com", "ads.example.com", "ads.example.com", "ads.example.com", "ads.example.com", "ads.example.com", "ads.example.com"],
+  "e.g. HomeWiFi_5G": ["HomeWiFi_5G", "HomeWiFi_5G", "HomeWiFi_5G", "HomeWiFi_5G", "HomeWiFi_5G", "HomeWiFi_5G", "HomeWiFi_5G", "HomeWiFi_5G"],
+  "1. Start Sieve": ["Sieve starten", "Zaženi Sieve", "Iniciar Sieve", "启动 Sieve", "Iniciar Sieve", "Iniciar Sieve", "Démarrer Sieve", "Sieve चालू करें"],
+  "2. Turn on Windows Hotspot": ["2. Windows-Hotspot aktiv", "2. Dostopna točka vključena", "2. Zona wifi activa", "2. Windows 热点已开启", "2. Hotspot ativo", "2. Hotspot ativo", "2. Point d’accès actif", "2. हॉटस्पॉट चालू"],
+  "3. Enable sharing toggle": ["3. Freigabe aktiv", "3. Skupna raba aktivna", "3. Uso compartido activo", "3. 已启用共享", "3. Partilha ativa", "3. Comcomcompartilhamentomentomento ativa", "3. Partage actif", "3. साझाकरण चालू"],
+  "Connected! Sieve protection is active.": ["Sieve-Schutz aktiv", "Zaščita Sieve deluje", "Protección activa", "Sieve 防护已开启", "Proteção ativa", "Proteção ativa", "Protection active", "सुरक्षा चालू है"],
+  "Blocked sites are bypassed automatically; games and banks connect directly.": ["Automatische Auswahl für Websites. Geschützte Spiele und Banken verbinden sich direkt.", "Samodejna izbira za spletna mesta. Zaščitene igre in banke se povežejo neposredno.", "Selección automática para sitios. Juegos protegidos y bancos se conectan directamente.", "自动选择网站访问方式。受保护的游戏和银行直连。", "Seleção automática para sites. Jogos protegidos e bancos têm ligação direta.", "Seleção automática para sites. Jogos protegidos e bancos têm conexão direta.", "Sélection automatique pour les sites. Connexion directe pour les jeux protégés et les banques.", "साइटों के लिए अपने आप तरीका चुनता है। सुरक्षित गेम और बैंक सीधे जुड़ते हैं।"],
+  "Social Media Crisis Pack": ["Social media crisis mode", "وضع طوارئ التواصل الاجتماعي", "Экстренный режим соцсетей", "Krisenmodus für soziale Medien", "Krizni način za družbena omrežja", "Modo de crisis para redes sociales", "社交媒体应急模式", "Modo de crise das redes sociais", "Modo de crise das redes sociais", "Mode de crise des réseaux sociaux", "सोशल मीडिया संकट मोड"],
+  "Crisis & Social Media": ["Social media crisis mode", "وضع طوارئ التواصل الاجتماعي", "Экстренный режим соцсетей", "Krisenmodus für soziale Medien", "Krizni način za družbena omrežja", "Modo de crisis para redes sociales", "社交媒体应急模式", "Modo de crise das redes sociais", "Modo de crise das redes sociais", "Mode de crise des réseaux sociaux", "सोशल मीडिया संकट मोड"],
+  "Failed to create room: ": ["Anwenden fehlgeschlagen: ", "Uporaba ni uspela: ", "Error al aplicar: ", "应用失败：", "Erro ao aplicar: ", "Erro ao aplicar: ", "Échec de l’application : ", "लागू नहीं हुआ: "],
+  "Failed to join room: ": ["Anwenden fehlgeschlagen: ", "Uporaba ni uspela: ", "Error al aplicar: ", "应用失败：", "Erro ao aplicar: ", "Erro ao aplicar: ", "Échec de l’application : ", "लागू नहीं हुआ: "],
+  "Failed to toggle Ad Blocker: ": ["Anwenden fehlgeschlagen: ", "Uporaba ni uspela: ", "Error al aplicar: ", "应用失败：", "Erro ao aplicar: ", "Erro ao aplicar: ", "Échec de l’application : ", "लागू नहीं हुआ: "],
+  "Pastebin, Imgur, Pixeldrain, MEGA and commonly blocked services": ["Pastebin, Imgur, Pixeldrain, MEGA…", "Pastebin, Imgur, Pixeldrain, MEGA…", "Pastebin, Imgur, Pixeldrain, MEGA…", "Pastebin, Imgur, Pixeldrain, MEGA…", "Pastebin, Imgur, Pixeldrain, MEGA…", "Pastebin, Imgur, Pixeldrain, MEGA…", "Pastebin, Imgur, Pixeldrain, MEGA…", "Pastebin, Imgur, Pixeldrain, MEGA…"],
+  "Instagram, YouTube, WhatsApp, Ekşi Sözlük, X, TikTok & Telegram access/throttling protection": ["Instagram · YouTube · WhatsApp · Ekşi Sözlük · X · TikTok · Telegram", "Instagram · YouTube · WhatsApp · Ekşi Sözlük · X · TikTok · Telegram", "Instagram · YouTube · WhatsApp · Ekşi Sözlük · X · TikTok · Telegram", "Instagram · YouTube · WhatsApp · Ekşi Sözlük · X · TikTok · Telegram", "Instagram · YouTube · WhatsApp · Ekşi Sözlük · X · TikTok · Telegram", "Instagram · YouTube · WhatsApp · Ekşi Sözlük · X · TikTok · Telegram", "Instagram · YouTube · WhatsApp · Ekşi Sözlük · X · TikTok · Telegram", "Instagram · YouTube · WhatsApp · Ekşi Sözlük · X · TikTok · Telegram"],
+  "Checking version and signature…": ["Version und Signatur werden geprüft…", "Preverjanje različice in podpisa…", "Comprobando versión y firma…", "正在检查版本和签名…", "A verificar versão e assinatura…", "Verificando versão e assinatura…", "Vérification de la version et de la signature…", "संस्करण और हस्ताक्षर की जाँच…"],
+  "Install the signed update? Sieve will close.": ["Signiertes Update installieren? Sieve wird geschlossen.", "Namestim podpisano posodobitev? Sieve se zapre.", "¿Instalar la actualización firmada? Sieve se cerrará.", "安装已签名的更新吗？Sieve 将关闭。", "Instalar a atualização assinada? O Sieve será fechado.", "Instalar a atualização assinada? O Sieve será fechado.", "Installer la mise à jour signée ? Sieve va se fermer.", "हस्ताक्षरित अपडेट इंस्टॉल करें? Sieve बंद होगा।"],
+  "Installation started.": ["Installation gestartet.", "Namestitev se je začela.", "Instalación iniciada.", "已开始安装。", "Instalação iniciada.", "Instalação iniciada.", "Installation lancée.", "इंस्टॉलेशन शुरू हुआ।"],
+  "Save the repository first.": ["Zuerst Repository speichern.", "Najprej shranite repozitorij.", "Guarda primero el repositorio.", "请先保存仓库。", "Guarde primeiro o repositório.", "Salve primeiro o repositório.", "Enregistrez d’abord le dépôt.", "पहले रिपॉज़िटरी सहेजें।"],
+  "Sieve is up to date.": ["Sieve ist aktuell.", "Sieve je posodobljen.", "Sieve está actualizado.", "Sieve 已是最新版本。", "O Sieve está atualizado.", "O Sieve está atualizado.", "Sieve est à jour.", "Sieve अपडेट है।"],
+  "Update downloaded and signature verified.": ["Update heruntergeladen und Signatur geprüft.", "Posodobitev prenesena in podpis preverjen.", "Actualización descargada y firma verificada.", "更新已下载，签名验证通过。", "Atualização transferida e assinatura verificada.", "Atualização baixada e assinatura verificada.", "Mise à jour téléchargée et signature vérifiée.", "अपडेट डाउनलोड और हस्ताक्षर सत्यापित।"],
+  "Paste JSON or select a file.": ["JSON einfügen oder Datei auswählen.", "Prilepite JSON ali izberite datoteko.", "Pega JSON o elige un archivo.", "粘贴 JSON 或选择文件。", "Cole JSON ou escolha um ficheiro.", "Cole JSON ou escolha um arquivo.", "Collez le JSON ou sélectionnez un fichier.", "JSON चिपकाएँ या फ़ाइल चुनें।"],
+  "Settings imported and applied.": ["Einstellungen importiert und angewendet.", "Nastavitve uvožene in uporabljene.", "Ajustes importados y aplicados.", "设置已导入并应用。", "Definições importadas e aplicadas.", "Configurações importadas e aplicadas.", "Paramètres importés et appliqués.", "सेटिंग आयात करके लागू कर दी गई।"],
+  "Blocks requests to advertising and tracking domains.": ["Sperrt Werbe- und Trackingdomains.", "Blokira oglase in sledilnike.", "Bloquea anuncios y rastreadores.", "拦截广告与跟踪域名。", "Bloqueia anúncios e rastreadores.", "Bloqueia anúncios e rastreadores.", "Bloque les pubs et traceurs.", "विज्ञापन और ट्रैकर रोकता है।"],
+  "A readable website name such as example.com.": ["Lesbarer Name einer Website.", "Berljivo ime spletnega mesta.", "Nombre legible de un sitio.", "网站的可读名称。", "Nome legível de um site.", "Nome legível de um site.", "Nom lisible d’un site.", "वेबसाइट का पठनीय नाम।"],
+  "Applies separate network rules to sensitive apps.": ["Separate Regeln für Bank-Apps.", "Posebna pravila za bančne aplikacije.", "Reglas separadas para banca.", "银行应用使用独立规则。", "Regras próprias para aplicações bancárias.", "Regras próprias para aplicativos bancárias.", "Règles dédiées aux applications bancaires.", "बैंक ऐप के अलग नियम।"],
+  "Addresses excluded from filtering.": ["Domains, die immer erlaubt sind.", "Vedno dovoljene domene.", "Dominios siempre permitidos.", "始终允许的域名。", "Domínios sempre permitidos.", "Domínios sempre permitidos.", "Domaines toujours autorisés.", "हमेशा अनुमत डोमेन।"],
+  "A method for working around network restrictions.": ["Umgehen eines Netzfilters.", "Obhod omrežnega filtra.", "Evasión de un filtro de red.", "绕过网络过滤。", "Contorno de filtros de rede.", "Contorno de filtros de rede.", "Contournement d’un filtre réseau.", "नेटवर्क फ़िल्टर को बायपास करना।"],
+  "A network login page shown before internet access.": ["Anmeldeseite eines Netzwerks.", "Prijavna stran omrežja.", "Página de acceso a la red.", "网络登录页面。", "Página de acesso à rede.", "Página de acesso à rede.", "Page de connexion au réseau.", "नेटवर्क लॉगिन पेज।"],
+  "A network that delivers content from nearby servers.": ["Verteilte Server liefern Inhalte aus.", "Porazdeljeni strežniki dostavljajo vsebino.", "Red distribuida de entrega de contenido.", "分布式内容分发网络。", "Rede de distribuição de conteúdos.", "Rede de distribuição de conteúdos.", "Réseau de diffusion de contenu.", "वितरित सामग्री वितरण नेटवर्क।"],
+  "The initial message of a TLS connection.": ["Erste Nachricht des TLS-Clients.", "Prvo sporočilo odjemalca TLS.", "Primer mensaje del cliente TLS.", "TLS 客户端的首条消息。", "Primeira mensagem do cliente TLS.", "Primeira mensagem do cliente TLS.", "Premier message du client TLS.", "TLS क्लाइंट का पहला संदेश।"],
+  "Translates domain names into IP addresses.": ["Übersetzt Domains in IP-Adressen.", "Pretvori domene v naslove IP.", "Convierte dominios en direcciones IP.", "将域名解析为 IP 地址。", "Converte domínios em endereços IP.", "Converte domínios em endereços IP.", "Traduit les domaines en adresses IP.", "डोमेन को IP पते में बदलता है।"],
+  "Queries reaching a resolver outside the intended provider.": ["DNS-Anfragen erreichen unerwartete Server.", "Poizvedbe DNS dosežejo nepričakovane strežnike.", "Consultas DNS que llegan a servidores no previstos.", "DNS 查询被发送到非预期服务器。", "Consultas DNS enviadas a servidores inesperados.", "Consultas DNS enviadas a servidores inesperados.", "Requêtes DNS envoyées à des serveurs imprévus.", "DNS अनुरोध अनचाहे सर्वर पर जाते हैं।"],
+  "A misleading address returned for a domain.": ["Gefälschte DNS-Antworten.", "Ponarejeni odgovori DNS.", "Respuestas DNS falsas.", "伪造 DNS 响应。", "Respostas DNS falsas.", "Respostas DNS falsas.", "Réponses DNS falsifiées.", "नकली DNS उत्तर।"],
+  "Sends encrypted DNS queries over HTTPS.": ["DNS über verschlüsseltes HTTPS.", "DNS prek šifriranega HTTPS.", "DNS cifrado por HTTPS.", "通过 HTTPS 加密 DNS。", "DNS cifrado por HTTPS.", "DNS cifrado por HTTPS.", "DNS chiffré via HTTPS.", "HTTPS से एन्क्रिप्टेड DNS।"],
+  "DNS over TLS (:853) for encrypted DNS resolution.": ["DNS über TLS, meist Port 853.", "DNS prek TLS, običajno vrata 853.", "DNS por TLS, normalmente puerto 853.", "通过 TLS 传输 DNS，通常使用 853 端口。", "DNS por TLS, geralmente na porta 853.", "DNS por TLS, geralmente na porta 853.", "DNS via TLS, généralement sur le port 853.", "TLS से DNS, आम तौर पर पोर्ट 853।"],
+  "Deep packet inspection classifies and filters network traffic.": ["Tiefenanalyse von Netzwerkpaketen.", "Poglobljen pregled paketov.", "Inspección profunda de paquetes.", "深度数据包检测。", "Inspeção profunda de pacotes.", "Inspeção profunda de pacotes.", "Inspection approfondie des paquets.", "नेटवर्क पैकेट की गहन जाँच।"],
+  "A roaming wireless network for education and research.": ["Internationales Hochschul-WLAN.", "Mednarodno akademsko omrežje.", "Red wifi académica internacional.", "国际高校无线网络。", "Rede académica internacional.", "Rede académica internacional.", "Réseau universitaire international.", "अंतरराष्ट्रीय शैक्षिक Wi-Fi नेटवर्क।"],
+  "Time between a request and response in milliseconds.": ["Zeit bis zur Antwort in Millisekunden.", "Čas do odgovora v milisekundah.", "Tiempo de respuesta en milisegundos.", "以毫秒计的响应时间。", "Tempo de resposta em milissegundos.", "Tempo de resposta em milissegundos.", "Temps de réponse en millisecondes.", "मिलीसेकंड में प्रतिक्रिया समय।"],
+  "Sharing your internet connection with other devices.": ["Teilt eine Internetverbindung per WLAN.", "Deli internet prek Wi-Fi.", "Comparte internet por wifi.", "通过 Wi-Fi 共享网络连接。", "Partilha a Internet por Wi-Fi.", "Comcompartilhamentomento a Internet por Wi-Fi.", "Partage Internet par Wi-Fi.", "Wi-Fi से इंटरनेट साझा करता है।"],
+  "Web protocols. HTTPS encrypts data in transit.": ["Webprotokoll ohne bzw. mit TLS.", "Spletni protokol brez TLS ali z njim.", "Protocolo web sin o con TLS.", "网页协议，HTTPS 使用 TLS。", "Protocolo Web sem ou com TLS.", "Protocolo Web sem ou com TLS.", "Protocole Web sans ou avec TLS.", "वेब प्रोटोकॉल, HTTPS में TLS होता है।"],
+  "A network address. IPv4 and IPv6 are two address formats.": ["Geräteadresse im Netzwerk.", "Naslov naprave v omrežju.", "Dirección de red del dispositivo.", "设备的网络地址。", "Endereço de rede do dispositivo.", "Endereço de rede do dispositivo.", "Adresse réseau d’un appareil.", "उपकरण का नेटवर्क पता।"],
+  "The company providing your internet connection.": ["Anbieter des Internetzugangs.", "Ponudnik dostopa do interneta.", "Proveedor de acceso a internet.", "互联网服务提供商。", "Fornecedor de acesso à Internet.", "Fornecedor de acesso à Internet.", "Fournisseur d’accès Internet.", "इंटरनेट सेवा प्रदाता।"],
+  "Variation between successive latency measurements.": ["Schwankung der Latenz.", "Nihanje zakasnitve.", "Variación de la latencia.", "延迟的波动。", "Variação da latência.", "Variação da latência.", "Variation de la latence.", "विलंब में उतार-चढ़ाव।"],
+  "Network profile for Turkish student dormitories.": ["WLAN türkischer Studentenwohnheime.", "Wi-Fi turških študentskih domov.", "Wifi de residencias estudiantiles turcas.", "土耳其学生宿舍无线网络。", "Wi-Fi de residências estudantis turcas.", "Wi-Fi de residências estudantis turcas.", "Wi-Fi des résidences étudiantes turques.", "तुर्की छात्रावासों का Wi-Fi।"],
+  "Local network connecting devices at a home or workplace.": ["Lokales Netzwerk.", "Lokalno omrežje.", "Red local.", "局域网。", "Rede local.", "Rede local.", "Réseau local.", "स्थानीय नेटवर्क।"],
+  "Timestamped events for troubleshooting.": ["Aufzeichnung von Ereignissen.", "Zapis dogodkov.", "Registro de eventos.", "事件记录。", "Registo de eventos.", "Registro de eventos.", "Journal des événements.", "घटनाओं का रिकॉर्ड।"],
+  "Megabits transferred per second.": ["Megabit pro Sekunde.", "Megabiti na sekundo.", "Megabits por segundo.", "每秒兆比特。", "Megabits por segundo.", "Megabits por segundo.", "Mégabits par seconde.", "मेगाबिट प्रति सेकंड।"],
+  "Interception by a third party between endpoints.": ["Angriff über einen unbefugten Vermittler.", "Napad z nepooblaščenim posrednikom.", "Ataque de intermediario.", "中间人拦截通信的攻击。", "Ataque de intermediário.", "Ataque de intermediário.", "Attaque par interception.", "बीच में संचार रोकने वाला हमला।"],
+  "Advanced bypass technique using TCP out-of-band data to evade DPI.": ["Daten außerhalb des normalen TCP-Stroms.", "Podatki zunaj običajnega toka TCP.", "Datos fuera del flujo TCP normal.", "普通 TCP 数据流之外的带外数据。", "Dados fora do fluxo TCP normal.", "Dados fora do fluxo TCP normal.", "Données hors du flux TCP normal.", "सामान्य TCP स्ट्रीम से बाहर का डेटा।"],
+  "Middle of sorted samples, less affected by outliers.": ["Mittlerer Wert einer sortierten Reihe.", "Srednja vrednost urejenega niza.", "Valor central de una serie ordenada.", "排序后的中间值。", "Valor central de uma série ordenada.", "Valor central de uma série ordenada.", "Valeur centrale d’une série triée.", "क्रमबद्ध सूची का मध्य मान।"],
+  "Script telling browsers which sites use a proxy and which connect directly.": ["Skript zur automatischen Proxywahl.", "Skript za samodejno izbiro posrednika.", "Script de selección automática de proxy.", "自动选择代理的脚本。", "Script de seleção automática de proxy.", "Script de seleção automática de proxy.", "Script de sélection automatique du proxy.", "अपने आप प्रॉक्सी चुनने की स्क्रिप्ट।"],
+  "A group of domain rules for a service.": ["Gruppe verwandter Domainregeln.", "Skupina povezanih pravil domen.", "Conjunto de reglas de dominios.", "相关域名规则的集合。", "Conjunto de regras de domínios.", "Conjunto de regras de domínios.", "Groupe de règles de domaine.", "संबंधित डोमेन नियमों का समूह।"],
+  "A numbered endpoint for a network service.": ["Nummer eines Netzwerkdienstes.", "Številka omrežne storitve.", "Número de un servicio de red.", "网络服务的端口号。", "Número de um serviço de rede.", "Número de um serviço de rede.", "Numéro d’un service réseau.", "नेटवर्क सेवा की संख्या।"],
+  "An intermediary forwarding traffic. SOCKS5 is a proxy protocol.": ["Vermittler für Netzwerkverbindungen.", "Posrednik za omrežne povezave.", "Intermediario de conexiones de red.", "转发网络连接的中介。", "Intermediário de ligações de rede.", "Intermediário de conexões de rede.", "Intermédiaire de connexion réseau.", "नेटवर्क कनेक्शन का मध्यस्थ।"],
+  "UDP-based transport used by HTTP/3.": ["UDP-basiertes Protokoll für HTTP/3.", "Protokol za HTTP/3 na osnovi UDP.", "Protocolo de HTTP/3 basado en UDP.", "HTTP/3 使用的基于 UDP 的协议。", "Protocolo HTTP/3 baseado em UDP.", "Protocolo HTTP/3 baseado em UDP.", "Protocole sur UDP utilisé par HTTP/3.", "HTTP/3 का UDP आधारित प्रोटोकॉल।"],
+  "A TLS field identifying the requested server name.": ["Servername im TLS-Handshake.", "Ime strežnika ob vzpostavitvi TLS.", "Nombre de servidor en la negociación TLS.", "TLS 握手中的服务器名称。", "Nome do servidor na negociação TLS.", "Nome do servidor na negociação TLS.", "Nom du serveur lors de la négociation TLS.", "TLS हैंडशेक में सर्वर का नाम।"],
+  "Routes local or corporate suffixes to your local DHCP DNS server.": ["Je nach Domain unterschiedliche DNS-Server.", "Različni strežniki DNS glede na domeno.", "Servidores DNS distintos según el dominio.", "按域名选择不同的 DNS 服务器。", "Servidores DNS diferentes por domínio.", "Servidores DNS diferentes por domínio.", "Serveurs DNS différents selon le domaine.", "डोमेन के अनुसार अलग DNS सर्वर।"],
+  "The displayed name of a wireless network.": ["Name des WLANs.", "Ime omrežja Wi-Fi.", "Nombre de red wifi.", "Wi-Fi 网络名称。", "Nome da rede Wi-Fi.", "Nome da rede Wi-Fi.", "Nom du réseau Wi-Fi.", "Wi-Fi नेटवर्क का नाम।"],
+  "TCP delivers in order. UDP sends datagrams without guaranteed delivery.": ["Zuverlässiger Datenstrom oder einzelne Datagramme.", "Zanesljiv tok ali posamezni datagrami.", "Flujo fiable o datagramas independientes.", "可靠字节流或独立数据报。", "Fluxo fiável ou datagramas individuais.", "Fluxo fiável ou datagramas individuais.", "Flux fiable ou datagrammes distincts.", "विश्वसनीय स्ट्रीम या अलग डेटाग्राम।"],
+  "Protocol for encryption and server authentication.": ["Schützt übertragene Daten durch Verschlüsselung.", "S šifriranjem varuje prenos podatkov.", "Protege los datos en tránsito mediante cifrado.", "加密保护传输中的数据。", "Protege dados em trânsito com cifragem.", "Protege dados em trânsito com cifragem.", "Chiffre les données en transit.", "भेजे जा रहे डेटा को एन्क्रिप्ट करता है।"],
+  "A virtual interface that receives IP packets.": ["Virtuelle Schnittstelle für IP-Pakete.", "Navidezni vmesnik za pakete IP.", "Interfaz virtual para paquetes IP.", "处理 IP 数据包的虚拟接口。", "Interface virtual para pacotes IP.", "Interface virtual para pacotes IP.", "Interface virtuelle pour paquets IP.", "IP पैकेट का वर्चुअल इंटरफ़ेस।"],
+  "Local network protocol that automatically opens port forwarding on routers.": ["Automatische Portfreigabe am Router.", "Samodejno odpiranje vrat na usmerjevalniku.", "Apertura automática de puertos en el rúter.", "自动在路由器上开放端口。", "Abertura automática de portas no router.", "Abertura automática de portas no router.", "Ouverture automatique de ports du routeur.", "राउटर पर पोर्ट अपने आप खोलना।"],
+  "The next server or tunnel carrying a connection.": ["Leitet Daten über einen externen Server weiter.", "Preusmeri promet prek oddaljenega strežnika.", "Envía tráfico mediante un servidor remoto.", "通过远程服务器转发流量。", "Encaminha tráfego por um servidor remoto.", "Encaminha tráfego por um servidor remoto.", "Achemine le trafic via un serveur distant.", "दूरस्थ सर्वर से ट्रैफ़िक भेजता है।"],
+  "Driverless encrypted virtual LAN game rooms with friends.": ["Verbindet entfernte Spieler wie in einem LAN.", "Poveže oddaljene igralce kot v LAN.", "Une jugadores remotos como en una LAN.", "让远程玩家像在局域网中一样连接。", "Liga jogadores remotos como numa LAN.", "Liga jogadores remotos como numa LAN.", "Relie des joueurs distants comme en LAN.", "दूरस्थ खिलाड़ियों को LAN की तरह जोड़ता है।"],
+  "A protocol for connecting to a remote proxy.": ["Protokoll für entfernte Proxys.", "Protokol za oddaljene posrednike.", "Protocolo de proxy remoto.", "连接远程代理的协议。", "Protocolo de proxy remoto.", "Protocolo de proxy remoto.", "Protocole de proxy distant.", "दूरस्थ प्रॉक्सी का प्रोटोकॉल।"],
+  "Routes traffic through a virtual interface. Local VPN alone does not change your public IP.": ["Virtuelles Netz. Ein lokales VPN allein ändert die öffentliche IP nicht.", "Navidezno omrežje. Lokalni VPN ne spremeni javnega IP.", "Red virtual. Una VPN local no cambia la IP pública.", "虚拟网络。仅使用本地 VPN 不会更改公网 IP。", "Rede virtual. Uma VPN local não altera o IP público.", "Rede virtual. Uma VPN local não altera o IP público.", "Réseau virtuel. Un VPN local ne change pas l’IP publique.", "वर्चुअल नेटवर्क। स्थानीय VPN सार्वजनिक IP नहीं बदलता।"],
+  "#onboardingCard .card-sub": ["Schnellsten DoH finden und Automatik, DoT-Reserve und Anti-Cheat-Schutz aktivieren.", "Poiščite najhitrejši DoH in vklopite samodejni način, rezervni DoT ter zaščito iger.", "Busca el DoH más rápido y activa el modo automático, DoT de respaldo y protección antitrampas.", "一键查找最快的 DoH 并启用智能自动模式、备用 DoT 和反作弊保护。", "Encontre o DoH mais rápido e ative o modo automático, DoT de reserva e proteção anticheat.", "Encontre o DoH mais rápido e ative o modo automático, DoT de reserva e proteção anticheat.", "Trouvez le DoH le plus rapide et activez le mode automatique, le secours DoT et la protection anti-triche.", "सबसे तेज़ DoH खोजकर स्वचालित मोड, वैकल्पिक DoT और एंटी-चीट सुरक्षा चालू करें।"],
+  "#healthBody .card-sub": ["DNS-Manipulation, IPv6-Lecks, Browser-DoH und DPI-Strategie prüfen.", "Preverite zastrupitev DNS, uhajanje IPv6, DoH brskalnika in strategijo DPI.", "Comprueba alteraciones DNS, fugas IPv6, DoH del navegador y estrategia DPI.", "检查 DNS 污染、IPv6 泄漏、浏览器 DoH 及最佳 DPI 策略。", "Verifique manipulação DNS, fugas IPv6, DoH do navegador e estratégia DPI.", "Verifique manipulação DNS, vazamentos IPv6, DoH do navegador e estratégia DPI.", "Vérifiez le DNS, les fuites IPv6, le DoH du navigateur et la stratégie DPI.", "DNS छेड़छाड़, IPv6 लीक, ब्राउज़र DoH और DPI रणनीति जाँचें।"],
+  "#view-home .card:last-of-type > .card-sub": ["Discord-Update hängt? Lokale TLS-1.3-Brücke ohne Stammzertifikat aktivieren.", "Posodobitev Discorda obstane? Vklopite lokalni most TLS 1.3 brez korenskega potrdila.", "Si Discord no se actualiza, activa el puente local TLS 1.3 sin instalar un certificado raíz.", "Discord 客户端卡在检查更新时，启用本地 TLS 1.3 桥接，无需安装根证书。", "Se a atualização do Discord parar, ative a ponte TLS 1.3 local sem certificado raiz.", "Se a atualização do Discord parar, ative a ponte TLS 1.3 local sem certificado raiz.", "Si Discord reste bloqué, activez le relais TLS 1.3 local sans certificat racine.", "Discord अपडेट अटके तो बिना रूट प्रमाणपत्र स्थानीय TLS 1.3 ब्रिज चालू करें।"],
+  "#view-sites .card:first-of-type > .card-sub": ["Website eingeben, Verbindung testen und mit allen Subdomains freigeben.", "Vnesite naslov, preverite povezavo in odblokirajte vse poddomene.", "Introduce el sitio, prueba la conexión y desbloquea todos los subdominios.", "输入网站，测试连接并解封所有子域名。", "Introduza o site, teste a ligação e desbloqueie todos os subdomínios.", "Digite o site, teste a conexão e desbloqueie todos os subdomínios.", "Saisissez le site, testez la connexion et débloquez tous les sous-domaines.", "साइट दर्ज करें, कनेक्शन जाँचें और सभी उपडोमेन खोलें।"],
+  "#view-lan .card:first-of-type .card-sub": ["Verschlüsselter LAN-Raum ohne Treiber. Freunde verbinden sich per Einladung über 127.0.0.1.", "Šifrirana soba LAN brez gonilnikov. Prijatelji uporabijo povabilo in 127.0.0.1.", "Sala LAN cifrada sin controladores. Tus amigos usan la invitación y 127.0.0.1.", "创建免驱动加密局域网房间。好友粘贴邀请码后在游戏内连接 127.0.0.1。", "Sala LAN cifrada sem controladores. Os amigos usam o convite e 127.0.0.1.", "Sala LAN cifrada sem controladores. Os amigos usam o convite e 127.0.0.1.", "Salon LAN chiffré sans pilote. Vos amis utilisent le code et 127.0.0.1.", "बिना ड्राइवर का एन्क्रिप्टेड LAN रूम। मित्र कोड और 127.0.0.1 से जुड़ें।"],
+  "#view-lan .grid-2 .card:nth-child(2) > .card-sub": ["Einladungscode einfügen, um die lokale Brücke auf 127.0.0.1 zu öffnen.", "Prilepite kodo za lokalni most na 127.0.0.1.", "Pega el código para abrir el puente local en 127.0.0.1.", "粘贴邀请码，在 127.0.0.1 建立本地桥接。", "Cole o código para abrir a ponte local em 127.0.0.1.", "Cole o código para abrir a ponte local em 127.0.0.1.", "Collez le code pour ouvrir le relais sur 127.0.0.1.", "127.0.0.1 पर स्थानीय ब्रिज खोलने के लिए कोड चिपकाएँ।"],
+  "#view-dns .card:nth-child(2) > .card-sub": ["Anti-Cheat- und Bank-Apps per .exe-Namen ausschließen.", "Izločite bančne in igralne aplikacije po imenu .exe.", "Excluye aplicaciones bancarias o antitrampas por nombre .exe.", "按 .exe 文件名排除反作弊和银行应用。", "Exclua aplicações bancárias ou anticheat pelo nome .exe.", "Exclua aplicativos bancárias ou anticheat pelo nome .exe.", "Excluez les applications bancaires ou anti-triche par nom .exe.", "बैंक या एंटी-चीट ऐप को .exe नाम से बाहर रखें।"],
+  "#view-hotspot .grid-2 > div:first-child > .card-sub:last-child": ["Nur am Hotspot und optional im Heimnetz. Zugriff auf lokale PC-Dienste gesperrt.", "Samo dostopna točka in po izbiri domače omrežje. Dostop do storitev računalnika je blokiran.", "Solo zona wifi y red doméstica opcional. Se bloquea el acceso a servicios locales del PC.", "仅监听热点及可选的家庭网络，禁止访问电脑本地服务。", "Apenas hotspot e rede doméstica opcional. Acesso aos serviços locais bloqueado.", "Apenas hotspot e rede doméstica opcional. Acesso aos serviços locais bloqueado.", "Point d’accès et réseau domestique facultatif uniquement. Accès aux services locaux bloqué.", "केवल हॉटस्पॉट और वैकल्पिक घरेलू नेटवर्क। स्थानीय पीसी सेवाओं का एक्सेस बंद है।"],
+  "#view-hotspot label:has(#lanShareCheck) > span": ["Proxy im WLAN teilen. Nur im vertrauten Heimnetz aktivieren, nie in öffentlichen WLANs.", "Deli posrednik v omrežju Wi-Fi. Vklopite le doma, nikoli v javnih omrežjih.", "Compartir proxy por wifi. Actívalo solo en redes domésticas de confianza, nunca en redes públicas.", "与同一 Wi-Fi 设备共享代理。仅在可信家庭网络开启，切勿在公共网络开启。", "Partilhar proxy por Wi-Fi. Ative apenas em redes domésticas de confiança, nunca em redes públicas.", "Comcompartilhamentomentor proxy por Wi-Fi. Ative apenas em redes domésticas de confiança, nunca em redes públicas.", "Partager le proxy Wi-Fi uniquement sur un réseau domestique fiable, jamais en public.", "Wi-Fi पर प्रॉक्सी केवल भरोसेमंद घरेलू नेटवर्क में साझा करें, सार्वजनिक में नहीं।"],
+  "#view-hotspot .card:nth-child(2) .row-nowrap > div:last-child > div:first-child > .card-sub": ["Mobilportal · QR und iOS-Profil", "Mobilni portal · QR in profil iOS", "Portal móvil · QR y perfil iOS", "移动设置门户 · 二维码与 iOS 描述文件", "Portal móvel · QR e perfil iOS", "Portal móvel · QR e perfil iOS", "Portail mobile · QR et profil iOS", "मोबाइल पोर्टल · QR और iOS प्रोफ़ाइल"],
+  "#view-hotspot .card:nth-child(2) .row-nowrap > div:last-child > .card-sub:last-child": ["Windows-Hotspot aktivieren. QR scannen und unter /setup das iOS-Profil laden oder die Android-PAC-URL kopieren.", "Vklopite dostopno točko Windows. Skenirajte QR in na /setup prenesite profil iOS ali kopirajte naslov PAC za Android.", "Activa la zona wifi de Windows, escanea el QR y en /setup descarga el perfil iOS o copia la URL PAC de Android.", "开启 Windows 移动热点，扫码进入 /setup 下载 iOS 描述文件或复制 Android PAC 地址。", "Ative o hotspot do Windows, leia o QR e em /setup transfira o perfil iOS ou copie o URL PAC do Android.", "Ative o hotspot do Windows, leia o QR e em /setup transfira o perfil iOS ou copie o URL PAC do Android.", "Activez le point d’accès Windows, scannez le QR puis téléchargez le profil iOS ou copiez l’URL PAC Android sur /setup.", "Windows हॉटस्पॉट चालू करें। QR स्कैन करके /setup से iOS प्रोफ़ाइल डाउनलोड या Android PAC URL कॉपी करें।"],
+  "#view-system label:has(#skipSystemDnsCheck) > span": ["GSBWIFI · Windows-DNS unverändert lassen (nur PAC/Proxy und DoH)", "GSBWIFI · Ohrani Windows DNS (le PAC/posrednik in DoH)", "GSBWIFI · Conservar DNS de Windows (solo PAC/proxy y DoH)", "GSBWIFI · 保留 Windows DNS（仅 PAC/代理和 DoH）", "GSBWIFI · Manter DNS do Windows (só PAC/proxy e DoH)", "GSBWIFI · Manter DNS do Windows (só PAC/proxy e DoH)", "GSBWIFI · Conserver le DNS Windows (PAC/proxy et DoH uniquement)", "GSBWIFI · Windows DNS न बदलें (केवल PAC/प्रॉक्सी और DoH)"],
+  "#view-system label:has(#minTrayCheck) > span": ["Beim Schließen Oberfläche entladen und im Infobereich weiterlaufen", "Ob zaprtju sprosti pomnilnik in nadaljuj v ozadju", "Liberar la interfaz al cerrar y mantener el icono en la bandeja", "关闭窗口时释放界面内存并保留托盘图标", "Libertar a interface ao fechar e manter o ícone na área de notificação", "Liberar a interface ao fechar e manter o ícone na área de notificação", "Libérer la mémoire de l’interface à la fermeture et conserver l’icône", "बंद करने पर इंटरफ़ेस मेमोरी खाली करके ट्रे में रखें"],
+  "#view-system label:has(#ipv6Check) > span": ["IPv6-DNS-Leckschutz über [::1]:53", "Zaščita pred uhajanjem DNS IPv6 prek [::1]:53", "Protección contra fugas DNS IPv6 por [::1]:53", "IPv6 DNS 泄漏保护（重定向到 [::1]:53）", "Proteção contra fugas de DNS IPv6 via [::1]:53", "Proteção contra vazamentos de DNS IPv6 via [::1]:53", "Protection contre les fuites DNS IPv6 via [::1]:53", "IPv6 DNS लीक सुरक्षा [::1]:53 के ज़रिए"],
+  "#view-system .card:nth-child(7) > .card-sub": ["Standardmäßig aus. Eigenen VPS oder Tunnel für Eduroam oder KYK angeben.", "Privzeto izklopljeno. Vnesite svoj VPS ali predor za Eduroam ali KYK.", "Desactivado por defecto. Introduce tu VPS o túnel para Eduroam o KYK.", "默认关闭。可为 Eduroam 或 KYK 配置自有 VPS 或隧道。", "Desativado por predefinição. Introduza o seu VPS ou túnel para Eduroam ou KYK.", "Desativado por padrão. Digite o seu VPS ou túnel para Eduroam ou KYK.", "Inactif par défaut. Indiquez votre VPS ou tunnel pour Eduroam ou KYK.", "डिफ़ॉल्ट रूप से बंद। Eduroam या KYK के लिए अपना VPS या टनल दर्ज करें।"],
+  "#view-system .card:nth-child(7) .card-sub:last-child": ["Web und Torrents wählen. In qBittorrent SOCKS5 für Peer-Verbindungen aktivieren.", "Izberite splet in torrente. V qBittorrent vklopite SOCKS5 za povezave med vrstniki.", "Elige web y torrents. Activa SOCKS5 para pares en qBittorrent.", "选择网页和种子流量，在 qBittorrent 中为对等连接启用 SOCKS5。", "Selecione Web e torrents. Ative SOCKS5 para pares no qBittorrent.", "Selecione Web e torrents. Ative SOCKS5 para pares no qBittorrent.", "Choisissez Web et torrents. Activez SOCKS5 pour les pairs dans qBittorrent.", "वेब और टोरेंट चुनकर qBittorrent में पीयर कनेक्शन के लिए SOCKS5 चालू करें।"],
+  "#view-system .card:last-of-type > .card-sub": ["Native Windows-APIs ohne Shell-Prozesse. DNS und PAC werden beim Herunterfahren wiederhergestellt.", "Izvorni API-ji Windows brez ukazne lupine. Ob izklopu obnovi DNS in PAC.", "API nativas de Windows sin procesos de consola. Al apagar se restauran DNS y PAC.", "使用原生 Windows API，不启动命令行进程。关机时恢复 DNS 和 PAC。", "API nativas do Windows sem processos de consola. Ao desligar, restaura DNS e PAC.", "API nativas do Windows sem processos de consola. Ao desconectar, restaura DNS e PAC.", "API Windows natives sans processus de commande. DNS et PAC restaurés à l’arrêt.", "Windows की मूल API, बिना शेल प्रक्रिया। बंद होने पर DNS और PAC बहाल होते हैं।"],
+};
+function localize(key) {
+  const row = LOCALIZED[key];
+  if (!Array.isArray(row)) return key;
+  return row[SUPPORTED_LANGS.indexOf(currentLang) - (row.length === 11 ? 1 : 4)] ?? key;
+}
 function normalizeLang(v) {
   const s = String(v || "").toLowerCase();
-  return SUPPORTED_LANGS.includes(s) ? s : "tr";
+  return SUPPORTED_LANGS.find(code => code.toLowerCase() === s) || "tr";
 }
 let currentLang = (() => {
   try { return normalizeLang(localStorage.getItem("sieve_lang")); } catch { return "tr"; }
@@ -2091,13 +2605,18 @@ function L(tr, en, ar = null, ru = null) {
   if (currentLang === "tr") return tr;
   if (currentLang === "ar") return ar || en;
   if (currentLang === "ru") return ru || en;
-  return en;
+  return localize(en);
+}
+
+// Keep user-provided values out of dictionary keys.
+function formattedLabel(key, value, original) {
+  return SUPPORTED_LANGS.indexOf(currentLang) < 4 ? original : localize(key) + " · " + value;
 }
 function locale() {
   if (currentLang === "en") return "en-US";
   if (currentLang === "ar") return "ar-SA";
   if (currentLang === "ru") return "ru-RU";
-  return "tr-TR";
+  return currentLang === "tr" ? "tr-TR" : currentLang;
 }
 function ispLabel(key) {
   return currentLang === "tr" ? (ISP_LABELS[key] || key) : (ISP_LABELS_EN[key] || ISP_LABELS[key] || key);
@@ -2134,7 +2653,8 @@ const PROFILE_RU = {
   tr_social_crisis: { name: "Антикризисный пакет соцсетей", category: "Соцсети и доступ", description: "Доступ к Instagram, YouTube, WhatsApp, X, TikTok и Telegram" }
 };
 function profileLoc(id) {
-  if (currentLang === "en") return PROFILE_EN[id] || null;
+  if (currentLang !== "tr" && PROFILE_EN[id] && !["ar", "ru"].includes(currentLang))
+    return Object.fromEntries(Object.entries(PROFILE_EN[id]).map(([k,v]) => [k,localize(v)]));
   if (currentLang === "ar") return PROFILE_AR[id] || PROFILE_EN[id] || null;
   if (currentLang === "ru") return PROFILE_RU[id] || PROFILE_EN[id] || null;
   return null;
@@ -2369,7 +2889,8 @@ const EN_STATIC = {
   "Sieve GitHub deposu": "Sieve GitHub repository",
   "Şimdi denetle": "Check Now",
   "Güncellemeyi kur": "Install Update",
-  "Tepsi açıkken günlük denetle ve imzalı paketi indir": "Check daily in tray and download signed package",
+  "Dil / Language": "Language",
+  "Dil değiştir / Switch language": "Language",
   "Görünüm, Tema, Dil & Kurulum Sihirbazı": "Appearance, Theme, Language & Setup Wizard",
   "Renk Teması": "Color Theme",
   "ByKyo Teması (Varsayılan)": "ByKyo Theme (Default)",
@@ -2411,8 +2932,8 @@ const EN_STATIC = {
   "Taranıyor…": "Scanning…",
   "Yeniden Tara": "Rescan",
   "Ayar Yedeği & Teşhis Raporu": "Config Backup & Diagnostic Report",
-  "Ayarlarını JSON olarak kopyalayabilir, başka bilgisayardan içe aktarabilir veya sorun bildirirken kullanabileceğin gizli bilgiden arındırılmış teşhis raporunu panoya alabilirsin.": "Copy your config as JSON, import from another PC, or copy a sanitized diagnostic report to share when reporting issues.",
-  "Ayarları Dışa Aktar (JSON Kopyala)": "Export Config (Copy JSON)",
+
+
   "Ayarları İçe Aktar": "Import Config",
   "Teşhis Raporunu Kopyala": "Copy Diagnostic Report",
   "Dışa aktarılan Sieve JSON ayarını buraya yapıştırın…": "Paste exported Sieve JSON config here…",
@@ -2764,9 +3285,14 @@ let domCaptured = false;
 
 function translateStaticText(trimmed) {
   if (currentLang === "tr") return trimmed;
+  if (LOCALIZED[trimmed]?.length === 11) return localize(trimmed);
+  if (EN_STATIC[trimmed] === "Language") return localize("Language");
   if (currentLang === "ar") return AR_STATIC[trimmed] || EN_STATIC[trimmed] || trimmed;
   if (currentLang === "ru") return RU_STATIC[trimmed] || EN_STATIC[trimmed] || trimmed;
-  return EN_STATIC[trimmed] || trimmed;
+  const english = EN_STATIC[trimmed] || trimmed;
+  if (english.startsWith("Support the project: ") && currentLang !== "en")
+    return localize(english) + " · https://buymeacoffee.com/bykyo";
+  return localize(english);
 }
 
 function captureOriginalDom() {
@@ -2780,7 +3306,7 @@ function captureOriginalDom() {
     if (!p || p.tagName === "SCRIPT" || p.tagName === "STYLE") continue;
     const raw = n.nodeValue;
     const trimmed = raw.trim();
-    if (trimmed && (EN_STATIC[trimmed] || AR_STATIC[trimmed] || RU_STATIC[trimmed])) {
+    if (trimmed && (LOCALIZED[trimmed] || EN_STATIC[trimmed] || AR_STATIC[trimmed] || RU_STATIC[trimmed])) {
       origTextNodes.set(n, raw);
     }
   }
@@ -2788,7 +3314,7 @@ function captureOriginalDom() {
     const rec = {};
     for (const attr of ["placeholder", "title", "aria-label"]) {
       const v = elNode.getAttribute(attr);
-      if (v && (EN_STATIC[v.trim()] || AR_STATIC[v.trim()] || RU_STATIC[v.trim()])) rec[attr] = v;
+      if (v && (LOCALIZED[v.trim()] || EN_STATIC[v.trim()] || AR_STATIC[v.trim()] || RU_STATIC[v.trim()])) rec[attr] = v;
     }
     if (Object.keys(rec).length) origAttrs.set(elNode, rec);
   });
@@ -2823,7 +3349,11 @@ function applyLanguageToDom() {
     EN_RICH.forEach(item => {
       const node = document.querySelector(item.sel);
       if (!node) return;
-      if (!isTr) node.innerHTML = item.en;
+      if (SUPPORTED_LANGS.indexOf(currentLang) >= 4) {
+        const port = node.querySelector("#qbitPortLabel");
+        node.textContent = localize(item.sel);
+        if (port) node.append(" 127.0.0.1:", port);
+      } else if (!isTr) node.innerHTML = item.en;
       else if (origRichHtml.has(item.sel)) node.innerHTML = origRichHtml.get(item.sel);
     });
   }
@@ -2831,6 +3361,9 @@ function applyLanguageToDom() {
   // Update language button & dropdown
   const langLbl = document.getElementById("langToggleLabel");
   if (langLbl) langLbl.textContent = currentLang.toUpperCase();
+  if (readyBuild) {
+    document.getElementById("updateBannerText").textContent = translateStaticText("Yeni Sieve güncellemesi hazır!") + " · #" + readyBuild;
+  }
   const lSel = document.getElementById("langSelect");
   if (lSel) lSel.value = currentLang;
 
@@ -2958,7 +3491,7 @@ function toast(msg, isError = false) {
 async function copyText(text, okMsg = "Panoya kopyalandı.") {
   try {
     await rpc("copy_to_clipboard", { text: String(text ?? "") });
-    toast(okMsg);
+    toast(SUPPORTED_LANGS.indexOf(currentLang) >= 4 ? localize("Copied") : okMsg);
   } catch (e) {
     toast("Kopyalanamadı: " + e.message, true);
   }
@@ -3641,31 +4174,30 @@ async function updateAction(command, fromAutoToggle = false) {
   controls.forEach(n => n.disabled = true);
   const info = updateEl("Status");
   try {
-    if (command === "update_install" && !(await askConfirm("Sieve v1 güncellemesi", "İmzalı " + readyBuild + ". derleme kurulacak. Sieve kurulum sırasında kapanır.", "Kur"))) return;
-    if (command === "update_check" && savedRepo !== updateEl("Repo").value.trim()) throw new Error("Önce depo değişikliğini kaydet.");
-    if (command === "update_check") info.textContent = "Sürüm ve imza kontrol ediliyor…";
+    if (command === "update_install" && !(await askConfirm("Sieve · #" + readyBuild, L("İmzalı güncelleme kurulsun mu? Sieve kapanacak.", "Install the signed update? Sieve will close."), translateStaticText("Güncellemeyi kur")))) return;
+    if (command === "update_check" && savedRepo !== updateEl("Repo").value.trim()) throw new Error(L("Önce depo değişikliğini kaydet.", "Save the repository first."));
+    if (command === "update_check") info.textContent = L("Sürüm ve imza kontrol ediliyor…", "Checking version and signature…");
     const result = await rpc(command, {repo:updateEl("Repo").value.trim(),enabled:!!updateEl("Auto").checked,build:readyBuild});
-    if (result.started) { info.textContent = "Kurulum başlatıldı."; return; }
+    if (result.started) { info.textContent = L("Kurulum başlatıldı.", "Installation started."); return; }
     readyBuild = result.ready || null;
     savedRepo = result.repo || "";
     updateEl("Repo").value = savedRepo;
     updateEl("Auto").checked = !!result.enabled;
-    updateEl("Build").textContent = "v1.0.0 · Derleme " + result.build;
+    updateEl("Build").textContent = "v1.1.0 · #" + result.build;
     updateEl("Install").hidden = !readyBuild;
-    if (readyBuild) updateEl("Install").textContent = L("Derleme " + readyBuild + " kur", "Install Build " + readyBuild);
+    if (readyBuild) updateEl("Install").textContent = translateStaticText("Güncellemeyi kur") + " · #" + readyBuild;
     const uBanner = document.getElementById("updateBanner");
     const uBannerText = document.getElementById("updateBannerText");
     if (uBanner && uBannerText) {
       if (readyBuild) {
-        uBannerText.textContent = L(
-          `Yeni Sieve güncellemesi hazır (Derleme ${readyBuild})! İmzası doğrulandı, tek tıkla kurabilirsiniz.`,
-          `New Sieve update ready (Build ${readyBuild})! Signature verified — click to install.`
-        );
+        uBannerText.textContent = translateStaticText("Yeni Sieve güncellemesi hazır!") + " · #" + readyBuild;
         uBanner.classList.add("show");
       } else {
         uBanner.classList.remove("show");
       }
     }
+    if (result.message === "Sieve güncel.") result.message = L(result.message, "Sieve is up to date.");
+    if (result.message === "Güncelleme indirildi ve imzası doğrulandı.") result.message = L(result.message, "Update downloaded and signature verified.");
     info.textContent = !savedRepo ? L("Yayın deposu ayarlanmadı. Ağ isteği yapılmaz.", "Release repo not configured. No network requests made.") :
       (result.message || L("Kaynak kaydedildi.", "Source saved.")) + (result.checked ? " · " + new Date(result.checked*1000).toLocaleString(locale()) : "");
   } catch (e) {
@@ -3976,14 +4508,43 @@ async function refreshStatus() {
   }
 }
 
+const quickModes = [
+  ["campusMode", "eduroam_gaming_mode", "toggle_eduroam_gaming_mode"],
+  ["crisisMode", "social_media_crisis_mode", "toggle_social_crisis_mode"]
+];
+let modeBusy = false;
+function renderQuickModes(st) {
+  for (const [id, field] of quickModes) {
+    const button = document.getElementById(id);
+    button.disabled = modeBusy || st?.service_connected === false || typeof st?.[field] !== "boolean";
+    button.setAttribute("aria-checked", String(!!st?.[field]));
+  }
+}
+for (const [id, field, command] of quickModes) {
+  document.getElementById(id).addEventListener("click", async () => {
+    if (modeBusy || !lastStatus) return;
+    modeBusy = true;
+    renderQuickModes(lastStatus);
+    try {
+      const updated = await rpc(command, {enabled: !lastStatus[field]});
+      cfg = await rpc("get_config");
+      applyConfigToUi();
+      await applyStatusToUi(updated?.metrics ? updated : await rpc("get_status"));
+    } catch (error) { toast(error.message, true); }
+    finally { modeBusy = false; renderQuickModes(lastStatus); }
+  });
+}
+
 async function applyStatusToUi(st) {
   try {
     if (!st) return;
     lastStatus = st;
+    renderQuickModes(st);
     const gsbDiverged = !gsbBusy && typeof st.gsb_installed === "boolean" &&
       (st.gsb_installed !== !!cfg?.gsb_restore || st.gsb_auto_enabled !== !!cfg?.gsb_auto_enabled);
     const trayDiverged = !!cfg && (
       (typeof st.operation_mode === "string" && st.operation_mode !== cfg.operation_mode) ||
+      (typeof st.eduroam_gaming_mode === "boolean" && st.eduroam_gaming_mode !== !!cfg.eduroam_gaming_mode) ||
       (typeof st.social_media_crisis_mode === "boolean" && st.social_media_crisis_mode !== !!cfg.social_media_crisis_mode) ||
       (typeof st.hotspot_sharing_enabled === "boolean" && st.hotspot_sharing_enabled !== !!cfg.hotspot_sharing?.enabled)
     );
@@ -4088,7 +4649,7 @@ async function applyStatusToUi(st) {
     const abInfo = document.getElementById("adBlockInfo");
     if (abBadge) {
       abBadge.textContent = abOn
-        ? L(`Aktif · ${st.ad_block_count || 0} engellendi`, `Active · ${st.ad_block_count || 0} blocked`)
+        ? formattedLabel("Blocked ads", st.ad_block_count || 0, L(`Aktif · ${st.ad_block_count || 0} engellendi`, `Active · ${st.ad_block_count || 0} blocked`))
         : L("Kapalı", "Off");
       abBadge.className = "pill " + (abOn ? "green" : "");
     }
@@ -4476,14 +5037,14 @@ async function refreshDiscordBridgeStatus() {
     const port = cfg?.discord_bridge_port || 18444;
     if (!clients.length) {
       info.textContent = enabled
-        ? L(`Köprü aktif (127.0.0.1:${port}) · Kurulu Discord masaüstü profili bulunamadı.`, `Bridge active (127.0.0.1:${port}) · No installed Discord desktop profile found.`)
+        ? formattedLabel("Active", "127.0.0.1:" + port + " · " + localize("Not found"), L(`Köprü aktif (127.0.0.1:${port}) · Kurulu Discord masaüstü profili bulunamadı.`, `Bridge active (127.0.0.1:${port}) · No installed Discord desktop profile found.`))
         : L("Kapalı · Kurulu Discord masaüstü profili bulunamadı (yine de köprüyü açabilirsiniz).", "Off · No installed Discord desktop profile found (you can still enable the bridge).");
       return;
     }
     const labels = clients.map(c => `${c.channel}${c.bridge_configured ? L(" (bağlı)", " (linked)") : ""}`).join(", ");
     info.textContent = enabled
-      ? L(`Aktif (127.0.0.1:${port}) · Algılanan: ${labels}. Değişikliğin etkili olması için Discord'u yeniden başlatın.`, `Active (127.0.0.1:${port}) · Detected: ${labels}. Restart Discord for changes to take effect.`)
-      : L(`Kapalı · Algılanan: ${labels}. Kök sertifika kurmaz, yalnızca güncelleme kontrolünü TLS 1.3 ile geçirir.`, `Off · Detected: ${labels}. Installs no root CA; only routes update checks over TLS 1.3.`);
+      ? formattedLabel("Active", "127.0.0.1:" + port + " · " + labels + " · " + localize("Discord restart"), L(`Aktif (127.0.0.1:${port}) · Algılanan: ${labels}. Değişikliğin etkili olması için Discord'u yeniden başlatın.`, `Active (127.0.0.1:${port}) · Detected: ${labels}. Restart Discord for changes to take effect.`))
+      : formattedLabel("Off", labels, L(`Kapalı · Algılanan: ${labels}. Kök sertifika kurmaz, yalnızca güncelleme kontrolünü TLS 1.3 ile geçirir.`, `Off · Detected: ${labels}. Installs no root CA; only routes update checks over TLS 1.3.`));
   } catch {}
 }
 
@@ -4609,7 +5170,7 @@ function renderVirtualLan(st) {
   }
   const isHost = st.mode === "host";
   pill.textContent = isHost
-    ? L(`Ev Sahibi · ${st.active_peers || 0} bağlı`, `Host · ${st.active_peers || 0} connected`)
+    ? formattedLabel("Host", st.active_peers || 0, L(`Ev Sahibi · ${st.active_peers || 0} bağlı`, `Host · ${st.active_peers || 0} connected`))
     : L("Odaya Bağlı", "Connected to Room");
   pill.className = "pill green";
   card.style.display = "block";
@@ -4662,7 +5223,7 @@ async function joinLanRoom() {
   try {
     const st = await rpc("join_virtual_lan", { invite_code, local_port });
     renderVirtualLan(st);
-    toast(L(`Odaya katılındı! Oyunda ${st.local_connect_addr} adresine bağlanın.`, `Joined room! Connect to ${st.local_connect_addr} in-game.`));
+    toast(formattedLabel("Connected to Room", st.local_connect_addr, L(`Odaya katılındı! Oyunda ${st.local_connect_addr} adresine bağlanın.`, `Joined room! Connect to ${st.local_connect_addr} in-game.`)));
   } catch (e) {
     toast(L("Odaya katılınamadı: ", "Failed to join room: ") + e.message, true);
   } finally {
@@ -5056,7 +5617,7 @@ async function runHealthScan() {
       L("En Hızlı DoH", "Fastest DoH"),
       h.fastest_doh || "-",
       h.fastest_doh ? "green" : "amber",
-      L(`Tarama süresi: ${h.elapsed_ms} ms`, `Scan duration: ${h.elapsed_ms} ms`)
+      formattedLabel("Scan duration", h.elapsed_ms + " ms", L(`Tarama süresi: ${h.elapsed_ms} ms`, `Scan duration: ${h.elapsed_ms} ms`))
     ));
     body.appendChild(makeHealthCard(
       L("Önerilen Strateji", "Recommended Strategy"),
@@ -5187,7 +5748,7 @@ async function refreshHotspot() {
     const clients = Array.isArray(hs.clients) ? hs.clients : [];
     const tbody = document.getElementById("hsDeviceBody");
     const badge = document.getElementById("hsTableCount");
-    if (badge) badge.textContent = L(`${clients.length} cihaz`, `${clients.length} devices`);
+    if (badge) badge.textContent = formattedLabel("Connected Devices", clients.length, L(`${clients.length} cihaz`, `${clients.length} devices`));
     if (tbody) {
       tbody.textContent = "";
       if (!clients.length) {
@@ -5328,7 +5889,7 @@ async function saveProxyPort() {
 async function refreshShield() {
   try {
     const list = await rpc("get_exclusion_shield");
-    document.getElementById("shieldCount").textContent = L(`${list.length} domain`, `${list.length} domains`);
+    document.getElementById("shieldCount").textContent = formattedLabel("Domains", list.length, L(`${list.length} domain`, `${list.length} domains`));
     const box = document.getElementById("shieldChips");
     box.textContent = "";
     list.forEach(d => box.appendChild(el("span", { class: "chip" }, d)));
@@ -5460,19 +6021,54 @@ async function refreshSystemInfo() {
   } catch {}
 }
 
+document.getElementById("importFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = "";
+  const input = document.getElementById("importJsonInput");
+  input.value = "";
+  try {
+    if (file.size > 1024 * 1024) throw new Error("JSON > 1 MiB");
+    input.value = await file.text();
+  } catch (error) { toast(error.message, true); }
+});
+
+document.getElementById("markIssue").addEventListener("click", async () => {
+  const input = document.getElementById("issueNote");
+  const note = input.value.trim();
+  if (!note) return input.focus();
+  try {
+    await rpc("mark_diag_issue", {note});
+    input.value = "";
+    toast(translateStaticText("Sorun işaretlendi."));
+  } catch (error) { toast(error.message, true); }
+});
+document.getElementById("exportArchive").addEventListener("click", async () => {
+  const output = document.getElementById("archivePath");
+  output.textContent = "";
+  try {
+    const report = await rpc("export_diag_archive");
+    output.textContent = report.path;
+  } catch (error) { toast(error.message, true); }
+});
+
 async function exportConfig() {
   try {
     const res = await rpc("export_config");
-    const json = res?.json || JSON.stringify(cfg, null, 2);
-    await copyText(json, "Ayarlar JSON olarak panoya kopyalandı.");
+    if (!res?.json) throw new Error("JSON");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([res.json], {type:"application/json"}));
+    a.download = "Sieve-config.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   } catch (e) {
-    toast("Dışa aktarma hatası: " + e.message, true);
+    toast(L("Dışa aktarma hatası", "Export failed") + ": " + e.message, true);
   }
 }
 
 async function importConfig() {
   const raw = document.getElementById("importJsonInput").value.trim();
-  if (!raw) return toast("Önce JSON ayar metnini yapıştırın.", true);
+  if (!raw) return toast(L("Önce JSON ayar metnini yapıştırın.", "Paste JSON or select a file."), true);
   try {
     await rpc("import_config", { json: raw });
     cfg = await rpc("get_config");
@@ -5484,9 +6080,9 @@ async function importConfig() {
     if (loadedTabs.has("system")) await refreshSystemInfo();
     document.getElementById("importPanel").classList.remove("show");
     document.getElementById("importJsonInput").value = "";
-    toast("Ayarlar başarıyla içe aktarıldı ve uygulandı.");
+    toast(L("Ayarlar başarıyla içe aktarıldı ve uygulandı.", "Settings imported and applied."));
   } catch (e) {
-    toast("İçe aktarma hatası: " + e.message, true);
+    toast(L("İçe aktarma hatası", "Import failed") + ": " + e.message, true);
   }
 }
 
@@ -5559,7 +6155,7 @@ function renderGlossary() {
   listEl.textContent = "";
   const items = GLOSSARY_TERMS.filter(item => {
     if (!q) return true;
-    const def = item[currentLang] || item.en || item.tr;
+    const def = item[currentLang] || localize(item.en) || item.tr;
     return item.term.toLowerCase().includes(q) || def.toLowerCase().includes(q);
   });
   if (countEl) countEl.textContent = String(items.length);
@@ -5575,7 +6171,7 @@ function renderGlossary() {
   items.forEach(item => {
     const row = el("div", { class: "glossary-item" });
     row.appendChild(el("div", { class: "glossary-term" }, item.term));
-    row.appendChild(el("div", { class: "glossary-def" }, item[currentLang] || item.en || item.tr));
+    row.appendChild(el("div", { class: "glossary-def" }, item[currentLang] || localize(item.en) || item.tr));
     listEl.appendChild(row);
   });
 }
@@ -5601,8 +6197,8 @@ function renderDailyStats(days) {
     if (b > maxVal) maxVal = b;
     if (a > maxVal) maxVal = a;
   });
-  if (bypEl) bypEl.textContent = L(`Aşılan: ${totalBypass}`, `Bypassed: ${totalBypass}`, `المتجاوزة: ${totalBypass}`, `Обходов: ${totalBypass}`);
-  if (adsEl) adsEl.textContent = L(`Reklam: ${totalAds}`, `Ads Blocked: ${totalAds}`, `الإعلانات: ${totalAds}`, `Реклама: ${totalAds}`);
+  if (bypEl) bypEl.textContent = formattedLabel("Bypassed", totalBypass, L(`Aşılan: ${totalBypass}`, `Bypassed: ${totalBypass}`, `المتجاوزة: ${totalBypass}`, `Обходов: ${totalBypass}`));
+  if (adsEl) adsEl.textContent = formattedLabel("Blocked ads", totalAds, L(`Reklam: ${totalAds}`, `Ads Blocked: ${totalAds}`, `الإعلانات: ${totalAds}`, `Реклама: ${totalAds}`));
   chart.textContent = "";
   if (!list.length) {
     chart.appendChild(el("div", { class: "card-sub", style: "grid-column:1/-1; text-align:center; align-self:center;" }, L(
@@ -5768,7 +6364,7 @@ async function runDnsBenchmark() {
           }
           applyConfigToUi();
           const saved = await saveConfig();
-          if (saved) toast(L(`${item.name} DNS sağlayıcısı uygulandı.`, `Applied DNS provider: ${item.name}`, `تم تطبيق مزود DNS: ${item.name}`, `Применён DNS: ${item.name}`));
+          if (saved) toast(formattedLabel("DoH Provider", item.name, L(`${item.name} DNS sağlayıcısı uygulandı.`, `Applied DNS provider: ${item.name}`, `تم تطبيق مزود DNS: ${item.name}`, `Применён DNS: ${item.name}`)));
         });
         actTd.appendChild(applyBtn);
       }
@@ -5819,7 +6415,7 @@ async function runDnsLeakTest(extended) {
 
     const servers = Array.isArray(res.dns_servers) ? res.dns_servers : [];
     box.appendChild(el("div", { style: "font-weight:600; font-size:12px; margin-top:4px;" },
-      L(`Algılanan DNS Sunucuları (${servers.length})`, `Observed DNS Servers (${servers.length})`, `خوادم DNS المكتشفة (${servers.length})`, `Обнаруженные DNS-серверы (${servers.length})`)
+      formattedLabel("DNS servers", servers.length, L(`Algılanan DNS Sunucuları (${servers.length})`, `Observed DNS Servers (${servers.length})`, `خوادم DNS المكتشفة (${servers.length})`, `Обнаруженные DNS-серверы (${servers.length})`))
     ));
     if (!servers.length) {
       box.appendChild(el("div", { class: "card-sub" }, L("Hiç DNS sunucusu gözlenmedi.", "No DNS servers observed.", "لم يتم رصد خوادم DNS.", "DNS-серверы не обнаружены.")));

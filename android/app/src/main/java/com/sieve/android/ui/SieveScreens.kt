@@ -144,6 +144,7 @@ import com.sieve.android.ui.theme.SieveRedDim
 
 @Composable
 fun HomeTab(
+    gameTools: @Composable () -> Unit,
     status: EngineStatusModel,
     config: AndroidConfigModel,
     strings: SieveStrings,
@@ -332,7 +333,7 @@ fun HomeTab(
                                     )
                                     isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() -> lang.pick(
                                         "Güvenli Wi-Fi: $currentWifiSsid",
-                                        "Trusted Wi-Fi: $currentWifiSsid",
+                                        lang.formatText("Trusted Wi-Fi: @0", "$currentWifiSsid"),
                                         "واي فاي موثوق: $currentWifiSsid",
                                         "Доверенный Wi-Fi: $currentWifiSsid"
                                     )
@@ -603,6 +604,7 @@ fun HomeTab(
         }
 
         item { NetworkTools(lang, onApplyCustomDns) }
+        item(key = "game-tools") { gameTools() }
 
         // Wi-Fi & Bank Shield Card
         item {
@@ -1095,7 +1097,7 @@ fun PacksTab(
                 DomainListCard(
                     title = lang.pick(
                         "Özel DPI Siteleri (${config.customDomains.size})",
-                        "Custom DPI Sites (${config.customDomains.size})",
+                        lang.formatText("Custom DPI Sites (@0)", "${config.customDomains.size}"),
                         "مواقع DPI المخصصة (${config.customDomains.size})",
                         "Свои домены DPI (${config.customDomains.size})"
                     ),
@@ -1129,7 +1131,7 @@ fun PacksTab(
                                 Text(
                                     text = lang.pick(
                                         "Özel Domain Grupları (${config.customGroups.size})",
-                                        "Custom Domain Groups (${config.customGroups.size})",
+                                        lang.formatText("Custom Domain Groups (@0)", "${config.customGroups.size}"),
                                         "مجموعات النطاقات المخصصة (${config.customGroups.size})",
                                         "Группы доменов (${config.customGroups.size})"
                                     ),
@@ -1296,7 +1298,7 @@ fun PacksTab(
                                 Text(
                                     lang.pick(
                                         "İzin Ver (${config.adblockWhitelist.size})",
-                                        "Allow (${config.adblockWhitelist.size})",
+                                        lang.formatText("Allow (@0)", "${config.adblockWhitelist.size}"),
                                         "سماح (${config.adblockWhitelist.size})",
                                         "Разрешить (${config.adblockWhitelist.size})"
                                     ),
@@ -1311,7 +1313,7 @@ fun PacksTab(
                                 Text(
                                     lang.pick(
                                         "Engelle (${config.adblockCustomBlock.size})",
-                                        "Block (${config.adblockCustomBlock.size})",
+                                        lang.formatText("Block (@0)", "${config.adblockCustomBlock.size}"),
                                         "حظر (${config.adblockCustomBlock.size})",
                                         "Блокировать (${config.adblockCustomBlock.size})"
                                     ),
@@ -1580,12 +1582,12 @@ fun AppsTab(
                 Text(
                     text = if (isIncludeOnly) lang.pick(
                         "Sieve'e dahil: ${activeSelection.size} uygulama",
-                        "Included in Sieve: ${activeSelection.size} apps",
+                        lang.formatText("Included in Sieve: @0 apps", "${activeSelection.size}"),
                         "مُضمّن في Sieve: ${activeSelection.size} تطبيق",
                         "Включено в Sieve: ${activeSelection.size} прилож."
                     ) else lang.pick(
                         "Hariç tutulan: ${activeSelection.size} paket",
-                        "Excluded: ${activeSelection.size} apps",
+                        lang.formatText("Excluded: @0 apps", "${activeSelection.size}"),
                         "مستثنى: ${activeSelection.size} تطبيق",
                         "Исключено: ${activeSelection.size} прилож."
                     ),
@@ -1707,7 +1709,7 @@ fun LiveTab(
                     Text(
                         text = lang.pick(
                             "Öğrenilen Stratejiler (${learnedStrategies.size})",
-                            "Learned Strategies (${learnedStrategies.size})",
+                            lang.formatText("Learned Strategies (@0)", "${learnedStrategies.size}"),
                             "الاستراتيجيات المتعلمة (${learnedStrategies.size})",
                             "Изученные стратегии (${learnedStrategies.size})"
                         ),
@@ -1826,7 +1828,7 @@ fun LiveTab(
                     Text(
                         text = lang.pick(
                             "Son işlem: ${item.strategy} (${item.time})",
-                            "Last action: ${item.strategy} (${item.time})",
+                            lang.formatText("Last action: @0 (@1)", "${item.strategy}", "${item.time}"),
                             "آخر إجراء: ${item.strategy} (${item.time})",
                             "Последнее действие: ${item.strategy} (${item.time})"
                         ),
@@ -2229,7 +2231,7 @@ fun LiveTab(
                         Text(
                             text = lang.pick(
                                 "Öğrenilen Stratejiler (${status.learnedStrategies})",
-                                "Learned Strategies (${status.learnedStrategies})",
+                                lang.formatText("Learned Strategies (@0)", "${status.learnedStrategies}"),
                                 "الاستراتيجيات المتعلمة (${status.learnedStrategies})",
                                 "Изученные стратегии (${status.learnedStrategies})"
                             ),
@@ -2646,13 +2648,7 @@ fun SettingsTab(
                 Spacer(Modifier.height(10.dp))
                 Text(strings.languageTitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(4.dp))
-                val langs = listOf(
-                    "system" to lang.pick("Sistem", "System", "النظام", "Система"),
-                    "tr" to "Türkçe",
-                    "en" to "English",
-                    "ar" to "العربية",
-                    "ru" to "Русский"
-                )
+                val langs = lang.options()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     langs.forEach { (id, label) ->
                         FilterChip(
@@ -2686,7 +2682,7 @@ fun SettingsTab(
                 Text(
                     text = lang.pick(
                         "Güvenli Wi-Fi Ağları (${config.trustedWifiSsids.size})",
-                        "Trusted Wi-Fi Networks (${config.trustedWifiSsids.size})",
+                        lang.formatText("Trusted Wi-Fi Networks (@0)", "${config.trustedWifiSsids.size}"),
                         "شبكات الواي فاي الموثوقة (${config.trustedWifiSsids.size})",
                         "Доверенные сети Wi-Fi (${config.trustedWifiSsids.size})"
                     ),
@@ -2744,7 +2740,7 @@ fun SettingsTab(
                     Text(
                         text = if (!currentWifiSsid.isNullOrBlank()) lang.pick(
                             "Şu anki ağı ekle: $currentWifiSsid",
-                            "Add current network: $currentWifiSsid",
+                            lang.formatText("Add current network: @0", "$currentWifiSsid"),
                             "إضافة الشبكة الحالية: $currentWifiSsid",
                             "Добавить текущую сеть: $currentWifiSsid"
                         ) else lang.pick(
@@ -3132,12 +3128,12 @@ fun SettingsTab(
                                 Text(
                                     text = if (status.hotspotProxyRunning) lang.pick(
                                         "Hotspot Proxy Aktif · $modeTag",
-                                        "Hotspot Proxy Active · $modeTag",
+                                        lang.formatText("Hotspot Proxy Active · @0", "$modeTag"),
                                         "وكيل نقطة الاتصال نشط · $modeTag",
                                         "Прокси точки доступа активен · $modeTag"
                                     ) else lang.pick(
                                         "Sieve açılınca aktifleşir · $modeTag",
-                                        "Activates when Sieve connects · $modeTag",
+                                        lang.formatText("Activates when Sieve connects · @0", "$modeTag"),
                                         "يتفعل عند اتصال Sieve · $modeTag",
                                         "Включится при подключении Sieve · $modeTag"
                                     ),
@@ -3155,7 +3151,7 @@ fun SettingsTab(
                                 Text(
                                     text = lang.pick(
                                         "Bağlanan cihazda Wi-Fi Proxy ayarını $localLanIp:${config.hotspotProxyPort} (veya yukarıdaki Otomatik PAC adresini) girince sansürsüz Sieve çalışır.",
-                                        "On the connected device, set Wi-Fi Proxy to $localLanIp:${config.hotspotProxyPort} (or Auto-Proxy PAC URL above) to route through Sieve.",
+                                        lang.formatText("On the connected device, set Wi-Fi Proxy to @0:@1 (or Auto-Proxy PAC URL above) to route through Sieve.", "$localLanIp", "${config.hotspotProxyPort}"),
                                         "على الجهاز المتصل، اضبط وكيل الواي فاي على $localLanIp:${config.hotspotProxyPort} (أو رابط PAC التلقائي أعلاه) للمرور عبر Sieve.",
                                         "На подключённом устройстве укажите Wi-Fi прокси $localLanIp:${config.hotspotProxyPort} (или авто-PAC выше)."
                                     ),
@@ -3491,7 +3487,7 @@ fun SettingsTab(
                         updateResult.source == com.sieve.android.core.InstallSource.GITHUB_OR_DIRECT &&
                         !updateResult.apkDownloadUrl.isNullOrBlank()
                     val url = updateResult?.downloadUrl
-                    if (canDirectApkUpdate && updateResult != null) {
+                    if (canDirectApkUpdate) {
                         if (isDownloadingUpdate) {
                             OutlinedButton(
                                 onClick = onCancelUpdateDownload,
@@ -3772,7 +3768,7 @@ private fun DiagnosticLogsSettingsCard(
                 Text(
                     text = lang.pick(
                         "Depolama: $logSizeKb KB · $fileCount gün",
-                        "Storage: $logSizeKb KB · $fileCount days",
+                        lang.formatText("Storage: @0 KB · @1 days", "$logSizeKb", "$fileCount"),
                         "التخزين: $logSizeKb KB · $fileCount يوم",
                         "Хранилище: $logSizeKb КБ · $fileCount дн."
                     ),
@@ -3783,7 +3779,7 @@ private fun DiagnosticLogsSettingsCard(
                 Text(
                     text = lang.pick(
                         "Klasör: ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} (gün gün kaydedilir)",
-                        "Folder: ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} (saved daily)",
+                        lang.formatText("Folder: @0 (saved daily)", "${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY}"),
                         "المجلد: ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} (حفظ يومي)",
                         "Папка: ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} (по дням)"
                     ),
@@ -3888,15 +3884,15 @@ fun DiagnosticMarkerDialog(
             "Hotspot sorunu",
             "Diğer"
         )
-        AppLang.EN -> listOf(
-            "Connection dropped",
-            "Site won't load",
-            "Slow / 0 byte",
-            "Wi-Fi ↔ Cellular switch",
-            "Battery / Background freeze",
-            "AdBlock false positive",
-            "Hotspot issue",
-            "Other"
+        AppLang.EN, AppLang.DE, AppLang.SL, AppLang.ES, AppLang.ZH, AppLang.PT, AppLang.PT_BR, AppLang.FR, AppLang.HI -> listOf(
+            lang.formatText("Connection dropped"),
+            lang.formatText("Site won't load"),
+            lang.formatText("Slow / 0 byte"),
+            lang.formatText("Wi-Fi ↔ Cellular switch"),
+            lang.formatText("Battery / Background freeze"),
+            lang.formatText("AdBlock false positive"),
+            lang.formatText("Hotspot issue"),
+            lang.formatText("Other")
         )
         AppLang.AR -> listOf(
             "انقطع الاتصال",
@@ -4103,7 +4099,7 @@ fun DiagnosticLogsViewerDialog(
                         "Ошибка записи. Проверьте свободное место."
                     ) else lang.pick(
                         "Günlük kayıtlar otomatik olarak ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY} klasöründe saklanır. Aşağıdan istediğin günü seçip inceleyebilirsin.",
-                        "Daily logs are automatically saved in ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY}. Pick any day below to inspect.",
+                        lang.formatText("Daily logs are automatically saved in @0. Pick any day below to inspect.", "${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY}"),
                         "تُحفظ السجلات اليومية تلقائياً في ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY}. اختر أي يوم أدناه للفحص.",
                         "Ежедневные журналы сохраняются в ${FieldTestLogger.PUBLIC_LOG_FOLDER_DISPLAY}. Выберите любой день ниже."
                     ),
@@ -4463,7 +4459,7 @@ private fun PublicWifiBankShieldCard(
         )
         isCurrentWifiTrusted && !currentWifiSsid.isNullOrBlank() -> lang.pick(
             "Güvenli Wi-Fi ($currentWifiSsid) · e-Devlet doğrudan",
-            "Trusted Wi-Fi ($currentWifiSsid) · e-Gov direct",
+            lang.formatText("Trusted Wi-Fi (@0) · e-Gov direct", "$currentWifiSsid"),
             "واي فاي موثوق ($currentWifiSsid) · الحكومية مباشرة",
             "Доверенный Wi-Fi ($currentWifiSsid) · Госсервисы напрямую"
         )
@@ -4524,7 +4520,7 @@ private fun PublicWifiBankShieldCard(
                             text = buildString {
                                 append(subtitleText)
                                 if (status.threatsBlocked > 0) {
-                                    append(lang.pick(" • ${status.threatsBlocked} engel", " • ${status.threatsBlocked} blocked", " • ${status.threatsBlocked} محظور", " • ${status.threatsBlocked} блок."))
+                                    append(lang.pick(" • ${status.threatsBlocked} engel", lang.formatText(" • @0 blocked", "${status.threatsBlocked}"), " • ${status.threatsBlocked} محظور", " • ${status.threatsBlocked} блок."))
                                 }
                             },
                             fontSize = 11.sp,
@@ -4550,19 +4546,19 @@ private fun PublicWifiBankShieldCard(
                             text = when (wifiAudit.riskLevel) {
                                 "danger" -> lang.pick(
                                     "TEHLİKE ALGILANDI (${wifiAudit.elapsedMs} ms)",
-                                    "THREAT DETECTED (${wifiAudit.elapsedMs} ms)",
+                                    lang.formatText("THREAT DETECTED (@0 ms)", "${wifiAudit.elapsedMs}"),
                                     "تم اكتشاف تهديد (${wifiAudit.elapsedMs} ms)",
                                     "ОБНАРУЖЕНА УГРОЗА (${wifiAudit.elapsedMs} мс)"
                                 )
                                 "caution" -> lang.pick(
                                     "DİKKAT · SIEVE KORUYOR (${wifiAudit.elapsedMs} ms)",
-                                    "CAUTION · PROTECTED BY SIEVE (${wifiAudit.elapsedMs} ms)",
+                                    lang.formatText("CAUTION · PROTECTED BY SIEVE (@0 ms)", "${wifiAudit.elapsedMs}"),
                                     "تنبيه · محمي بواسطة Sieve (${wifiAudit.elapsedMs} ms)",
                                     "ВНИМАНИЕ · ЗАЩИТА SIEVE (${wifiAudit.elapsedMs} мс)"
                                 )
                                 else -> lang.pick(
                                     "WI-FI AĞI TEMİZ (${wifiAudit.elapsedMs} ms)",
-                                    "WI-FI NETWORK CLEAN (${wifiAudit.elapsedMs} ms)",
+                                    lang.formatText("WI-FI NETWORK CLEAN (@0 ms)", "${wifiAudit.elapsedMs}"),
                                     "شبكة الواي فاي آمنة (${wifiAudit.elapsedMs} ms)",
                                     "СЕТЬ WI-FI БЕЗОПАСНА (${wifiAudit.elapsedMs} мс)"
                                 )
@@ -4629,33 +4625,33 @@ fun OnboardingTourScreen(
 
     val slides = remember(lang) {
         when (lang) {
-            AppLang.EN -> listOf(
+            AppLang.EN, AppLang.DE, AppLang.SL, AppLang.ES, AppLang.ZH, AppLang.PT, AppLang.PT_BR, AppLang.FR, AppLang.HI -> listOf(
                 TourSlide(
                     icon = Icons.Rounded.Shield,
                     accent = BykyoGold,
-                    title = "Fast & Serverless",
-                    body = "No remote VPN server. Your traffic stays on your phone; encrypted DNS and DPI bypass only run for restricted sites.",
-                    extra = "Games and normal sites stay at full speed."
+                    title = lang.formatText("Fast & Serverless"),
+                    body = lang.formatText("No remote VPN server. Your traffic stays on your phone; encrypted DNS and DPI bypass only run for restricted sites."),
+                    extra = lang.formatText("Games and normal sites stay at full speed.")
                 ),
                 TourSlide(
                     icon = Icons.Rounded.School,
                     accent = SievePurple,
-                    title = "Eduroam & GSBWiFi Ready",
-                    body = "Blocks ads locally on-device. Works smoothly on campus Eduroam and dorm GSBWiFi without breaking internet.",
-                    extra = "Captive portal login pages always remain accessible."
+                    title = lang.formatText("Eduroam & GSBWiFi Ready"),
+                    body = lang.formatText("Blocks ads locally on-device. Works smoothly on campus Eduroam and dorm GSBWiFi without breaking internet."),
+                    extra = lang.formatText("Captive portal login pages always remain accessible.")
                 ),
                 TourSlide(
                     icon = Icons.Rounded.Security,
                     accent = SieveGreen,
-                    title = "Trusted Wi-Fi & Bank Shield",
-                    body = "Add your home or work Wi-Fi as trusted in Settings. Bank Security Mode turns on automatically on unknown Wi-Fi.",
-                    extra = "e-Gov apps always connect directly without interference."
+                    title = lang.formatText("Trusted Wi-Fi & Bank Shield"),
+                    body = lang.formatText("Add your home or work Wi-Fi as trusted in Settings. Bank Security Mode turns on automatically on unknown Wi-Fi."),
+                    extra = lang.formatText("e-Gov apps always connect directly without interference.")
                 ),
                 TourSlide(
                     icon = Icons.Rounded.Tune,
                     accent = SieveBlue,
-                    title = "You're in Control",
-                    body = "Add sites in Packs, exclude apps in Apps, test your line in Live. Don't forget to disable battery restriction.",
+                    title = lang.formatText("You're in Control"),
+                    body = lang.formatText("Add sites in Packs, exclude apps in Apps, test your line in Live. Don't forget to disable battery restriction."),
                     extra = null
                 ),
             )
@@ -4796,29 +4792,19 @@ fun OnboardingTourScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val langOptions = listOf(
-                        "tr" to "TR",
-                        "en" to "EN",
-                        "ar" to "AR",
-                        "ru" to "RU"
-                    )
-                    langOptions.forEach { (id, lbl) ->
-                        val activeChip = when (id) {
-                            "tr" -> lang == AppLang.TR
-                            "en" -> lang == AppLang.EN
-                            "ar" -> lang == AppLang.AR
-                            "ru" -> lang == AppLang.RU
-                            else -> currentLanguagePref == id
+                Box {
+                    var choosing by remember { mutableStateOf(false) }
+                    val options = lang.options()
+                    TextButton(onClick = { choosing = true }) {
+                        Text((options.firstOrNull { it.first == currentLanguagePref }?.second ?: lang.nativeName) + " ▾")
+                    }
+                    androidx.compose.material3.DropdownMenu(choosing, { choosing = false }) {
+                        options.forEach { (code, label) ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = { choosing = false; onSelectLanguage(code) }
+                            )
                         }
-                        FilterChip(
-                            selected = activeChip,
-                            onClick = { onSelectLanguage(id) },
-                            label = { Text(lbl, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                        )
                     }
                 }
             }

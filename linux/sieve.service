@@ -1,0 +1,28 @@
+# Sieve Linux unit
+[Unit]
+Description=Sieve Linux local proxy and web panel
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/sieve-linux --run
+DynamicUser=yes
+StateDirectory=sieve
+StateDirectoryMode=0700
+Environment=SIEVE_DATA_DIR=/var/lib/sieve
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

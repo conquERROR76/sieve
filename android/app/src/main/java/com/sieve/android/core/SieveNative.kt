@@ -50,6 +50,11 @@ object SieveNative {
     external fun nativeTestUpstreamTunnelJson(url: String): String
     external fun nativeTestDomainJson(domain: String): String
     external fun nativeGetDefaultPacksJson(): String
+    external fun nativeVlanStatus(): String
+    external fun nativeVlanStartHost(name: String, port: Int, udp: Boolean): String
+    external fun nativeVlanJoin(code: String): String
+    external fun nativeVlanStop(): String
+    external fun nativeRunDiscordDiag(): String
     external fun nativeClearLogs()
     external fun nativeScanMissingCdnsJson(windowSecs: Int): String
     external fun nativeGetStrategiesJson(): String

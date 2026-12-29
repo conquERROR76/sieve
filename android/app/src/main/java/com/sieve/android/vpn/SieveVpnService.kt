@@ -589,11 +589,8 @@ class SieveVpnService : VpnService() {
                     !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 ) {
-                    val found = extractDns(net)
-                    if (found.isNotEmpty()) {
-                        underlyingNetwork = net
-                        found
-                    } else null
+                    // DNS discovery must not replace the transport chosen by the network guard.
+                    extractDns(net).takeIf { it.isNotEmpty() }
                 } else null
             }
         } catch (_: Throwable) {
@@ -678,20 +675,8 @@ class SieveVpnService : VpnService() {
 
     private fun probeInitialNetworkState() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-        val activeNet = cm.activeNetwork
-        val activeCaps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
-        if (activeCaps != null && !activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-            underlyingNetwork = activeNet
-            updateTransportFromCapabilities(activeCaps)
-            return
-        }
         @Suppress("DEPRECATION")
-        val physNet = cm.allNetworks.firstOrNull { net ->
-            val caps = cm.getNetworkCapabilities(net)
-            caps != null &&
-                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        }
+        val physNet = selectBestPhysicalNetwork(cm, cm.allNetworks.toList())
         if (physNet != null) {
             underlyingNetwork = physNet
             updateTransportFromCapabilities(cm.getNetworkCapabilities(physNet))
@@ -779,7 +764,9 @@ class SieveVpnService : VpnService() {
         val enableTunIpv6 = cfg.ipv6Enabled && (hasGlobalV6 || !hasV4)
         tunIpv6EnabledActual = enableTunIpv6
 
-        val builder = Builder()
+        val builder = Builder().apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setMetered(!isWifiActive)
+        }
             .setSession("Sieve NetTools")
             .setMtu(1500)
             .addAddress("10.10.0.2", 24)
@@ -914,6 +901,8 @@ class SieveVpnService : VpnService() {
         val lang = currentAppLang(cfg)
         Thread({
             try {
+                Thread.sleep(4_000)
+                if (!isRunning) return@Thread
                 UpdateChecker.checkForUpdateAndNotifyIfNeeded(applicationContext, lang = lang)
             } catch (_: Throwable) {
             }
@@ -1138,23 +1127,24 @@ class SieveVpnService : VpnService() {
         }
     }
 
-    private fun selectBestPhysicalNetwork(cm: ConnectivityManager): Network? {
-        val snapshot = synchronized(trackedPhysicalNetworks) { trackedPhysicalNetworks.toList() }
-        // Prefer validated Wi-Fi/Ethernet over Cellular, otherwise any validated internet network
-        return snapshot.firstOrNull { net ->
-            val c = cm.getNetworkCapabilities(net)
-            c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) &&
-                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        } ?: snapshot.firstOrNull { net ->
-            val c = cm.getNetworkCapabilities(net)
-            c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        } ?: snapshot.firstOrNull { net ->
-            val c = cm.getNetworkCapabilities(net)
-            c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    private fun selectBestPhysicalNetwork(
+        cm: ConnectivityManager,
+        networks: List<Network> = synchronized(trackedPhysicalNetworks) { trackedPhysicalNetworks.toList() }
+    ): Network? = networks.mapNotNull { network ->
+        val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@mapNotNull null
+        val lan = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val rank = when {
+            lan && validated -> 0
+            lan && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) -> 1
+            validated && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> 2
+            else -> 3
         }
-    }
+        network to rank
+    }.minByOrNull { it.second }?.first
 
     private fun handleNetworkLost(cm: ConnectivityManager, network: Network) {
         trackedPhysicalNetworks.remove(network)
@@ -1183,7 +1173,7 @@ class SieveVpnService : VpnService() {
             return
         }
         trackedPhysicalNetworks.add(network)
-        val best = selectBestPhysicalNetwork(cm) ?: network
+        val best = selectBestPhysicalNetwork(cm) ?: return
         val bestCaps = cm.getNetworkCapabilities(best) ?: caps
         val netId = best.networkHandle
         underlyingNetwork = best
@@ -1221,17 +1211,17 @@ class SieveVpnService : VpnService() {
         if (!isRunning) return
         if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return
         trackedPhysicalNetworks.add(network)
-        val best = selectBestPhysicalNetwork(cm) ?: network
+        val best = selectBestPhysicalNetwork(cm) ?: return
         if (best != network && underlyingNetwork == best) return
         val prevWifi = isWifiActive
         val prevPortal = captivePortalDetected
         val prevSsid = currentWifiSsid
-        if (!updateTransportFromCapabilities(caps)) return
-        if (underlyingNetwork != network) {
-            underlyingNetwork = network
-            applyUnderlyingNetwork(network)
+        if (!updateTransportFromCapabilities(cm.getNetworkCapabilities(best))) return
+        if (underlyingNetwork != best) {
+            underlyingNetwork = best
+            applyUnderlyingNetwork(best)
         }
-        val (v4, v6) = detectUnderlyingIpFamilies(network)
+        val (v4, v6) = detectUnderlyingIpFamilies(best)
         val ipFamilyChanged = (v4 != underlyingHasIpv4 || v6 != underlyingHasGlobalIpv6)
         underlyingHasIpv4 = v4
         underlyingHasGlobalIpv6 = v6
@@ -1438,7 +1428,7 @@ class SieveVpnService : VpnService() {
 
         val activeTitle = lang.pick(
             "Sieve Aktif · $activeTransportLabel",
-            "Sieve Active · $activeTransportLabel",
+            lang.formatText("Sieve Active · @0", "$activeTransportLabel"),
             "Sieve نشط · $activeTransportLabel",
             "Sieve активен · $activeTransportLabel"
         )

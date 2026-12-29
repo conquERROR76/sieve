@@ -2,11 +2,21 @@ package com.sieve.android.core
 
 import java.util.Locale
 
-enum class AppLang {
-    TR,
-    EN,
-    AR,
-    RU;
+private val placeholder = Regex("@([0-9]+)")
+
+enum class AppLang(val code: String, val nativeName: String) {
+    TR("tr", "Türkçe"), EN("en", "English"), AR("ar", "العربية"), RU("ru", "Русский"),
+    DE("de", "Deutsch"), SL("sl", "Slovenščina"), ES("es", "Español"), ZH("zh", "中文"),
+    PT("pt", "Português"), PT_BR("pt_br", "Português (Brasil)"), FR("fr", "Français"), HI("hi", "हिन्दी");
+
+    fun formatText(template: String, vararg values: String): String {
+        val text = if (ordinal < DE.ordinal) template else translated(template)
+        if (values.isEmpty()) return text
+        return placeholder.replace(text) { values[it.groupValues[1].toInt()] }
+    }
+
+    fun options() = listOf("system" to pick("Sistem", "System", "النظام", "Система")) +
+        entries.map { it.code to it.nativeName }
 
     val isEn: Boolean get() = this == EN
     val isAr: Boolean get() = this == AR
@@ -18,6 +28,7 @@ enum class AppLang {
         EN -> en
         AR -> ar
         RU -> ru
+        else -> translated(en)
     }
 }
 
@@ -95,29 +106,19 @@ data class SieveStrings(
     fun pick(tr: String, en: String, ar: String, ru: String): String = lang.pick(tr, en, ar, ru)
 
     companion object {
-        fun resolveLang(langPref: String): AppLang = when (langPref) {
-            "tr" -> AppLang.TR
-            "en" -> AppLang.EN
-            "ar" -> AppLang.AR
-            "ru" -> AppLang.RU
-            else -> {
-                val sys = Locale.getDefault().language.lowercase(Locale.ROOT)
-                when {
-                    sys == "tr" -> AppLang.TR
-                    sys == "ar" -> AppLang.AR
-                    sys == "ru" -> AppLang.RU
-                    else -> AppLang.EN
-                }
-            }
+        fun resolveLang(langPref: String): AppLang {
+            val locale = if (langPref == "system") Locale.getDefault()
+                else Locale.forLanguageTag(langPref.replace('_', '-'))
+            if (locale.language == "pt" && locale.country == "BR") return AppLang.PT_BR
+            return AppLang.entries.firstOrNull { it.code == locale.language } ?: AppLang.EN
         }
 
-        fun resolve(langPref: String): SieveStrings {
-            return when (resolveLang(langPref)) {
-                AppLang.TR -> tr()
-                AppLang.EN -> en()
-                AppLang.AR -> ar()
-                AppLang.RU -> ru()
-            }
+        fun resolve(langPref: String): SieveStrings = when (val lang = resolveLang(langPref)) {
+            AppLang.TR -> tr()
+            AppLang.EN -> en()
+            AppLang.AR -> ar()
+            AppLang.RU -> ru()
+            else -> localizedStrings(lang)
         }
 
         private fun tr() = SieveStrings(

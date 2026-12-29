@@ -2,6 +2,7 @@ pub const BUILD: &str = include_str!("../../../BUILD_NUMBER");
 pub mod adblock;
 pub mod config;
 pub mod connect_proxy;
+pub mod diag_archive;
 pub mod diagnostics;
 pub mod discord_bridge;
 pub mod dns_server;

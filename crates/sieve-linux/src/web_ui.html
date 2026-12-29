@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sieve Linux · bykyo</title>
+<style>
+*{box-sizing:border-box}body{background:#0D0D0F;color:#F5F5F7;font:15px/1.5 system-ui,sans-serif;margin:auto;max-width:1080px;padding:24px;color-scheme:dark}
+header,footer,.row,label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,footer,label{justify-content:space-between}header{margin-bottom:26px}
+strong{font-size:25px;letter-spacing:-1px}strong:before{content:'◩';color:#FFDD00;margin-right:10px}small,p,summary{color:#B4B4C0}small{font-size:13px}h2{font-size:17px;margin:0 0 14px}
+section,article{background:#18181D;border:1px solid #2C2C34;padding:22px;border-radius:18px;min-width:0}
+section,footer{margin:14px 0}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+button,a,input,select,textarea{font:inherit;color:inherit;border-radius:10px;padding:10px 13px;min-width:0;max-width:100%;border:1px solid #383840;background:#28282F}
+button,a,summary{cursor:pointer;text-decoration:none;font-weight:600}button:hover,a:hover{border-color:#FFDD00}
+input,textarea{background:#101014;flex:1 1 130px}input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:#FFDD00}
+textarea,pre{width:100%;font:13px/1.6 monospace;overflow:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:330px}
+.primary{background:#FFDD00;color:#111115;border-color:#FFDD00}.row+ .row,label+label,details{margin-top:12px}
+#state{font-size:24px;color:#FFDD00;margin-right:auto}.metric{flex:1 1 120px}.metric b{display:block;font-size:24px}
+#summary{gap:24px}#pac{overflow-wrap:anywhere}button:disabled{opacity:.5}label{flex-wrap:nowrap}
+[hidden]{display:none!important}@media(max-width:720px){main{grid-template-columns:1fr}body{padding:14px}article,section{padding:16px}}
+</style>
+<header><div><strong>Sieve</strong> Linux <small>v1.1.0 · bykyo</small></div><select id="lang" aria-label="Language"></select></header>
+<section><div class="row" id="summary"><b id="state">…</b><div class="metric"><small data-t="6"></small><b id="blocked">—</b></div><div class="metric"><small data-t="7"></small><b id="active">—</b></div><button class="primary" id="power" hidden></button></div><p id="pac"></p></section>
+<section id="login"><div class="row"><input id="key" type="password" autocomplete="off" data-t="36"><button class="primary" id="unlock" data-t="37"></button></div><p data-t="40"></p></section>
+<main hidden id="panel">
+<article><h2 data-t="8"></h2>
+<label><span data-t="9"></span><input type="checkbox" id="crisis"></label>
+<label><span data-t="10"></span><input type="checkbox" id="eduroam"></label>
+<label><span data-t="11"></span><input type="checkbox" id="adblock"></label><p data-t="41"></p>
+<details><summary data-t="12"></summary><label><span data-t="43"></span><input type="checkbox" id="relay"></label>
+<div class="row"><input type="password" id="url" placeholder="SOCKS5 / HTTP(S) / VLESS" autocomplete="off"><button data-t="13" id="saveRelay"></button></div><div class="row"><button data-t="14" data-api="relay-test"></button></div></details></article>
+<article><h2 data-t="15"></h2><div class="row"><input id="domain" data-t="16"><button data-t="17" id="test"></button></div>
+<div class="row"><button data-t="18" data-api="health"></button><button data-t="19" data-api="discord-diag"></button><button data-api="ping-doh">DoH</button></div>
+<div class="row"><input id="note" data-t="20"><button data-t="21" id="mark"></button></div><div class="row"><button data-t="22" data-api="diag-export"></button><button data-t="23" data-api="logs"></button></div></article>
+<article><h2 data-t="24"></h2><div class="row"><input id="room" data-t="25"><input type="number" min="1" max="65535" id="port" data-t="26"><select id="proto" aria-label="TCP / UDP"><option value="tcp">TCP</option><option value="udp">UDP</option></select></div>
+<p data-t="42"></p><div class="row"><button data-t="27" id="host"></button><button data-t="30" data-api="vlan/status"></button><button data-t="31" data-api="vlan/stop"></button></div>
+<div class="row"><input id="invite" data-t="28"><button data-t="29" id="join"></button></div></article>
+<article><h2 data-t="32"></h2><div class="row"><button id="download" data-t="33"></button><button id="upload" data-t="34"></button><input type="file" id="file" accept=".json" hidden></div>
+<details><summary data-t="45"></summary><textarea rows="10" id="config" aria-label="JSON"></textarea><button data-t="13" id="save"></button></details></article>
+</main>
+<section hidden id="result" aria-live="polite"><h2 data-t="39"></h2><pre id="out"></pre></section>
+<footer><a class="primary" href="https://buymeacoffee.com/bykyo" target="_blank" rel="noopener noreferrer">Buy Me a Coffee</a><a href="https://github.com/conquERROR76/sieve/issues" target="_blank" rel="noopener noreferrer">GitHub Issues / <span data-t="35"></span></a></footer>
+<script>
+const dictionary=`tr|Türkçe|Çalışıyor|Durduruldu|Başlat|Durdur|Engellenen reklam|Etkin bağlantı|Koruma|Sosyal medya kriz modu|Eduroam / Kampüs oyun modu|Reklam engelleme|Kendi aktarıcın|Kaydet|Bağlantıyı sına|Tanılama|Alan adı|Alan adını sına|Sağlık taraması|Discord tanısı|Sorun notu|Sorunu işaretle|Maskeli arşiv oluştur|Günlükler|Sanal LAN|Oda adı|Oyun portu|Oda kur|Davet kodu|Katıl|Durum|Bağlantıyı kes|Ayarlar|Maskeli dışa aktar|İçe aktar|Öneri|Panel anahtarı|Kilidi aç|Geçersiz anahtar|Sonuç|Anahtarın dosya yolu terminalde gösterilir.|Kampüs modu anti-cheat istisnalarını kapatır.|Oda kurmak oyun portunu davetlilere açar.|Etkin|İşlem başarısız|Gelişmiş ayarlar|Bağlanılamadı
+en|English|Running|Stopped|Start|Stop|Ads blocked|Active connections|Protection|Social media crisis mode|Eduroam / Campus gaming mode|Ad blocking|Your own relay|Save|Test connection|Diagnostics|Domain|Test domain|Health scan|Discord diagnostics|Issue note|Mark issue|Create masked archive|Logs|Virtual LAN|Room name|Game port|Host room|Invite code|Join|Status|Disconnect|Settings|Masked export|Import|Suggestions|Panel key|Unlock|Invalid key|Result|The terminal shows the key file path.|Campus mode disables anti-cheat exclusions.|Hosting exposes the game port to invitees.|Enabled|Action failed|Advanced settings|Connection failed
+de|Deutsch|Aktiv|Gestoppt|Starten|Stoppen|Blockierte Werbung|Aktive Verbindungen|Schutz|Krisenmodus für soziale Medien|Eduroam / Campus-Spielmodus|Werbeblocker|Eigenes Relay|Speichern|Verbindung testen|Diagnose|Domain|Domain testen|Systemprüfung|Discord-Diagnose|Problemnotiz|Problem markieren|Maskiertes Archiv erstellen|Protokolle|Virtuelles LAN|Raumname|Spielport|Raum erstellen|Einladungscode|Beitreten|Status|Trennen|Einstellungen|Maskiert exportieren|Importieren|Vorschläge|Panelschlüssel|Entsperren|Ungültiger Schlüssel|Ergebnis|Der Pfad zur Schlüsseldatei steht im Terminal.|Der Campusmodus deaktiviert Anti-Cheat-Ausnahmen.|Eingeladene erhalten Zugriff auf den Spielport.|Aktiviert|Aktion fehlgeschlagen|Erweiterte Einstellungen|Verbindung fehlgeschlagen
+sl|Slovenščina|Deluje|Ustavljeno|Zaženi|Ustavi|Blokirani oglasi|Aktivne povezave|Zaščita|Krizni način za družbena omrežja|Eduroam / Igranje v kampusu|Blokiranje oglasov|Lastni posrednik|Shrani|Preizkusi povezavo|Diagnostika|Domena|Preizkusi domeno|Pregled sistema|Diagnostika Discorda|Opis težave|Označi težavo|Ustvari anonimiziran arhiv|Dnevniki|Navidezni LAN|Ime sobe|Vrata igre|Ustvari sobo|Koda povabila|Pridruži se|Stanje|Prekini povezavo|Nastavitve|Izvozi s prikritimi podatki|Uvozi|Predlogi|Ključ plošče|Odkleni|Neveljaven ključ|Rezultat|Pot do datoteke s ključem je prikazana v terminalu.|Način za kampus izklopi izjeme za zaščito pred goljufanjem.|Povabljenci dobijo dostop do vrat igre.|Omogočeno|Dejanje ni uspelo|Napredne nastavitve|Povezava ni uspela
+es|Español|En ejecución|Detenido|Iniciar|Detener|Anuncios bloqueados|Conexiones activas|Protección|Modo de crisis en redes sociales|Eduroam / Juegos en el campus|Bloqueo de anuncios|Servidor de retransmisión propio|Guardar|Probar conexión|Diagnóstico|Dominio|Probar dominio|Revisión del sistema|Diagnóstico de Discord|Nota del problema|Marcar problema|Crear archivo con datos ocultos|Registros|LAN virtual|Nombre de la sala|Puerto del juego|Crear sala|Código de invitación|Unirse|Estado|Desconectar|Ajustes|Exportar con datos ocultos|Importar|Sugerencias|Clave del panel|Desbloquear|Clave no válida|Resultado|La terminal muestra la ruta del archivo de clave.|El modo campus desactiva las exclusiones antitrampas.|Los invitados tendrán acceso al puerto del juego.|Activado|Error en la operación|Ajustes avanzados|Error de conexión
+zh|中文|运行中|已停止|启动|停止|已拦截广告|活动连接|防护|社交媒体危机模式|Eduroam / 校园游戏模式|广告拦截|自建中继|保存|测试连接|诊断|域名|测试域名|健康检查|Discord 诊断|问题备注|标记问题|生成脱敏存档|日志|虚拟局域网|房间名称|游戏端口|创建房间|邀请码|加入|状态|断开连接|设置|脱敏导出|导入|建议|面板密钥|解锁|密钥无效|结果|终端中显示密钥文件路径。|校园模式会禁用反作弊排除项。|创建房间会向受邀者开放游戏端口。|启用|操作失败|高级设置|连接失败
+pt|Português|Em execução|Parado|Iniciar|Parar|Anúncios bloqueados|Ligações ativas|Proteção|Modo de crise nas redes sociais|Eduroam / Jogos no campus|Bloqueio de anúncios|Servidor de retransmissão próprio|Guardar|Testar ligação|Diagnóstico|Domínio|Testar domínio|Verificação do sistema|Diagnóstico do Discord|Nota do problema|Assinalar problema|Criar arquivo com dados ocultos|Registos|LAN virtual|Nome da sala|Porta do jogo|Criar sala|Código de convite|Entrar|Estado|Desligar|Definições|Exportar com dados ocultos|Importar|Sugestões|Chave do painel|Desbloquear|Chave inválida|Resultado|O terminal indica o caminho do ficheiro da chave.|O modo campus desativa as exclusões antitrapaça.|Os convidados terão acesso à porta do jogo.|Ativado|A operação falhou|Definições avançadas|Falha na ligação
+pt-BR|Português (Brasil)|Em execução|Parado|Iniciar|Parar|Anúncios bloqueados|Conexões ativas|Proteção|Modo de crise nas redes sociais|Eduroam / Jogos no campus|Bloqueio de anúncios|Servidor de retransmissão próprio|Salvar|Testar conexão|Diagnóstico|Domínio|Testar domínio|Verificação do sistema|Diagnóstico do Discord|Nota do problema|Marcar problema|Criar arquivo com dados ocultos|Logs|LAN virtual|Nome da sala|Porta do jogo|Criar sala|Código de convite|Entrar|Status|Desconectar|Configurações|Exportar com dados ocultos|Importar|Sugestões|Chave do painel|Desbloquear|Chave inválida|Resultado|O terminal mostra o caminho do arquivo da chave.|O modo campus desativa as exclusões antitrapaça.|Os convidados terão acesso à porta do jogo.|Ativado|A operação falhou|Configurações avançadas|Falha na conexão
+fr|Français|En marche|Arrêté|Démarrer|Arrêter|Publicités bloquées|Connexions actives|Protection|Mode crise des réseaux sociaux|Eduroam / Jeux sur le campus|Blocage des publicités|Relais personnel|Enregistrer|Tester la connexion|Diagnostic|Domaine|Tester le domaine|Bilan du système|Diagnostic Discord|Note sur le problème|Signaler un problème|Créer une archive masquée|Journaux|Réseau local virtuel|Nom du salon|Port du jeu|Créer un salon|Code d’invitation|Rejoindre|État|Déconnecter|Paramètres|Exporter en masquant les données|Importer|Suggestions|Clé du panneau|Déverrouiller|Clé invalide|Résultat|Le terminal indique le chemin du fichier de clé.|Le mode campus désactive les exclusions anti-triche.|Les invités pourront accéder au port du jeu.|Activé|Échec de l’opération|Paramètres avancés|Échec de connexion
+hi|हिन्दी|चालू|बंद|शुरू करें|रोकें|रोके गए विज्ञापन|सक्रिय कनेक्शन|सुरक्षा|सोशल मीडिया संकट मोड|Eduroam / कैंपस गेमिंग मोड|विज्ञापन रोकें|अपना रिले|सहेजें|कनेक्शन जाँचें|निदान|डोमेन|डोमेन जाँचें|सिस्टम जाँच|Discord निदान|समस्या का विवरण|समस्या चिह्नित करें|संवेदनशील डेटा छिपाकर संग्रह बनाएँ|लॉग|वर्चुअल LAN|कमरे का नाम|गेम पोर्ट|कमरा बनाएँ|निमंत्रण कोड|जुड़ें|स्थिति|डिस्कनेक्ट करें|सेटिंग्स|संवेदनशील डेटा छिपाकर निर्यात करें|आयात करें|सुझाव|पैनल कुंजी|अनलॉक करें|अमान्य कुंजी|परिणाम|कुंजी फ़ाइल का पथ टर्मिनल में दिखता है।|कैंपस मोड एंटी-चीट अपवाद बंद करता है।|कमरा बनाने पर आमंत्रित लोग गेम पोर्ट से जुड़ सकेंगे।|सक्षम|कार्रवाई विफल हुई|उन्नत सेटिंग्स|कनेक्शन विफल रहा`.split('\n').map(r=>r.split('|'))
+const $=id=>document.getElementById(id),lang=$('lang'),pretty=x=>JSON.stringify(x,null,2)
+let t,statusData,token=sessionStorage.getItem('token')||''
+for(const row of dictionary)lang.add(new Option(row[1],row[0]))
+lang.value=localStorage.getItem('lang')||'tr'
+lang.onchange=()=>{
+ t=dictionary.find(r=>r[0]===lang.value)||dictionary[0]
+ document.documentElement.lang=localStorage.lang=t[0]
+ document.querySelectorAll('[data-t]').forEach(el=>el[el.tagName==='INPUT'?'placeholder':'textContent']=t[el.dataset.t])
+ if(statusData)render(statusData)
+}
+lang.onchange()
+function show(value){$('result').hidden=false;$('out').textContent=value;$('result').scrollIntoView({block:'nearest'})}
+function lock(locked){$('login').hidden=!locked;$('panel').hidden=$('power').hidden=locked}
+async function api(path,data){
+ const headers={Authorization:'Bearer '+token}
+ const opts={headers}
+ if(data!==undefined){headers['Content-Type']='application/json';opts.method='POST';opts.body=JSON.stringify(data)}
+ const response=await fetch('/api/'+path,opts)
+ const result=await response.json()
+ if(response.status===401){lock(true);sessionStorage.removeItem('token');throw Error(t[38])}
+ if(!response.ok)throw Error(t[44]+' · '+result.error)
+ return result
+}
+function render(s){
+ statusData=s;$('state').textContent=t[s.running?2:3];$('power').textContent=t[s.running?5:4]
+ $('blocked').textContent=s.blocked;$('active').textContent=s.metrics.active_connections
+ $('pac').textContent='DNS · 127.0.0.1:'+s.dns+'   /   PAC · http://127.0.0.1:'+s.proxy+'/sieve.pac'
+ for(const id of ['crisis','eduroam','adblock'])$(id).checked=s[id]
+}
+async function refresh(){try{render(await api('status'))}catch{$('state').textContent=t[46]}}
+async function loadConfig(){
+ const cfg=await api('config');$('config').value=pretty(cfg);$('relay').checked=!!cfg.fallback_relay?.enabled
+}
+async function unlock(){
+ try{await loadConfig();sessionStorage.token=token;$('key').value='';lock(false);$('result').hidden=true}
+ catch(e){show(e.message)}
+}
+$('unlock').onclick=()=>{token=$('key').value.trim();unlock()}
+$('key').onkeydown=e=>{if(e.key==='Enter')$('unlock').click()}
+async function act(path,data={}){
+ try{
+  const r=await api(path,data)
+  if(r.running!==undefined){render(r);await loadConfig()}
+  else show(pretty(r))
+ }catch(e){show(e.message);await refresh()}
+}
+$('power').onclick=()=>act(statusData.running?'stop':'start')
+for(const id of ['crisis','eduroam','adblock'])$(id).onchange=()=>act('toggle-'+id,{enabled:$(id).checked})
+document.querySelectorAll('[data-api]').forEach(el=>el.onclick=()=>act(el.dataset.api))
+$('saveRelay').onclick=()=>{act('relay',{enabled:$('relay').checked,url:$('url').value});$('url').value=''}
+$('test').onclick=()=>act('test-domain',{domain:$('domain').value})
+$('mark').onclick=()=>act('diag-mark',{note:$('note').value})
+$('host').onclick=()=>act('vlan/host',{room_name:$('room').value,game_port:Number($('port').value),proto:$('proto').value})
+$('join').onclick=()=>act('vlan/join',{invite_code:$('invite').value})
+$('download').onclick=async()=>{
+ try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([pretty(await api('export-config'))],{type:'application/json'}));a.download='sieve-linux.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+ catch(e){show(e.message)}
+}
+function applyConfig(path,text){try{act(path,JSON.parse(text))}catch{show(t[44]+' · JSON')}}
+$('save').onclick=()=>applyConfig('config',$('config').value)
+$('upload').onclick=()=>$('file').click()
+$('file').onchange=async()=>{const file=$('file').files[0];if(file)applyConfig('import-config',await file.text());$('file').value=''}
+refresh();setInterval(refresh,5000);if(token)unlock()
+</script></html>

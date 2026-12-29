@@ -20,8 +20,8 @@ const DEFAULT_REPO: &str = "conquERROR76/sieve";
 const MANIFEST_LIMIT: u64 = 4096;
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-const AUTO_CHECK_OK_SECS: u64 = 86_400;
-const AUTO_CHECK_RETRY_SECS: u64 = 3_600;
+const AUTO_CHECK_OK_SECS: u64 = 7_200;
+const AUTO_CHECK_RETRY_SECS: u64 = 900;
 
 #[derive(Serialize, Deserialize, Default, PartialEq)]
 struct Settings {
@@ -177,26 +177,54 @@ fn build_client() -> Result<reqwest::Client, String> {
         .map_err(|_| "HTTPS başlatılamadı.".into())
 }
 
-async fn get(repo: &str, file: &str, limit: u64) -> Result<Vec<u8>, String> {
-    let client = build_client()?;
-    let url = format!(
-        "https://github.com/{}/releases/latest/download/{file}",
-        repo_id(repo)?
-    );
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|_| "GitHub bağlantısı kurulamadı.")?;
-    if response.status() != reqwest::StatusCode::OK {
-        return Err(format!(
-            "GitHub Releases · HTTP {}",
-            response.status().as_u16()
-        ));
+// The normal asset URL bypasses api.github.com entirely. On throttling,
+// resolve the web redirect without following it and pin both downloads.
+fn release_base(repo: &str, location: &str) -> Result<String, String> {
+    let prefix = format!("https://github.com/{repo}/releases/tag/");
+    let tag = location.strip_prefix(&prefix).filter(|tag| {
+        !matches!(*tag, "" | "." | "..") && tag.bytes().all(|b|
+            b.is_ascii_alphanumeric() || b"-_.+".contains(&b))
+    }).ok_or("GitHub sürüm yönlendirmesi geçersiz.")?;
+    Ok(format!("https://github.com/{repo}/releases/download/{tag}"))
+}
+
+async fn latest_base(repo: &str) -> Result<String, String> {
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(12))
+        .user_agent("Sieve-v1-updater")
+        .build().map_err(|_| "HTTPS başlatılamadı.")?
+        .get(format!("https://github.com/{repo}/releases/latest"))
+        .send().await.map_err(|_| "GitHub bağlantısı kurulamadı.")?;
+    if !response.status().is_redirection() {
+        return Err(format!("GitHub Releases · HTTP {}", response.status()));
     }
+    let location = response.headers().get(reqwest::header::LOCATION)
+        .and_then(|v| v.to_str().ok()).ok_or("GitHub sürüm etiketi eksik.")?;
+    release_base(repo, location)
+}
+
+async fn asset(repo: &str, base: &mut String, file: &str) -> Result<reqwest::Response, String> {
+    let client = build_client()?;
+    let mut response = client.get(format!("{base}/{file}")).send().await
+        .map_err(|_| "GitHub bağlantısı kurulamadı.")?;
+    if matches!(response.status().as_u16(), 403 | 429) && base.ends_with("/releases/latest/download") {
+        *base = latest_base(repo).await?;
+        response = client.get(format!("{base}/{file}")).send().await
+            .map_err(|_| "GitHub bağlantısı kurulamadı.")?;
+    }
+    if response.status() != reqwest::StatusCode::OK {
+        return Err(format!("GitHub Releases · HTTP {}", response.status().as_u16()));
+    }
+    Ok(response)
+}
+
+async fn manifest(repo: &str, base: &mut String) -> Result<Vec<u8>, String> {
+    let mut response = asset(repo, base, "sieve-update.json").await?;
     let mut bytes = vec![];
     while let Some(chunk) = response.chunk().await.map_err(|_| "İndirme kesildi.")? {
-        if (bytes.len() + chunk.len()) as u64 > limit {
+        if (bytes.len() + chunk.len()) as u64 > MANIFEST_LIMIT {
             return Err("İndirme boyutu geçersiz.".into());
         }
         bytes.extend_from_slice(&chunk);
@@ -234,28 +262,11 @@ fn hex_lower(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-async fn download_and_verify(repo: &str, item: &Release, dest: &Path) -> Result<(), String> {
+async fn download_and_verify(repo: &str, base: &mut String, item: &Release, dest: &Path) -> Result<(), String> {
     if is_reparse_point(dest) {
         return Err("Paket yolu geçersiz.".into());
     }
-    let client = build_client()?;
-    let url = format!(
-        "https://github.com/{}/releases/latest/download/{}",
-        repo_id(repo)?,
-        item.filename()
-    );
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|_| "GitHub bağlantısı kurulamadı.")?;
-    if response.status() != reqwest::StatusCode::OK {
-        return Err(format!(
-            "GitHub Releases · HTTP {}",
-            response.status().as_u16()
-        ));
-    }
-
+    let mut response = asset(repo, base, &item.filename()).await?;
     let expected_bytes = item.bytes;
     let expected_sha = item.sha256.clone();
     let part = dest.with_file_name(format!(
@@ -540,7 +551,9 @@ fn prune_old_setups(folder: &Path, current_build: u16) {
 }
 
 async fn fetch(repo: &str) -> Result<Option<Release>, String> {
-    let manifest = get(repo, "sieve-update.json", MANIFEST_LIMIT).await?;
+    let repo = repo_id(repo)?;
+    let mut base = format!("https://github.com/{repo}/releases/latest/download");
+    let manifest = manifest(&repo, &mut base).await?;
     let Some(item) = release(&manifest, PUBLIC, build())? else {
         return Ok(None);
     };
@@ -559,7 +572,7 @@ async fn fetch(repo: &str) -> Result<Option<Release>, String> {
     if cached_ok {
         return Ok(Some(item));
     }
-    download_and_verify(repo, &item, &path).await?;
+    download_and_verify(&repo, &mut base, &item, &path).await?;
     Ok(Some(item))
 }
 
@@ -708,12 +721,20 @@ pub async fn handle(command: &str, payload: &Value) -> Result<Value, String> {
         _ => Err("Bilinmeyen güncelleme işlemi.".into()),
     }
 }
-pub async fn monitor() {
+pub async fn monitor(notify: impl Fn(u64)) {
+    let mut announced = None;
     loop {
         if settings().is_ok_and(|s| s.enabled) {
-            let _ = check(true).await;
+            if let Ok(state) = check(true).await {
+                if let Some(build) = state["ready"].as_u64() {
+                    if announced != Some(build) {
+                        notify(build);
+                        announced = Some(build);
+                    }
+                }
+            }
         }
-        tokio::time::sleep(Duration::from_secs(1800)).await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
     }
 }
 
@@ -725,6 +746,17 @@ mod tests {
         rand::SystemRandom,
         signature::{Ed25519KeyPair, KeyPair},
     };
+    #[test]
+    fn redirect_stays_in_configured_repository() {
+        let prefix = "https://github.com/org/project/releases/tag/";
+        assert_eq!(release_base("org/project", &format!("{prefix}v1.1.0")).unwrap(),
+            "https://github.com/org/project/releases/download/v1.1.0");
+        for tag in ["", "..", "../other", "v1?x", "%2f", "v1#x"] {
+            assert!(release_base("org/project", &format!("{prefix}{tag}")).is_err());
+        }
+        assert!(release_base("other/repo", &format!("{prefix}v1")).is_err());
+    }
+
     #[test]
     fn only_github_release_paths() {
         assert_eq!(

@@ -61,6 +61,7 @@ object DailyStatsStore {
             AppLang.AR -> Locale.forLanguageTag("ar")
             AppLang.RU -> Locale.forLanguageTag("ru-RU")
             AppLang.TR -> Locale.forLanguageTag("tr-TR")
+            else -> Locale.forLanguageTag(lang.code.replace('_', '-'))
         }
         val dayFmt = SimpleDateFormat("EE", locale)
         val cal = Calendar.getInstance()

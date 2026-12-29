@@ -13,8 +13,8 @@ android {
         applicationId = "com.sieve.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 13
-        versionName = "1.0.3"
+        versionCode = 14
+        versionName = "1.1.0"
         buildConfigField("boolean", "FIELD_TEST_LOGS", "true")
         buildConfigField("boolean", "FIELD_TEST_MODE", "false")
         manifestPlaceholders["appLabel"] = "Sieve NetTools"
@@ -57,6 +57,8 @@ android {
 }
 
 dependencies {
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

@@ -1,5 +1,6 @@
 /target/
 /crates/sieve-android/target/
+/crates/sieve-linux/target/
 /android/.kotlin/
 /android/app/src/main/jniLibs/**/*.so
 /android/app/img*.png

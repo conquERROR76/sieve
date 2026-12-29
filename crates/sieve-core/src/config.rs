@@ -328,6 +328,8 @@ pub struct SieveConfig {
     pub operation_mode: OperationMode,
     pub social_media_crisis_mode: bool,
     #[serde(default)]
+    pub eduroam_gaming_mode: bool,
+    #[serde(default)]
     pub ad_block_enabled: bool,
     #[serde(default)]
     pub adblock_whitelist: Vec<String>,
@@ -377,6 +379,7 @@ impl Default for SieveConfig {
             bypass_mode: BypassMode::Balanced,
             operation_mode: OperationMode::SmartAuto,
             social_media_crisis_mode: false,
+            eduroam_gaming_mode: false,
             ad_block_enabled: false,
             adblock_whitelist: Vec::new(),
             adblock_custom_block: Vec::new(),

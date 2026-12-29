@@ -644,9 +644,37 @@ impl DohClient {
             }
         }
 
+        // If AdGuard / AdGuardAdBlock / OpenDNS completely failed (ISP throttles or drops it,
+        // e.g. Kablonet / TurkNet / GSB / Eduroam), fall back to general IP-based DoH endpoints
+        // so encrypted DNS never dies (local AdBlocker still filters ads).
+        if fallback_err.is_none()
+            && matches!(
+                selected,
+                DohProvider::AdGuard | DohProvider::AdGuardAdBlock | DohProvider::OpenDns
+            )
+        {
+            let fb_jobs = AUTO_ENDPOINTS
+                .iter()
+                .take(4)
+                .map(|&ep| async move {
+                    let bytes = self.post_doh(ep, payload).await.ok()?;
+                    if bytes.len() < 12 || (bytes[2] & 0x80) == 0 || matches!(bytes[3] & 0x0F, 2 | 5)
+                    {
+                        return None;
+                    }
+                    Some(bytes)
+                })
+                .collect::<Vec<_>>();
+            if let Some(bytes) = crate::stagger::first(fb_jobs, Duration::from_millis(200)).await {
+                return Some(bytes);
+            }
+        }
+
         // IPv6 DoH fallback (essential on IPv6-only / NAT64 mobile networks such as Vodafone TR 4.5G/5G)
         let v6_eps: &[&str] = match selected {
-            DohProvider::Auto => AUTO_ENDPOINTS_IPV6,
+            DohProvider::Auto | DohProvider::AdGuard | DohProvider::AdGuardAdBlock => {
+                AUTO_ENDPOINTS_IPV6
+            }
             DohProvider::Cloudflare => &[
                 "https://[2606:4700:4700::1111]/dns-query",
                 "https://[2606:4700:4700::1001]/dns-query",

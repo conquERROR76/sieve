@@ -5,6 +5,8 @@ mod qr;
 mod history;
 mod update_format;
 mod updates;
+#[cfg(windows)]
+mod tray_labels;
 
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -549,10 +551,10 @@ mod splash {
     };
 
     const SPLASH_SUBCLASS_ID: usize = 0x51E7;
-    const BG_COLOR: COLORREF = COLORREF(0x00090707); // #070709 (ByKyo black) in BGR
-    const BG_RGB: [u8; 3] = [7, 7, 9];
-    const TEXT_COLOR: COLORREF = COLORREF(0x00FFFFFF); // #ffffff in BGR
-    const MUTED_COLOR: COLORREF = COLORREF(0x0015CCFA); // #facc15 (ByKyo yellow) in BGR
+    const BG_COLOR: COLORREF = COLORREF(0x000F0D0D); // #0D0D0F (ByKyo black) in BGR
+    const BG_RGB: [u8; 3] = [13, 13, 15];
+    const TEXT_COLOR: COLORREF = COLORREF(0x00F7F5F5); // #F5F5F7 in BGR
+    const MUTED_COLOR: COLORREF = COLORREF(0x0000DDFF); // #FFDD00 (ByKyo yellow) in BGR
     const CAPTION_COLOR: u32 = 0x000F0C0C; // #0c0c0f in BGR
     const WINDOW_BORDER_COLOR: u32 = 0x002F2727; // #27272f in BGR
 
@@ -865,7 +867,7 @@ fn run_dashboard_mode() {
         .with_inner_size(tao::dpi::LogicalSize::new(1080.0, 730.0))
         .with_min_inner_size(tao::dpi::LogicalSize::new(900.0, 620.0))
         .with_visible(false)
-        .with_background_color((7, 7, 9, 255))
+        .with_background_color((13, 13, 15, 255))
         .with_theme(Some(tao::window::Theme::Dark));
 
     if let Some(icon) = load_window_icon(false) {
@@ -917,7 +919,7 @@ fn run_dashboard_mode() {
         .with_visible(false)
         // Inline HTML avoids Network Service, WPAD/PAC lookup, DNS, and custom protocol round-trips completely!
         .with_html(DASHBOARD_HTML)
-        .with_background_color((7, 7, 9, 255))
+        .with_background_color((13, 13, 15, 255))
         .with_devtools(false)
         .with_drag_drop_handler(|_| true)
         .with_navigation_handler(move |uri| allow_webview_navigation(&uri, &nav_allow))
@@ -1004,7 +1006,7 @@ fn run_dashboard_mode() {
                         | "start_engine"
                         | "stop_engine"
                         | "emergency_restore"
-                        | "set_gsb_wifi" | "toggle_social_crisis_mode"
+                        | "set_gsb_wifi" | "toggle_social_crisis_mode" | "toggle_eduroam_gaming_mode"
                 ) && resp.ok
                 {
                     if let Some(running) = resp.data.get("running").and_then(|v| v.as_bool()) {
@@ -1434,6 +1436,13 @@ async fn handle_ui_command(req: UiBridgeRequest) -> UiBridgeResponse {
             Ok(cfg) => IpcRequest::UpdateConfig { config: cfg },
             Err(e) => return reply_err(e.to_string()),
         },
+        "toggle_eduroam_gaming_mode" => IpcRequest::ToggleEduroamGamingMode {
+            enabled: req.payload["enabled"].as_bool().unwrap_or(false),
+        },
+        "mark_diag_issue" => IpcRequest::MarkDiagIssue {
+            note: req.payload["note"].as_str().unwrap_or_default().to_owned(),
+        },
+        "export_diag_archive" => IpcRequest::ExportDiagArchive,
         "export_config" => IpcRequest::ExportConfig,
         "import_config" => IpcRequest::ImportConfig {
             json: req
@@ -1639,7 +1648,7 @@ async fn handle_ui_command(req: UiBridgeRequest) -> UiBridgeResponse {
                     | "update_config"
                     | "import_config"
                     | "toggle_hotspot"
-                    | "set_gsb_wifi" | "toggle_social_crisis_mode"
+                    | "set_gsb_wifi" | "toggle_social_crisis_mode" | "toggle_eduroam_gaming_mode"
                     | "emergency_restore"
             ) {
                 win_net::notify_internet_settings_changed();
@@ -2469,7 +2478,11 @@ fn run_tray_mode() {
     static TRAY_HOTSPOT_ON: AtomicBool = AtomicBool::new(false);
     static TRAY_GSB_ACTIVE: AtomicBool = AtomicBool::new(false);
     static TRAY_ADBLOCK_ON: AtomicBool = AtomicBool::new(false);
-    static TRAY_LANG_EN: AtomicBool = AtomicBool::new(false);
+    static TRAY_LANG: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    fn labels() -> &'static tray_labels::Labels {
+        &tray_labels::LANGUAGES[TRAY_LANG.load(Ordering::Relaxed)]
+    }
     static TRAY_TOGGLE_BUSY: AtomicBool = AtomicBool::new(false);
     static TRAY_EXIT_BUSY: AtomicBool = AtomicBool::new(false);
     static TRAY_CONNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -2492,7 +2505,7 @@ fn run_tray_mode() {
             gsb_active: TRAY_GSB_ACTIVE.load(Ordering::Relaxed),
             adblock_on: TRAY_ADBLOCK_ON.load(Ordering::Relaxed),
             hotspot_on: TRAY_HOTSPOT_ON.load(Ordering::Relaxed),
-            english: TRAY_LANG_EN.load(Ordering::Relaxed),
+            language: TRAY_LANG.load(Ordering::Relaxed),
         }
     }
 
@@ -2609,17 +2622,11 @@ fn run_tray_mode() {
             };
             let raw_icon = ICON_STAGES[stage].load(Ordering::Relaxed);
             nid.hIcon = HICON(raw_icon as *mut _);
-            let en = TRAY_LANG_EN.load(Ordering::Relaxed);
+            let l = labels();
             let tip = if running {
-                if en {
-                    format!("Sieve — Active ({} connections)", conns)
-                } else {
-                    format!("Sieve — Aktif ({} bağlantı)", conns)
-                }
-            } else if en {
-                "Sieve — Stopped".to_string()
+                format!("Sieve — {} ({conns})", l.active)
             } else {
-                "Sieve — Durduruldu".to_string()
+                format!("Sieve — {}", l.stopped)
             };
             set_tip(&mut nid, &tip);
             let _ = Shell_NotifyIconW(if add { NIM_ADD } else { NIM_MODIFY }, &nid);
@@ -2705,17 +2712,17 @@ fn run_tray_mode() {
                                     .get("ad_block_enabled")
                                     .and_then(|v| v.as_bool())
                                     .unwrap_or(false);
-                                let lang_en = data
+                                let language_index = data
                                     .get("ui_language")
                                     .and_then(|v| v.as_str())
-                                    .map(|s| s.eq_ignore_ascii_case("en"))
-                                    .unwrap_or(false);
+                                    .and_then(|s| tray_labels::LANGUAGES.iter().position(|l| l.code.eq_ignore_ascii_case(s)))
+                                    .unwrap_or(0);
                                 TRAY_SMART_MODE.store(smart, Ordering::Relaxed);
                                 TRAY_SOCIAL_CRISIS.store(crisis, Ordering::Relaxed);
                                 TRAY_HOTSPOT_ON.store(hs_on, Ordering::Relaxed);
                                 TRAY_GSB_ACTIVE.store(gsb_on, Ordering::Relaxed);
                                 TRAY_ADBLOCK_ON.store(ab_on, Ordering::Relaxed);
-                                TRAY_LANG_EN.store(lang_en, Ordering::Relaxed);
+                                TRAY_LANG.store(language_index, Ordering::Relaxed);
                                 (true, r, c, lat)
                             }
                             _ => (false, false, 0, 0),
@@ -2750,31 +2757,15 @@ fn run_tray_mode() {
                 LRESULT(0)
             }
             WM_BALLOON => {
-                let en = TRAY_LANG_EN.load(Ordering::Relaxed);
-                if wparam.0 == 1 {
-                    let running_now = lparam.0 != 0;
-                    show_balloon(
-                        hwnd,
-                        "Sieve",
-                        if running_now {
-                            if en { "Protection started." } else { "Koruma başlatıldı." }
-                        } else if en {
-                            "Protection stopped, DNS restored."
-                        } else {
-                            "Koruma durduruldu, DNS geri yüklendi."
-                        },
-                    );
-                } else if wparam.0 == 2 {
-                    flyout::show_flushed_feedback();
-                    show_balloon(
-                        hwnd,
-                        "Sieve",
-                        if en {
-                            "DNS and DoH cache flushed."
-                        } else {
-                            "DNS ve DoH önbelleği temizlendi."
-                        },
-                    );
+                let l = labels();
+                match wparam.0 {
+                    1 => show_balloon(hwnd, "Sieve", if lparam.0 != 0 { l.started } else { l.restored }),
+                    2 => {
+                        flyout::show_flushed_feedback();
+                        show_balloon(hwnd, "Sieve", l.flushed);
+                    }
+                    3 => show_balloon(hwnd, &format!("Sieve · #{}", lparam.0), l.update),
+                    _ => {}
                 }
                 LRESULT(0)
             }
@@ -2789,65 +2780,19 @@ fn run_tray_mode() {
                     flyout::hide_flyout();
                     let running = TRAY_RUNNING_STATE.load(Ordering::Relaxed);
                     let conns = TRAY_CONNS.load(Ordering::Relaxed);
-                    let en = TRAY_LANG_EN.load(Ordering::Relaxed);
+                    let l = labels();
                     let menu = CreatePopupMenu().unwrap_or_default();
-
-                    let open_w: Vec<u16> = (if en { "Open Sieve\0" } else { "Sieve'i Aç\0" })
-                        .encode_utf16()
-                        .collect();
-                    let status_s = if running {
-                        if en {
-                            format!("Status: Active ({} connections)\0", conns)
-                        } else {
-                            format!("Durum: Aktif ({} bağlantı)\0", conns)
-                        }
-                    } else if en {
-                        "Status: Stopped\0".to_string()
-                    } else {
-                        "Durum: Durduruldu\0".to_string()
-                    };
-                    let status_w: Vec<u16> = status_s.encode_utf16().collect();
-                    let toggle_s = if running {
-                        if en { "Stop Protection\0" } else { "Korumayı Durdur\0" }
-                    } else if en {
-                        "Start Protection\0"
-                    } else {
-                        "Korumayı Başlat\0"
-                    };
-                    let toggle_w: Vec<u16> = toggle_s.encode_utf16().collect();
-                    let mode_s = if TRAY_SMART_MODE.load(Ordering::Relaxed) {
-                        if en { "Mode: Smart Auto (Switch)\0" } else { "Mod: Akıllı Otomatik (Değiştir)\0" }
-                    } else if en {
-                        "Mode: Selected Only (Switch)\0"
-                    } else {
-                        "Mod: Yalnızca Seçili (Değiştir)\0"
-                    };
-                    let mode_w: Vec<u16> = mode_s.encode_utf16().collect();
-                    let crisis_s = if TRAY_SOCIAL_CRISIS.load(Ordering::Relaxed) {
-                        if en { "Social Media Crisis Mode: On ✓\0" } else { "Sosyal Medya Kriz Modu: Açık ✓\0" }
-                    } else if en {
-                        "Social Media Crisis Mode: Off\0"
-                    } else {
-                        "Sosyal Medya Kriz Modu: Kapalı\0"
-                    };
-                    let crisis_w: Vec<u16> = crisis_s.encode_utf16().collect();
-                    let hs_s = if TRAY_HOTSPOT_ON.load(Ordering::Relaxed) {
-                        if en { "Hotspot Sharing: On ✓\0" } else { "Hotspot Paylaşımı: Açık ✓\0" }
-                    } else if en {
-                        "Hotspot Sharing: Off\0"
-                    } else {
-                        "Hotspot Paylaşımı: Kapalı\0"
-                    };
-                    let hs_w: Vec<u16> = hs_s.encode_utf16().collect();
-                    let flush_w: Vec<u16> = (if en { "Flush DNS Cache\0" } else { "DNS Önbelleğini Temizle\0" })
-                        .encode_utf16()
-                        .collect();
-                    let emerg_w: Vec<u16> = (if en { "Emergency DNS & PAC Reset\0" } else { "Acil DNS & PAC Sıfırla\0" })
-                        .encode_utf16()
-                        .collect();
-                    let exit_w: Vec<u16> = (if en { "Exit (Restore DNS)\0" } else { "Çıkış (DNS'i Geri Yükle)\0" })
-                        .encode_utf16()
-                        .collect();
+                    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<_>>();
+                    let checked = |name: &str, on: bool| wide(&format!("{} {name}", if on { "✓" } else { "○" }));
+                    let open_w = wide(l.open);
+                    let status_w = wide(&format!("{} ({conns})", if running { l.active } else { l.stopped }));
+                    let toggle_w = wide(if running { l.stop } else { l.start });
+                    let mode_w = wide(if TRAY_SMART_MODE.load(Ordering::Relaxed) { l.smart } else { l.selected });
+                    let crisis_w = checked(l.crisis, TRAY_SOCIAL_CRISIS.load(Ordering::Relaxed));
+                    let hs_w = checked(l.hotspot, TRAY_HOTSPOT_ON.load(Ordering::Relaxed));
+                    let flush_w = wide(l.flush);
+                    let emerg_w = wide(l.reset);
+                    let exit_w = wide(l.exit);
 
                     let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN, PCWSTR(open_w.as_ptr()));
                     let _ = AppendMenuW(
@@ -3185,8 +3130,10 @@ fn run_tray_mode() {
         apply_tray_visual(hwnd, true);
 
         // Background status poll updates tray icon/tooltip every 5s and syncs WinINet proxy in interactive session!
-        rt.spawn(updates::monitor());
         let hwnd_poll = hwnd.0 as usize;
+        rt.spawn(updates::monitor(move |build| {
+            let _ = PostMessageW(HWND(hwnd_poll as *mut _), WM_BALLOON, WPARAM(3), LPARAM(build as isize));
+        }));
         rt.spawn(async move {
             let mut notified_once = false;
             let mut previous_gsb = None;
@@ -3234,18 +3181,18 @@ fn run_tray_mode() {
                             .get("ad_block_enabled")
                             .and_then(|v| v.as_bool())
                             .unwrap_or(false);
-                        let lang_en = data
+                        let language_index = data
                             .get("ui_language")
                             .and_then(|v| v.as_str())
-                            .map(|s| s.eq_ignore_ascii_case("en"))
-                            .unwrap_or(false);
+                            .and_then(|s| tray_labels::LANGUAGES.iter().position(|l| l.code.eq_ignore_ascii_case(s)))
+                            .unwrap_or(0);
                         TRAY_SMART_MODE.store(smart, Ordering::Relaxed);
                         TRAY_SOCIAL_CRISIS.store(crisis, Ordering::Relaxed);
                         TRAY_HOTSPOT_ON.store(hs_on, Ordering::Relaxed);
                         TRAY_GSB_ACTIVE.store(gsb_on, Ordering::Relaxed);
                         TRAY_ADBLOCK_ON.store(ab_on, Ordering::Relaxed);
-                        let prev_lang = TRAY_LANG_EN.swap(lang_en, Ordering::Relaxed);
-                        if prev_lang != lang_en {
+                        let prev_lang = TRAY_LANG.swap(language_index, Ordering::Relaxed);
+                        if prev_lang != language_index {
                             let _ = PostMessageW(
                                 HWND(hwnd_poll as *mut _),
                                 WM_STATUS_UPDATE,

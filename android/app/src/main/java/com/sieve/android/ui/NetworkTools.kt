@@ -78,12 +78,7 @@ fun GlossaryButton(lang: AppLang) {
             if (entries.isEmpty()) item { Text(lang.pick("Eşleşme yok", "No matches", "لا توجد نتائج", "Ничего не найдено")) }
             items(entries) {
                 val parts = it.split('|')
-                val descIdx = when (lang) {
-                    AppLang.TR -> 1
-                    AppLang.EN -> 2
-                    AppLang.AR -> 3
-                    AppLang.RU -> 4
-                }
+                val descIdx = lang.ordinal + 1
                 Text(
                     parts[0],
                     Modifier.padding(top = 16.dp),
@@ -497,7 +492,7 @@ private fun BenchmarkPanel(
                                     ctx,
                                     lang.pick(
                                         "Sieve DNS ayarlandı: ${server.name}",
-                                        "Sieve DNS set: ${server.name}",
+                                        lang.formatText("Sieve DNS set: @0", "${server.name}"),
                                         "تم تعيين DNS في Sieve: ${server.name}",
                                         "DNS в Sieve задан: ${server.name}"
                                     ),

@@ -67,7 +67,9 @@ object UpdateChecker {
     private const val PREF_UPDATE = "sieve_update_prefs"
     private const val KEY_LAST_CHECK_MS = "last_check_ms"
     private const val KEY_LAST_NOTIFIED_VER = "last_notified_ver"
-    private const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L // 6 hours
+    private const val CHECK_INTERVAL_MS = 2L * 60L * 60L * 1000L
+    private const val KEY_LAST_ERROR_MS = "last_error_ms"
+    private const val RETRY_MS = 15L * 60L * 1000L
     private const val MAX_RESPONSE_BYTES = 512 * 1024 // 512 KB safety cap
     private const val MAX_APK_BYTES = 100L * 1024L * 1024L // 100 MB safety cap
     private const val MAX_REDIRECTS = 5
@@ -187,11 +189,16 @@ object UpdateChecker {
     fun checkForUpdate(context: Context, isEn: Boolean): UpdateCheckResult =
         checkForUpdate(context, if (isEn) AppLang.EN else AppLang.TR)
 
+    internal fun cooldownActive(now: Long, success: Long, error: Long): Boolean =
+        if (error > 0 && error >= success) now - error in 0 until RETRY_MS
+        else success > 0 && now - success in 0 until CHECK_INTERVAL_MS
+
     /**
-     * Checks GitHub/F-Droid in the background (throttled to once every 6 hours unless [force] is true)
+     * Checks GitHub/F-Droid in the background (throttled to once every 2 hours unless [force] is true)
      * and shows a clickable update notification ONLY when latestVersion is strictly newer than the
      * installed version.
      */
+    @Synchronized
     fun checkForUpdateAndNotifyIfNeeded(
         context: Context,
         lang: AppLang,
@@ -200,25 +207,37 @@ object UpdateChecker {
         val prefs = context.getSharedPreferences(PREF_UPDATE, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val lastCheck = prefs.getLong(KEY_LAST_CHECK_MS, 0L)
-        if (!force && now - lastCheck < CHECK_INTERVAL_MS) {
-            return null
-        }
-        prefs.edit { putLong(KEY_LAST_CHECK_MS, now) }
+        val lastError = prefs.getLong(KEY_LAST_ERROR_MS, 0L)
+        if (!force && cooldownActive(now, lastCheck, lastError)) return null
 
-        val result = checkForUpdate(context, lang)
+        val result = try {
+            checkForUpdate(context, lang)
+        } catch (e: Exception) {
+            prefs.edit { putLong(KEY_LAST_ERROR_MS, now) }
+            throw e
+        }
         val latest = result.latestVersion
+        prefs.edit {
+            if (latest.isNullOrBlank()) putLong(KEY_LAST_ERROR_MS, now)
+            else {
+                putLong(KEY_LAST_CHECK_MS, now)
+                remove(KEY_LAST_ERROR_MS)
+            }
+        }
         if (result.hasUpdate && !latest.isNullOrBlank() && compareSemver(latest, result.currentVersion) > 0) {
             val lastNotified = prefs.getString(KEY_LAST_NOTIFIED_VER, null)
             if (force || lastNotified != latest) {
-                prefs.edit { putString(KEY_LAST_NOTIFIED_VER, latest) }
-                showUpdateNotification(context, result, lang)
+                if (showUpdateNotification(context, result, lang)) {
+                    prefs.edit { putString(KEY_LAST_NOTIFIED_VER, latest) }
+                }
             }
         }
         return result
     }
 
-    fun showUpdateNotification(context: Context, result: UpdateCheckResult, lang: AppLang) {
-        val mgr = context.getSystemService(NotificationManager::class.java) ?: return
+    fun showUpdateNotification(context: Context, result: UpdateCheckResult, lang: AppLang): Boolean {
+        val mgr = context.getSystemService(NotificationManager::class.java) ?: return false
+        if (!mgr.areNotificationsEnabled()) return false
         val channel = NotificationChannel(
             UPDATE_CHANNEL_ID,
             lang.pick("Uygulama Güncellemeleri", "App Updates", "تحديثات التطبيق", "Обновления приложения"),
@@ -247,13 +266,13 @@ object UpdateChecker {
         val ver = result.latestVersion ?: ""
         val title = lang.pick(
             "Sieve Güncellemesi Hazır (v$ver)",
-            "Sieve Update Available (v$ver)",
+            lang.formatText("Sieve Update Available (v@0)", "$ver"),
             "يتوفر تحديث Sieve (v$ver)",
             "Доступно обновление Sieve (v$ver)"
         )
         val body = lang.pick(
             "Yeni sürüm (v$ver) yayınlandı. Uygulama içinden doğrudan indirip kurmak için dokun.",
-            "A new version (v$ver) is available. Tap to download and install directly in-app.",
+            lang.formatText("A new version (v@0) is available. Tap to download and install directly in-app.", "$ver"),
             "تم نشر إصدار جديد (v$ver). اضغط للتنزيل والتثبيت مباشرة داخل التطبيق.",
             "Вышла новая версия (v$ver). Нажмите, чтобы скачать и установить прямо в приложении."
         )
@@ -268,9 +287,11 @@ object UpdateChecker {
             .setContentIntent(pi)
             .build()
 
-        try {
+        return try {
             mgr.notify(UPDATE_NOTIFICATION_ID, notif)
+            true
         } catch (_: SecurityException) {
+            false
         }
     }
 
@@ -536,8 +557,28 @@ object UpdateChecker {
         return null
     }
 
+    internal fun releaseRedirectTag(location: String): String? =
+        location.removePrefix("$GITHUB_RELEASES_URL/tag/").takeIf {
+            it != location && it.matches(Regex("""[vV]?\d+(?:\.\d+){1,3}(?:[-+][a-zA-Z0-9.-]+)?"""))
+        }
+
+    private fun releaseRedirect(): String? = runCatching {
+        val connection = URL("$GITHUB_RELEASES_URL/latest").openConnection() as HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 5000
+            connection.readTimeout = 5000
+            if (connection.responseCode !in 300..399) return null
+            val location = connection.getHeaderField("Location") ?: return null
+            val tag = releaseRedirectTag(location) ?: return null
+            JSONObject().put("tag_name", tag).put("html_url", location).toString()
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()
+
     private fun checkGithub(current: String, lang: AppLang): UpdateCheckResult {
-        val body = httpGet(GITHUB_API)
+        val body = httpGet(GITHUB_API) ?: releaseRedirect()
             ?: return UpdateCheckResult(
                 source = InstallSource.GITHUB_OR_DIRECT,
                 currentVersion = current,
@@ -611,18 +652,18 @@ object UpdateChecker {
                     message = if (newer) {
                         if (apkUrl != null) lang.pick(
                             "Yeni sürüm hazır: v$tag (mevcut: v$current). Güncelle butonuna basarak doğrudan uygulama içinden indirip kurabilirsin.",
-                            "New version available: v$tag (current: v$current). Tap Update to download and install directly in-app.",
+                            lang.formatText("New version available: v@0 (current: v@1). Tap Update to download and install directly in-app.", "$tag", "$current"),
                             "يتوفر إصدار جديد: v$tag (الحالي: v$current). اضغط تحديث للتنزيل والتثبيت مباشرة داخل التطبيق.",
                             "Доступна новая версия: v$tag (текущая: v$current). Нажмите «Обновить» для скачивания и установки прямо в приложении."
                         ) else lang.pick(
                             "Yeni sürüm hazır: v$tag (mevcut: v$current). GitHub Releases sayfasından indirebilirsin.",
-                            "New version available: v$tag (current: v$current). Download from GitHub Releases.",
+                            lang.formatText("New version available: v@0 (current: v@1). Download from GitHub Releases.", "$tag", "$current"),
                             "يتوفر إصدار جديد: v$tag (الحالي: v$current). يمكنك تنزيله من GitHub Releases.",
                             "Доступна новая версия: v$tag (текущая: v$current). Скачайте на странице GitHub Releases."
                         )
                     } else lang.pick(
                         "Güncelsin! GitHub üzerindeki son sürüm: v$tag.",
-                        "You're up to date! Latest GitHub release: v$tag.",
+                        lang.formatText("You're up to date! Latest GitHub release: v@0.", "$tag"),
                         "أنت على أحدث إصدار! آخر إصدار على GitHub: v$tag.",
                         "У вас актуальная версия! Последний релиз на GitHub: v$tag."
                     )
@@ -685,12 +726,12 @@ object UpdateChecker {
                     downloadUrl = FDROID_URL,
                     message = if (newer) lang.pick(
                         "F-Droid'de yeni sürüm var: v$latestName (mevcut: v$current).",
-                        "New version on F-Droid: v$latestName (current: v$current).",
+                        lang.formatText("New version on F-Droid: v@0 (current: v@1).", "$latestName", "$current"),
                         "يتوفر إصدار جديد على F-Droid: v$latestName (الحالي: v$current).",
                         "В F-Droid доступна новая версия: v$latestName (текущая: v$current)."
                     ) else lang.pick(
                         "Güncelsin! F-Droid üzerindeki son sürüm: v$latestName.",
-                        "You're up to date! Latest F-Droid version: v$latestName.",
+                        lang.formatText("You're up to date! Latest F-Droid version: v@0.", "$latestName"),
                         "أنت على أحدث إصدار! آخر إصدار على F-Droid: v$latestName.",
                         "У вас актуальная версия! Последняя версия в F-Droid: v$latestName."
                     )

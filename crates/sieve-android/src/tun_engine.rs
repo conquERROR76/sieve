@@ -770,7 +770,7 @@ async fn run_tcp_upstream(
                 return;
             }
 
-            if !host.is_empty() && !engine.shield.is_excluded(&host) {
+            if !host.is_empty() && !is_captive_portal_domain(&host) && !engine.shield.is_excluded(&host) {
                 let is_twitter_x = AndroidEngine::is_twitter_x_domain(&host);
                 let known_blocked = engine.is_known_blocked_domain(&host);
                 let smart_auto = engine.should_use_smart_auto(&host);
@@ -801,176 +801,49 @@ async fn run_tcp_upstream(
                     {
                         return;
                     }
-                    // Only if direct connection actually failed/blocked -> use safe TLS split (no OOB)
-                    if let Some(res) = engine
-                        .sni_proxy
-                        .establish_tls_bypass_with_fallback_ip(
-                            &host,
-                            443,
-                            &first_buf,
-                            sni_info.offset,
-                            sni_info.length,
-                            false,
-                            false,
-                            Some(dst_ip_addr),
-                        )
-                        .await
-                    {
-                        finish_bypass_connection(
-                            &engine,
-                            &host,
-                            res,
-                            trailing,
-                            to_upstream,
-                            from_upstream,
-                            wake,
-                        )
-                        .await;
+                }
+                let probe_first = smart_auto && !known_blocked && !is_gsb && !is_twitter_x;
+                if probe_first {
+                    if try_direct_tls_passthrough(
+                        &engine, &host, dst_ip_addr, 443, &first_buf, &trailing,
+                        SMART_DIRECT_TIMEOUT, &mut to_upstream, &from_upstream, &wake,
+                    ).await {
                         return;
                     }
-                } else if known_blocked {
-                    if let Some(res) = engine
-                        .sni_proxy
-                        .establish_tls_bypass_with_fallback_ip(
-                            &host,
-                            443,
-                            &first_buf,
-                            sni_info.offset,
-                            sni_info.length,
-                            allow_oob,
-                            false,
-                            Some(dst_ip_addr),
-                        )
-                        .await
-                    {
-                        finish_bypass_connection(
-                            &engine,
-                            &host,
-                            res,
-                            trailing,
-                            to_upstream,
-                            from_upstream,
-                            wake,
-                        )
-                        .await;
-                        return;
+                    if engine.is_direct_cached(&host) {
+                        engine.evict_direct_cached(&host);
                     }
-                    if let Some(tunnel_url) = engine.should_fallback_to_upstream_tunnel(&host) {
-                        let mut init_bytes = first_buf;
-                        init_bytes.extend_from_slice(&trailing);
-                        engine.record_traffic(&host, "tunnel", "byo_fallback", 0);
-                        if !relay_channels_via_tunnel(
-                            &engine,
-                            &tunnel_url,
-                            &host,
-                            443,
-                            &init_bytes,
-                            to_upstream,
-                            from_upstream,
-                            wake,
-                        )
-                        .await
-                        {
-                            engine.record_traffic(&host, "fail", "fallback", 0);
-                        }
-                        return;
-                    }
-                    engine.record_traffic(&host, "fail", "fallback", 0);
-                } else if smart_auto {
-                    if is_gsb {
-                        // On GSBWiFi/KYK try preferred fast DPI strategy before plain ClientHello
-                        if let Some(res) = engine
-                            .sni_proxy
-                            .establish_tls_bypass_with_fallback_ip(
-                                &host,
-                                443,
-                                &first_buf,
-                                sni_info.offset,
-                                sni_info.length,
-                                allow_oob,
-                                false,
-                                Some(dst_ip_addr),
-                            )
-                            .await
-                        {
+                }
+                if is_twitter_x || known_blocked || smart_auto {
+                    let reason = match engine.sni_proxy.establish_tls_bypass_detailed(
+                        &host, 443, &first_buf, sni_info.offset, sni_info.length,
+                        allow_oob, false, Some(dst_ip_addr),
+                    ).await {
+                        Ok(res) => {
+                            if probe_first {
+                                engine.matcher.add_session_domain(&host);
+                            }
                             finish_bypass_connection(
-                                &engine,
-                                &host,
-                                res,
-                                trailing,
-                                to_upstream,
-                                from_upstream,
-                                wake,
-                            )
-                            .await;
+                                &engine, &host, res, trailing, to_upstream, from_upstream, wake,
+                            ).await;
                             return;
                         }
-                    } else if try_direct_tls_passthrough(
-                        &engine,
-                        &host,
-                        dst_ip_addr,
-                        443,
-                        &first_buf,
-                        &trailing,
-                        SMART_DIRECT_TIMEOUT,
-                        &mut to_upstream,
-                        &from_upstream,
-                        &wake,
-                    )
-                    .await
-                    {
-                        return;
-                    } else {
-                        if engine.is_direct_cached(&host) {
-                            engine.evict_direct_cached(&host);
-                        }
-                        // Direct probe failed/reset -> run DPI bypass and remember for this session
-                        if let Some(res) = engine
-                            .sni_proxy
-                            .establish_tls_bypass_with_fallback_ip(
-                                &host,
-                                443,
-                                &first_buf,
-                                sni_info.offset,
-                                sni_info.length,
-                                allow_oob,
-                                false,
-                                Some(dst_ip_addr),
-                            )
-                            .await
-                        {
-                            engine.matcher.add_session_domain(&host);
-                            finish_bypass_connection(
-                                &engine,
-                                &host,
-                                res,
-                                trailing,
-                                to_upstream,
-                                from_upstream,
-                                wake,
-                            )
-                            .await;
-                            return;
-                        }
-                        if let Some(tunnel_url) = engine.should_fallback_to_upstream_tunnel(&host) {
-                            let mut init_bytes = first_buf;
-                            init_bytes.extend_from_slice(&trailing);
+                        Err(reason) => reason,
+                    };
+                    if !is_twitter_x && (known_blocked || probe_first) {
+                        if let Some(url) = engine.should_fallback_to_upstream_tunnel(&host) {
+                            let mut init = first_buf;
+                            init.extend_from_slice(&trailing);
                             engine.record_traffic(&host, "tunnel", "byo_fallback", 0);
-                            let _ = relay_channels_via_tunnel(
-                                &engine,
-                                &tunnel_url,
-                                &host,
-                                443,
-                                &init_bytes,
-                                to_upstream,
-                                from_upstream,
-                                wake,
-                            )
-                            .await;
+                            if !relay_channels_via_tunnel(
+                                &engine, &url, &host, 443, &init, to_upstream, from_upstream, wake,
+                            ).await {
+                                engine.record_traffic(&host, "fail", reason.as_tag(), 0);
+                            }
                             return;
                         }
-                        engine.record_traffic(&host, "fail", "fallback", 0);
                     }
+                    engine.record_traffic(&host, "fail", reason.as_tag(), 0);
                 } else {
                     engine.record_traffic(&host, "direct", "direkt", 0);
                 }
@@ -1067,7 +940,7 @@ async fn run_tcp_upstream(
             .unwrap_or_default();
 
         // Layer 1: Public Wi-Fi HTTPS-Only Shield (fails closed even if Host header missing!)
-        if engine.should_block_plain_http(&host) {
+        if !is_captive_portal_domain(&host) && engine.should_block_plain_http(&host) {
             engine.threats_blocked.fetch_add(1, Ordering::Relaxed);
             engine.record_traffic(
                 if host.is_empty() { "http:80" } else { &host },
@@ -1124,7 +997,7 @@ async fn run_tcp_upstream(
         let req_bytes = force_http_connection_close(&first_buf, hdr_end);
         let new_hdr_end = find_header_end(&req_bytes).unwrap_or(req_bytes.len());
         let adj_host = try_extract_http_host(&req_bytes[..new_hdr_end]);
-        let bypass_http = !host.is_empty()
+        let bypass_http = !host.is_empty() && !is_captive_portal_domain(&host)
             && (engine.is_known_blocked_domain(&host) || engine.should_use_smart_auto(&host));
 
         if bypass_http {
@@ -1800,20 +1673,21 @@ async fn handle_dns_query_raw(engine: &AndroidEngine, query: &[u8]) -> Option<Ve
     engine.record_dns_query(&domain_lower);
 
     // 1. AdBlock + Whitelist + Custom Blocklist check
-    if engine.is_ad_blocked_with_rules(&domain_lower) {
+    let portal = is_captive_portal_domain(&domain_lower);
+    if !portal && engine.is_ad_blocked_with_rules(&domain_lower) {
         engine.record_traffic(&domain_lower, "adblock", "reklam-engel", 0);
         return Some(build_blocked_dns_response(query, qtype));
     }
 
     // 2. Strip HTTPS/SVCB (type 65) when QUIC blocking is enabled
-    if qtype == 65 && engine.current_config().block_quic {
+    if !portal && qtype == 65 && engine.current_config().block_quic {
         return Some(build_empty_noerror_dns_response(query));
     }
 
     let local_dns = engine.local_dns_ips();
 
     // 2.5 Captive portal, Turkish e-Devlet/gov.tr (on trusted/mobile nets), & Eduroam .edu.tr local DNS fast-path
-    if !local_dns.is_empty() && engine.should_use_local_dns_first(&domain_lower) {
+    if !local_dns.is_empty() && (portal || engine.should_use_local_dns_first(&domain_lower)) {
         let allow_internal_ip = is_captive_portal_domain(&domain_lower)
             || !AndroidEngine::is_gov_domain(&domain_lower);
         for dns_ip in local_dns.iter().take(2) {

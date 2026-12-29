@@ -139,6 +139,36 @@ pub enum StrategyOutcome {
     DpiBlocked,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BypassFailureReason {
+    DnsEmpty,
+    TcpConnectFailed,
+    DpiBlocked,
+    Blackholed,
+}
+
+impl BypassFailureReason {
+    pub fn as_tag(self) -> &'static str {
+        match self {
+            Self::DnsEmpty => "fail_dns",
+            Self::TcpConnectFailed => "fail_tcp",
+            Self::DpiBlocked => "fail_dpi",
+            Self::Blackholed => "fail_blackhole",
+        }
+    }
+}
+
+fn is_twitter_x_host(host: &str) -> bool {
+    let h = host.trim().to_ascii_lowercase();
+    h == "x.com"
+        || h.ends_with(".x.com")
+        || h == "twitter.com"
+        || h.ends_with(".twitter.com")
+        || h == "twimg.com"
+        || h.ends_with(".twimg.com")
+        || h == "t.co"
+}
+
 type ClientHitStore = Arc<RwLock<HashMap<String, u64>>>;
 
 pub struct SniProxy {
@@ -809,6 +839,32 @@ impl SniProxy {
         skip_first: bool,
         fallback_ip: Option<IpAddr>,
     ) -> Option<UpstreamAttemptResult> {
+        self.establish_tls_bypass_detailed(
+            host,
+            port,
+            raw_hello,
+            sni_offset,
+            sni_length,
+            allow_oob,
+            skip_first,
+            fallback_ip,
+        )
+        .await
+        .ok()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn establish_tls_bypass_detailed(
+        &self,
+        host: &str,
+        port: u16,
+        raw_hello: &[u8],
+        sni_offset: usize,
+        sni_length: usize,
+        allow_oob: bool,
+        skip_first: bool,
+        fallback_ip: Option<IpAddr>,
+    ) -> Result<UpstreamAttemptResult, BypassFailureReason> {
         let mut ips_v4: Vec<IpAddr> = self
             .doh
             .resolve_a(host, false)
@@ -832,23 +888,19 @@ impl SniProxy {
                 IpAddr::V4(v4) => crate::doh::is_public_routable_ipv4(v4),
                 IpAddr::V6(v6) => crate::doh::is_public_routable_ipv6(v6),
             };
-            if is_safe_fb && !initial_ips.contains(&fb) {
-                if initial_ips.is_empty() {
-                    initial_ips.push(fb);
-                } else if initial_ips.len() < 4 {
-                    initial_ips.push(fb);
-                }
+            if is_safe_fb && !initial_ips.contains(&fb) && initial_ips.len() < 4 {
+                initial_ips.push(fb);
             }
         }
         if initial_ips.is_empty() {
-            return None;
+            return Err(BypassFailureReason::DnsEmpty);
         }
 
         let candidates =
             self.strategies
                 .build_candidates(host, self.isp_preset(), self.bypass_mode(), allow_oob);
         if candidates.is_empty() {
-            return None;
+            return Err(BypassFailureReason::DpiBlocked);
         }
 
         let learned_key = self
@@ -861,7 +913,7 @@ impl SniProxy {
             StrategyOutcome::Connected(hit) => {
                 self.strategies.set(host, &hit.strategy);
                 self.strategies.record_success(host);
-                return Some(hit);
+                return Ok(hit);
             }
             StrategyOutcome::TcpConnectFailed => {
                 // Fast fail to refreshed DoH + IPv6 AAAA before giving up (don't waste 30s on IP-blackholed IPv4!)
@@ -882,13 +934,13 @@ impl SniProxy {
                 let retry_ips = interleave_ips(&ips_v4, &ips_v6, 4);
                 if retry_ips.is_empty() {
                     self.mark_blackholed(host);
-                    return None;
+                    return Err(BypassFailureReason::Blackholed);
                 }
                 match try_strategy_on_ips(&retry_ips, port, raw_hello, sni_offset, sni_length, &first_strat).await {
                     StrategyOutcome::Connected(hit) => {
                         self.strategies.set(host, &hit.strategy);
                         self.strategies.record_success(host);
-                        return Some(hit);
+                        return Ok(hit);
                     }
                     StrategyOutcome::DpiBlocked => {
                         initial_ips = retry_ips;
@@ -899,19 +951,19 @@ impl SniProxy {
                                 StrategyOutcome::Connected(hit) => {
                                     self.strategies.set(host, &hit.strategy);
                                     self.strategies.record_success(host);
-                                    return Some(hit);
+                                    return Ok(hit);
                                 }
                                 StrategyOutcome::DpiBlocked => {
                                     initial_ips = ips_v6;
                                 }
                                 StrategyOutcome::TcpConnectFailed => {
                                     self.mark_blackholed(host);
-                                    return None;
+                                    return Err(BypassFailureReason::TcpConnectFailed);
                                 }
                             }
                         } else {
                             self.mark_blackholed(host);
-                            return None;
+                            return Err(BypassFailureReason::TcpConnectFailed);
                         }
                     }
                 }
@@ -949,6 +1001,7 @@ impl SniProxy {
         }
 
         // Happy Eyeballs parallel racing in batches of 2 remaining strategies
+        let mut saw_dpi_block = false;
         for chunk in candidates[first_idx + 1..].chunks(2) {
             let mut race = FuturesUnordered::new();
             for strat in chunk {
@@ -960,15 +1013,52 @@ impl SniProxy {
                 });
             }
             while let Some(res) = race.next().await {
-                if let StrategyOutcome::Connected(hit) = res {
-                    self.strategies.set(host, &hit.strategy);
-                    self.strategies.record_success(host);
-                    return Some(hit);
+                match res {
+                    StrategyOutcome::Connected(hit) => {
+                        self.strategies.set(host, &hit.strategy);
+                        self.strategies.record_success(host);
+                        return Ok(hit);
+                    }
+                    StrategyOutcome::DpiBlocked => saw_dpi_block = true,
+                    StrategyOutcome::TcpConnectFailed => {}
                 }
             }
         }
 
-        None
+        // Last-resort aggressive DPI fallback (helps on strict Kablonet/TurkNet/TT video CDNs
+        // where standard tlsrec strategies get RST, without touching Twitter/X or normal sites).
+        if saw_dpi_block && !is_twitter_x_host(host) {
+            let mut last_resort: Vec<&str> = Vec::new();
+            for s in ["tlsrec_delay", "tlsrec_multi_delay", "oob"] {
+                if !candidates.iter().any(|c| c == s) {
+                    last_resort.push(s);
+                }
+            }
+            if !last_resort.is_empty() {
+                let mut race = FuturesUnordered::new();
+                for strat in last_resort {
+                    let s_owned = strat.to_string();
+                    let ip_list = initial_ips.clone();
+                    let hello = raw_hello.to_vec();
+                    race.push(async move {
+                        try_strategy_on_ips(&ip_list, port, &hello, sni_offset, sni_length, &s_owned).await
+                    });
+                }
+                while let Some(res) = race.next().await {
+                    if let StrategyOutcome::Connected(hit) = res {
+                        self.strategies.set(host, &hit.strategy);
+                        self.strategies.record_success(host);
+                        return Ok(hit);
+                    }
+                }
+            }
+        }
+
+        Err(if saw_dpi_block {
+            BypassFailureReason::DpiBlocked
+        } else {
+            BypassFailureReason::TcpConnectFailed
+        })
     }
 
     async fn handle_http_client(

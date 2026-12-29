@@ -7,5 +7,6 @@ class SieveApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         FieldTestLogger.init(this)
+        com.sieve.android.core.UpdateCheckWorker.schedule(this)
     }
 }

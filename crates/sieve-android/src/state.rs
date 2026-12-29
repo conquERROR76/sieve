@@ -260,6 +260,7 @@ pub struct EngineStatus {
 }
 
 pub struct AndroidEngine {
+    pub vlan: sieve_core::virtual_lan::VirtualLanManager,
     pub doh: Arc<DohClient>,
     pub matcher: Arc<DomainMatcher>,
     pub shield: Arc<ExclusionShield>,
@@ -319,6 +320,7 @@ impl AndroidEngine {
         connect_proxy.attach_ad_blocker(Arc::clone(&ad_blocker));
 
         let engine = Arc::new(Self {
+            vlan: sieve_core::virtual_lan::VirtualLanManager::new(doh.clone()),
             doh,
             matcher,
             shield,

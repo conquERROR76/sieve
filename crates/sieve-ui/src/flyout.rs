@@ -9,7 +9,7 @@ pub struct FlyoutSnapshot {
     pub gsb_active: bool,
     pub adblock_on: bool,
     pub hotspot_on: bool,
-    pub english: bool,
+    pub language: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,15 +119,15 @@ mod win_impl {
             card: rgb(18, 18, 22),
             card_hover: rgb(26, 26, 33),
             border: rgb(39, 39, 47),
-            border_hi: rgb(250, 204, 21),
-            text: rgb(255, 255, 255),
+            border_hi: rgb(255, 221, 0),
+            text: rgb(245, 245, 247),
             muted: rgb(161, 161, 170),
-            yellow: rgb(250, 204, 21),
+            yellow: rgb(255, 221, 0),
             yellow_hover: rgb(253, 224, 71),
             dark_on_yellow: rgb(9, 9, 11),
             green: rgb(34, 197, 94),
             green_dim: rgb(14, 38, 24),
-            amber: rgb(250, 204, 21),
+            amber: rgb(255, 221, 0),
             amber_dim: rgb(42, 34, 12),
             seg_bg: rgb(11, 11, 14),
             seg_off: rgb(36, 36, 44),
@@ -155,7 +155,7 @@ mod win_impl {
             gsb_active: false,
             adblock_on: false,
             hotspot_on: false,
-            english: false,
+            language: 0,
         },
         hover: None,
         tracking_leave: false,
@@ -583,15 +583,15 @@ mod win_impl {
             FW_NORMAL.0 as i32,
         );
 
-        let en = snap.english;
+        let labels = &crate::tray_labels::LANGUAGES[snap.language];
 
         // Status pill top-right
         let (pill_txt, pill_fg, pill_bg) = if !snap.service_connected {
-            (if en { "Offline" } else { "Bağlı Değil" }, pal.amber, pal.amber_dim)
+            (labels.offline, pal.amber, pal.amber_dim)
         } else if snap.running {
-            (if en { "• Active" } else { "• Aktif" }, pal.green, pal.green_dim)
+            (labels.active, pal.green, pal.green_dim)
         } else {
-            (if en { "Off" } else { "Kapalı" }, pal.muted, pal.card)
+            (labels.off, pal.muted, pal.card)
         };
         let pill_rc = RECT {
             left: w - pad - sc(78, dpi),
@@ -614,13 +614,13 @@ mod win_impl {
 
         // Primary button: Sieve'i Aç (ByKyo yellow) / Sieve'i Kapat (green)
         let (p_fill, p_fg, p_txt) = if snap.busy {
-            (pal.card, pal.muted, if en { "Working…" } else { "İşleniyor…" })
+            (pal.card, pal.muted, labels.working)
         } else if snap.running {
-            (pal.green, pal.dark_on_yellow, if en { "Stop Sieve" } else { "Sieve'i Kapat" })
+            (pal.green, pal.dark_on_yellow, labels.stop)
         } else if hover == Some(FlyoutAction::ToggleProtection) {
-            (pal.yellow_hover, pal.dark_on_yellow, if en { "Start Sieve" } else { "Sieve'i Aç" })
+            (pal.yellow_hover, pal.dark_on_yellow, labels.start)
         } else {
-            (pal.yellow, pal.dark_on_yellow, if en { "Start Sieve" } else { "Sieve'i Aç" })
+            (pal.yellow, pal.dark_on_yellow, labels.start)
         };
         fill_round_rect(mem_dc, l.primary_btn, sc(10, dpi), p_fill, None);
         draw_text_line(
@@ -637,7 +637,7 @@ mod win_impl {
         draw_toggle_tile(
             mem_dc,
             l.tile_gsb,
-            if en { "GSB Mode" } else { "GSB Modu" },
+            labels.gsb,
             snap.gsb_active,
             hover == Some(FlyoutAction::ToggleGsb),
             dpi,
@@ -655,8 +655,8 @@ mod win_impl {
         draw_nav_tile(
             mem_dc,
             l.tile_lan,
-            if en { "Virtual LAN" } else { "Sanal LAN" },
-            if en { "Games ›" } else { "Oyun ›" },
+            labels.lan,
+            labels.games,
             false,
             hover == Some(FlyoutAction::OpenLan),
             dpi,
@@ -667,11 +667,9 @@ mod win_impl {
             l.tile_hotspot,
             "Hotspot",
             if snap.hotspot_on {
-                if en { "Active ›" } else { "Aktif ›" }
-            } else if en {
-                "Share ›"
+                labels.active
             } else {
-                "Paylaşım ›"
+                labels.share
             },
             snap.hotspot_on,
             hover == Some(FlyoutAction::OpenHotspot),
@@ -693,7 +691,7 @@ mod win_impl {
         fill_round_rect(mem_dc, l.footer_open, sc(9, dpi), f_fill, Some(f_border));
         draw_text_line(
             mem_dc,
-            if en { "Open Full Panel  ›" } else { "Tam Paneli Aç  ›" },
+            labels.panel,
             l.footer_open,
             pal.text,
             DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0,

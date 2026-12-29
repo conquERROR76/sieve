@@ -64,6 +64,6 @@ class NetworkToolsTest {
 
     @Test fun dictionaryTranslations() {
         assertTrue(glossary.size >= 30)
-        assertTrue(glossary.all { it.split('|').size == 5 && it.split('|').none(String::isBlank) })
+        assertTrue(glossary.all { it.split('|').size == com.sieve.android.core.AppLang.entries.size + 1 && it.split('|').none(String::isBlank) })
     }
 }
