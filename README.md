@@ -305,3 +305,9 @@ Sieve tamamen ücretsiz ve açık kaynaklıdır. İşine yaradıysa bir kahve ı
 ## Code Signing Policy
 
 Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+---
+
+## Marka ve Logo Hakları
+
+Bu projenin kaynak kodu `MIT` lisansı kapsamındadır; ancak **`Sieve`** ve **`bykyo.`** marka adları, logoları, resmi uygulama ikonları ve banner görselleri bu açık kaynak lisansının **dışındadır** (tüm hakları saklıdır — bykyo.). Ayrıntılar için [BRAND_NOTICE.md](BRAND_NOTICE.md) ve [TRADEMARKS.md](TRADEMARKS.md) dosyalarına bakın.
