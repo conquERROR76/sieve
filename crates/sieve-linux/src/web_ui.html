@@ -1,10 +1,19 @@
 <!doctype html>
 <html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sieve Linux · bykyo</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 8 L88 18 L86 45 C86 68 70 84 50 93 C30 84 14 68 14 45 L12 18 Z' fill='%2309090b' stroke='%23FFDD00' stroke-width='6.5' stroke-linejoin='round'/%3E%3Cpath d='M27 33h46' stroke='%23ffffff' stroke-width='8.5' stroke-linecap='round'/%3E%3Cpath d='M34 47h32' stroke='%23ffffff' stroke-width='8.5' stroke-linecap='round'/%3E%3Cpath d='M41 61h18' stroke='%23ffffff' stroke-width='8.5' stroke-linecap='round'/%3E%3Ccircle cx='50' cy='76' r='5.5' fill='%23FFDD00'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}body{background:#0D0D0F;color:#F5F5F7;font:15px/1.5 system-ui,sans-serif;margin:auto;max-width:1080px;padding:24px;color-scheme:dark}
 header,footer,.row,label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,footer,label{justify-content:space-between}header{margin-bottom:26px}
-strong{font-size:25px;letter-spacing:-1px}strong:before{content:'◩';color:#FFDD00;margin-right:10px}small,p,summary{color:#B4B4C0}small{font-size:13px}h2{font-size:17px;margin:0 0 14px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-logo{width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.brand-logo .kalkan-rim{stroke:#52525b;transition:stroke .25s ease,filter .25s ease}
+.brand-logo .kalkan-dot{fill:#FFDD00;opacity:.35;transition:opacity .2s ease,filter .25s ease}
+.brand-logo .kalkan-bar-1,.brand-logo .kalkan-bar-2,.brand-logo .kalkan-bar-3{stroke:#ffffff;opacity:.35;transition:opacity .2s ease}
+.brand-logo.on .kalkan-rim{stroke:#FFDD00;filter:drop-shadow(0 0 4px rgba(255,221,0,.45))}
+.brand-logo.on .kalkan-dot{opacity:1;filter:drop-shadow(0 0 4px rgba(255,221,0,.7))}
+.brand-logo.on .kalkan-bar-1,.brand-logo.on .kalkan-bar-2,.brand-logo.on .kalkan-bar-3{opacity:1}
+strong{font-size:25px;letter-spacing:-0.6px}small,p,summary{color:#B4B4C0}small{font-size:13px}h2{font-size:17px;margin:0 0 14px}
 section,article{background:#18181D;border:1px solid #2C2C34;padding:22px;border-radius:18px;min-width:0}
 section,footer{margin:14px 0}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 button,a,input,select,textarea{font:inherit;color:inherit;border-radius:10px;padding:10px 13px;min-width:0;max-width:100%;border:1px solid #383840;background:#28282F}
@@ -16,7 +25,7 @@ textarea,pre{width:100%;font:13px/1.6 monospace;overflow:auto}pre{white-space:pr
 #summary{gap:24px}#pac{overflow-wrap:anywhere}button:disabled{opacity:.5}label{flex-wrap:nowrap}
 [hidden]{display:none!important}@media(max-width:720px){main{grid-template-columns:1fr}body{padding:14px}article,section{padding:16px}}
 </style>
-<header><div><strong>Sieve</strong> Linux <small>v1.1.0 · bykyo</small></div><select id="lang" aria-label="Language"></select></header>
+<header><div class="brand"><div class="brand-logo on" id="brandLogo"><svg width="36" height="36" viewBox="0 0 100 100" fill="none" aria-hidden="true"><path class="kalkan-rim" d="M50 8 L88 18 L86 45 C86 68 70 84 50 93 C30 84 14 68 14 45 L12 18 Z" fill="#09090b" stroke-width="6.5" stroke-linejoin="round"/><path class="kalkan-bar-1" d="M27 33h46" stroke-width="8.5" stroke-linecap="round"/><path class="kalkan-bar-2" d="M34 47h32" stroke-width="8.5" stroke-linecap="round"/><path class="kalkan-bar-3" d="M41 61h18" stroke-width="8.5" stroke-linecap="round"/><circle class="kalkan-dot" cx="50" cy="76" r="5.5"/></svg></div><div><strong>Sieve</strong> Linux <small>v1.1.0 · bykyo</small></div></div><select id="lang" aria-label="Language"></select></header>
 <section><div class="row" id="summary"><b id="state">…</b><div class="metric"><small data-t="6"></small><b id="blocked">—</b></div><div class="metric"><small data-t="7"></small><b id="active">—</b></div><button class="primary" id="power" hidden></button></div><p id="pac"></p></section>
 <section id="login"><div class="row"><input id="key" type="password" autocomplete="off" data-t="36"><button class="primary" id="unlock" data-t="37"></button></div><p data-t="40"></p></section>
 <main hidden id="panel">
@@ -40,6 +49,8 @@ textarea,pre{width:100%;font:13px/1.6 monospace;overflow:auto}pre{white-space:pr
 <script>
 const dictionary=`tr|Türkçe|Çalışıyor|Durduruldu|Başlat|Durdur|Engellenen reklam|Etkin bağlantı|Koruma|Sosyal medya kriz modu|Eduroam / Kampüs oyun modu|Reklam engelleme|Kendi aktarıcın|Kaydet|Bağlantıyı sına|Tanılama|Alan adı|Alan adını sına|Sağlık taraması|Discord tanısı|Sorun notu|Sorunu işaretle|Maskeli arşiv oluştur|Günlükler|Sanal LAN|Oda adı|Oyun portu|Oda kur|Davet kodu|Katıl|Durum|Bağlantıyı kes|Ayarlar|Maskeli dışa aktar|İçe aktar|Öneri|Panel anahtarı|Kilidi aç|Geçersiz anahtar|Sonuç|Anahtarın dosya yolu terminalde gösterilir.|Kampüs modu anti-cheat istisnalarını kapatır.|Oda kurmak oyun portunu davetlilere açar.|Etkin|İşlem başarısız|Gelişmiş ayarlar|Bağlanılamadı
 en|English|Running|Stopped|Start|Stop|Ads blocked|Active connections|Protection|Social media crisis mode|Eduroam / Campus gaming mode|Ad blocking|Your own relay|Save|Test connection|Diagnostics|Domain|Test domain|Health scan|Discord diagnostics|Issue note|Mark issue|Create masked archive|Logs|Virtual LAN|Room name|Game port|Host room|Invite code|Join|Status|Disconnect|Settings|Masked export|Import|Suggestions|Panel key|Unlock|Invalid key|Result|The terminal shows the key file path.|Campus mode disables anti-cheat exclusions.|Hosting exposes the game port to invitees.|Enabled|Action failed|Advanced settings|Connection failed
+ar|العربية|يعمل|متوقف|تشغيل|إيقاف|إعلانات محظورة|اتصالات نشطة|الحماية|وضع أزمة الشبكات الاجتماعية|وضع Eduroam / ألعاب الحرم الجامعي|حظر الإعلانات|مرحل خاص بك|حفظ|اختبار الاتصال|التشخيص|النطاق|اختبار النطاق|فحص الصحة|تشخيص Discord|ملاحظة المشكلة|تحديد مشكلة|إنشاء أرشيف مقنّع|السجلات|شبكة LAN افتراضية|اسم الغرفة|منفذ اللعبة|إنشاء غرفة|رمز الدعوة|انضمام|الحالة|قطع الاتصال|الإعدادات|تصدير مقنّع|استيراد|اقتراحات|مفتاح اللوحة|فتح القفل|مفتاح غير صالح|النتيجة|يعرض الطرفية مسار ملف المفتاح.|وضع الحرم الجامعي يعطل استثناءات مكافحة الغش.|إنشاء الغرفة يفتح منفذ اللعبة للمدعوين.|مفعّل|فشلت العملية|إعدادات متقدمة|فشل الاتصال
+ru|Русский|Работает|Остановлено|Запустить|Остановить|Заблокировано рекламы|Активные соединения|Защита|Кризисный режим соцсетей|Eduroam / Игровой режим кампуса|Блокировка рекламы|Свой ретранслятор|Сохранить|Проверить соединение|Диагностика|Домен|Проверить домен|Проверка системы|Диагностика Discord|Заметка о проблеме|Отметить проблему|Создать маскированный архив|Журналы|Виртуальная LAN|Название комнаты|Порт игры|Создать комнату|Код приглашения|Присоединиться|Статус|Отключиться|Настройки|Маскированный экспорт|Импорт|Предложения|Ключ панели|Разблокировать|Неверный ключ|Результат|Путь к файлу ключа показан в терминале.|Режим кампуса отключает исключения античита.|Создание комнаты открывает порт игры приглашённым.|Включено|Операция не удалась|Расширенные настройки|Ошибка подключения
 de|Deutsch|Aktiv|Gestoppt|Starten|Stoppen|Blockierte Werbung|Aktive Verbindungen|Schutz|Krisenmodus für soziale Medien|Eduroam / Campus-Spielmodus|Werbeblocker|Eigenes Relay|Speichern|Verbindung testen|Diagnose|Domain|Domain testen|Systemprüfung|Discord-Diagnose|Problemnotiz|Problem markieren|Maskiertes Archiv erstellen|Protokolle|Virtuelles LAN|Raumname|Spielport|Raum erstellen|Einladungscode|Beitreten|Status|Trennen|Einstellungen|Maskiert exportieren|Importieren|Vorschläge|Panelschlüssel|Entsperren|Ungültiger Schlüssel|Ergebnis|Der Pfad zur Schlüsseldatei steht im Terminal.|Der Campusmodus deaktiviert Anti-Cheat-Ausnahmen.|Eingeladene erhalten Zugriff auf den Spielport.|Aktiviert|Aktion fehlgeschlagen|Erweiterte Einstellungen|Verbindung fehlgeschlagen
 sl|Slovenščina|Deluje|Ustavljeno|Zaženi|Ustavi|Blokirani oglasi|Aktivne povezave|Zaščita|Krizni način za družbena omrežja|Eduroam / Igranje v kampusu|Blokiranje oglasov|Lastni posrednik|Shrani|Preizkusi povezavo|Diagnostika|Domena|Preizkusi domeno|Pregled sistema|Diagnostika Discorda|Opis težave|Označi težavo|Ustvari anonimiziran arhiv|Dnevniki|Navidezni LAN|Ime sobe|Vrata igre|Ustvari sobo|Koda povabila|Pridruži se|Stanje|Prekini povezavo|Nastavitve|Izvozi s prikritimi podatki|Uvozi|Predlogi|Ključ plošče|Odkleni|Neveljaven ključ|Rezultat|Pot do datoteke s ključem je prikazana v terminalu.|Način za kampus izklopi izjeme za zaščito pred goljufanjem.|Povabljenci dobijo dostop do vrat igre.|Omogočeno|Dejanje ni uspelo|Napredne nastavitve|Povezava ni uspela
 es|Español|En ejecución|Detenido|Iniciar|Detener|Anuncios bloqueados|Conexiones activas|Protección|Modo de crisis en redes sociales|Eduroam / Juegos en el campus|Bloqueo de anuncios|Servidor de retransmisión propio|Guardar|Probar conexión|Diagnóstico|Dominio|Probar dominio|Revisión del sistema|Diagnóstico de Discord|Nota del problema|Marcar problema|Crear archivo con datos ocultos|Registros|LAN virtual|Nombre de la sala|Puerto del juego|Crear sala|Código de invitación|Unirse|Estado|Desconectar|Ajustes|Exportar con datos ocultos|Importar|Sugerencias|Clave del panel|Desbloquear|Clave no válida|Resultado|La terminal muestra la ruta del archivo de clave.|El modo campus desactiva las exclusiones antitrampas.|Los invitados tendrán acceso al puerto del juego.|Activado|Error en la operación|Ajustes avanzados|Error de conexión
@@ -55,6 +66,7 @@ lang.value=localStorage.getItem('lang')||'tr'
 lang.onchange=()=>{
  t=dictionary.find(r=>r[0]===lang.value)||dictionary[0]
  document.documentElement.lang=localStorage.lang=t[0]
+ document.documentElement.dir=t[0]==='ar'?'rtl':'ltr'
  document.querySelectorAll('[data-t]').forEach(el=>el[el.tagName==='INPUT'?'placeholder':'textContent']=t[el.dataset.t])
  if(statusData)render(statusData)
 }
@@ -73,6 +85,7 @@ async function api(path,data){
 }
 function render(s){
  statusData=s;$('state').textContent=t[s.running?2:3];$('power').textContent=t[s.running?5:4]
+ $('brandLogo').classList.toggle('on',!!s.running)
  $('blocked').textContent=s.blocked;$('active').textContent=s.metrics.active_connections
  $('pac').textContent='DNS · 127.0.0.1:'+s.dns+'   /   PAC · http://127.0.0.1:'+s.proxy+'/sieve.pac'
  for(const id of ['crisis','eduroam','adblock'])$(id).checked=s[id]

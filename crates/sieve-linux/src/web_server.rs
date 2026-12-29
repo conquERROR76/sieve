@@ -20,7 +20,7 @@ fn respond(code: u16, body: String, html: bool) -> Reply {
     Response::builder().status(code)
     .header("Content-Type",if html{"text/html; charset=utf-8"}else{"application/json; charset=utf-8"})
     .header("Cache-Control","no-store").header("X-Content-Type-Options","nosniff")
-    .header("Content-Security-Policy","default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+    .header("Content-Security-Policy","default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
     .header("Referrer-Policy","no-referrer").body(Full::new(body.into())).unwrap()
 }
 fn failure(code: u16, err: &str) -> Reply {
@@ -169,7 +169,7 @@ fn complete_translations() {
     }
     assert_eq!(
         codes,
-        ["tr", "en", "de", "sl", "es", "zh", "pt", "pt-BR", "fr", "hi"]
+        ["tr", "en", "ar", "ru", "de", "sl", "es", "zh", "pt", "pt-BR", "fr", "hi"]
     );
 }
 
