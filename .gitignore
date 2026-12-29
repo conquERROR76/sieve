@@ -27,3 +27,6 @@ data/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Local planning notes and scripts
+scripts/test-android-emulators.ps1
