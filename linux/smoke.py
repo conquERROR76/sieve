@@ -13,7 +13,7 @@ import time
 binary = Path(__file__).resolve().parents[1] / "crates/sieve-linux/target/release/sieve-linux"
 state = Path(mkdtemp(prefix="sieve-smoke-"))
 assert os.geteuid() != 0, "Run as an ordinary user"
-assert subprocess.check_output([binary, "--version"]).strip() == b"Sieve Linux v1.1.0"
+assert subprocess.check_output([binary, "--version"]).strip() == b"Sieve Linux v1.1.1"
 proc = subprocess.Popen([binary, "--run"], env={**os.environ, "SIEVE_DATA_DIR": str(state)})
 key = ""
 

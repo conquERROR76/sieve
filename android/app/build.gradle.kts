@@ -13,8 +13,8 @@ android {
         applicationId = "com.sieve.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 14
-        versionName = "1.1.0"
+        versionCode = 15
+        versionName = "1.1.1"
         buildConfigField("boolean", "FIELD_TEST_LOGS", "true")
         buildConfigField("boolean", "FIELD_TEST_MODE", "false")
         manifestPlaceholders["appLabel"] = "Sieve NetTools"
@@ -31,6 +31,7 @@ android {
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                keepRules { files.add(file("proguard-rules.pro")) }
             }
         }
         create("fieldTest") {
@@ -43,6 +44,7 @@ android {
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                keepRules { files.add(file("proguard-rules.pro")) }
             }
         }
     }

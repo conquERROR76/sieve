@@ -21,7 +21,7 @@ class SieveWidgetToggleReceiver : BroadcastReceiver() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra("auto_start_vpn", true)
             }
-            context.startActivity(launch)
+            runCatching { context.startActivity(launch) }
         }
         SieveWidgetProvider.updateAllWidgets(context)
     }

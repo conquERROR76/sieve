@@ -24,6 +24,8 @@ use crate::strategies::StrategyStore;
 use crate::virtual_lan::VirtualLanManager;
 use crate::win_net::{self, HotspotInterfaceInfo};
 
+const LAN_OWNED_BY_OTHER: &str =
+    "Bu odayı yalnızca açan kullanıcı veya yönetici değiştirebilir ya da kapatabilir.";
 const HOTSPOT_CACHE_TTL: Duration = Duration::from_secs(8);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,6 +90,10 @@ pub struct SieveEngine {
     pub discord_bridge: Arc<DiscordUpdateBridge>,
     pub ad_blocker: Arc<AdBlocker>,
     pub virtual_lan: Arc<VirtualLanManager>,
+    /// User SID that opened the current Virtual LAN room.
+    lan_owner: RwLock<Option<String>>,
+    /// Keeps the owner check and the room change it allows in one step.
+    lan_gate: tokio::sync::Mutex<()>,
     pub daily_stats: diagnostics::DailyStatsStore,
     running: AtomicBool,
     shutting_down: AtomicBool,
@@ -205,6 +211,8 @@ impl SieveEngine {
             discord_bridge,
             ad_blocker,
             virtual_lan,
+            lan_owner: RwLock::new(None),
+            lan_gate: tokio::sync::Mutex::new(()),
             daily_stats,
             running: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
@@ -540,28 +548,44 @@ impl SieveEngine {
 
     async fn stop_inner(&self) {
         let was_running = self.running.swap(false, Ordering::SeqCst);
-        self.virtual_lan.stop().await;
+        {
+            let _gate = self.lan_gate.lock().await;
+            self.virtual_lan.stop().await;
+            *self.lan_owner.write().unwrap_or_else(|e| e.into_inner()) = None;
+        }
         self.discord_bridge.stop();
         self.connect_proxy.stop();
         self.sni_proxy.stop();
         self.dns_server.stop();
         let port = self.connect_proxy.port();
         *self.last_dns_mutation.write().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-        let _ = tokio::task::spawn_blocking(move || {
+        let (pac_ok, dns_ok) = tokio::task::spawn_blocking(move || {
             let _ = win_net::configure_firewall_rules(None, None, port, false, false);
-            let _ = win_net::restore_system_pac();
-            let _ = win_net::restore_original_dns();
+            let had_pac = win_net::has_active_proxy_backup();
+            let had_dns = win_net::has_active_dns_backup();
+            let pac_ok = win_net::restore_system_pac() || !had_pac;
+            let dns_ok = win_net::restore_original_dns() || !had_dns || !win_net::has_active_dns_backup();
             if was_running {
                 win_net::log_windows_event(
-                    false,
-                    "Sieve durduruldu ve sistem ayarları geri yüklendi.",
+                    !(pac_ok && dns_ok),
+                    if pac_ok && dns_ok {
+                        "Sieve durduruldu ve sistem ayarları geri yüklendi."
+                    } else {
+                        "Sieve durduruldu ancak bazı sistem ayarları geri yüklenemedi; yedek saklandı."
+                    },
                 );
             }
+            (pac_ok, dns_ok)
         })
-        .await;
+        .await
+        .unwrap_or((false, false));
         *self.last_dns_mutation.write().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         if was_running {
-            log_line("Sieve durduruldu; sistem DNS, PAC ve Firewall ayarları geri yüklendi.");
+            log_line(if pac_ok && dns_ok {
+                "Sieve durduruldu; sistem DNS, PAC ve Firewall ayarları geri yüklendi."
+            } else {
+                "Sieve durduruldu; bazı DNS/PAC ayarları geri yüklenemedi, yedek saklandı ve yeniden denenecek."
+            });
         }
     }
 
@@ -604,6 +628,14 @@ impl SieveEngine {
             }
             new_cfg.gsb_restore = cfg.gsb_restore.clone();
             crate::config::preserve_redacted_relay_secret(&cfg, &mut new_cfg);
+            if new_cfg.custom_dns_url.trim().ends_with("/***") {
+                return Err("Özel DNS adresi maskelenmiş. Adresin tamamını yeniden girin.".into());
+            }
+            new_cfg.eduroam_restore = cfg.eduroam_restore.clone();
+            if new_cfg.eduroam_gaming_mode != cfg.eduroam_gaming_mode {
+                let enabled = new_cfg.eduroam_gaming_mode;
+                new_cfg.set_eduroam_gaming(enabled);
+            }
             if !is_admin && SieveConfig::requires_admin_change(&cfg, &new_cfg) {
                 return Err("ADMIN_REQUIRED: Bu güvenlik hassasiyetli ayar değişikliği (Özel DNS, Relay, Kalkan kapatma veya LAN paylaşımı) için Yönetici onayı gerekir.".into());
             }
@@ -867,7 +899,12 @@ impl SieveEngine {
         self.sni_proxy.test_domain(domain).await
     }
 
-    pub async fn handle_ipc(&self, req: IpcRequest, is_admin: bool) -> IpcResponse {
+    pub async fn handle_ipc(
+        &self,
+        req: IpcRequest,
+        is_admin: bool,
+        client_sid: Option<String>,
+    ) -> IpcResponse {
         match req {
             IpcRequest::GetStatus => to_resp(self.status()),
             IpcRequest::StartEngine => {
@@ -1127,14 +1164,10 @@ impl SieveEngine {
             IpcRequest::ToggleEduroamGamingMode { enabled } => {
                 let _guard = self.lifecycle_lock.lock().await;
                 let mut cfg = self.config.read().unwrap_or_else(|e| e.into_inner()).clone();
-                cfg.eduroam_gaming_mode = enabled;
-                cfg.exclusion_shield.protect_anticheat_games = !enabled;
-                if enabled {
-                    cfg.strip_quic_https_records = true;
-                    cfg.enable_dot_fallback = true;
-                    if cfg.isp_preset == IspPreset::Auto {
-                        cfg.isp_preset = IspPreset::GsbWifi;
-                    }
+                let old = cfg.clone();
+                cfg.set_eduroam_gaming(enabled);
+                if !is_admin && SieveConfig::requires_admin_change(&old, &cfg) {
+                    return IpcResponse::err("ADMIN_REQUIRED: Kampüs oyun modu anti-cheat kalkanını kapattığı için Yönetici onayı gerekir.");
                 }
                 match self.update_config_locked(cfg).await {
                     Ok(()) => {
@@ -1263,31 +1296,82 @@ impl SieveEngine {
                 });
                 to_resp(self.status())
             }
-            IpcRequest::GetVirtualLanStatus => to_resp(self.virtual_lan.status()),
+            IpcRequest::GetVirtualLanStatus => {
+                // While a room is changing, its status and owner may not match: hide the key then.
+                let gate = self.lan_gate.try_lock();
+                let mut st = self.virtual_lan.status();
+                // The invite code is the room key: only its owner (or an admin) may read it.
+                let owner = self.lan_owner.read().unwrap_or_else(|e| e.into_inner());
+                if !is_admin && (gate.is_err() || client_sid.is_none() || *owner != client_sid) {
+                    st.invite_code = None;
+                    st.public_ip = None;
+                }
+                drop(owner);
+                to_resp(st)
+            }
             IpcRequest::StartVirtualLanHost {
                 room_name,
                 game_port,
                 proto,
                 tunnel_port,
-            } => match self
-                .virtual_lan
-                .start_host(room_name, game_port, proto, tunnel_port)
-                .await
-            {
-                Ok(st) => to_resp(st),
-                Err(e) => IpcResponse::err(e),
-            },
+            } => {
+                let _gate = self.lan_gate.lock().await;
+                if self.lan_owned_by_other(&client_sid, is_admin) {
+                    return IpcResponse::err(LAN_OWNED_BY_OTHER);
+                }
+                let result = self
+                    .virtual_lan
+                    .start_host(room_name, game_port, proto, tunnel_port)
+                    .await;
+                self.finish_lan_change(result, client_sid)
+            }
             IpcRequest::JoinVirtualLan {
                 invite_code,
                 local_port,
-            } => match self.virtual_lan.join_room(&invite_code, local_port).await {
-                Ok(st) => to_resp(st),
-                Err(e) => IpcResponse::err(e),
-            },
+            } => {
+                let _gate = self.lan_gate.lock().await;
+                if self.lan_owned_by_other(&client_sid, is_admin) {
+                    return IpcResponse::err(LAN_OWNED_BY_OTHER);
+                }
+                let result = self.virtual_lan.join_room(&invite_code, local_port).await;
+                self.finish_lan_change(result, client_sid)
+            }
             IpcRequest::StopVirtualLan => {
+                let _gate = self.lan_gate.lock().await;
+                if self.lan_owned_by_other(&client_sid, is_admin) {
+                    return IpcResponse::err(LAN_OWNED_BY_OTHER);
+                }
                 self.virtual_lan.stop().await;
+                *self.lan_owner.write().unwrap_or_else(|e| e.into_inner()) = None;
                 to_resp(self.virtual_lan.status())
             }
+        }
+    }
+
+    /// True while someone else's room is open. A room that is gone has no owner to protect.
+    /// A caller we cannot identify may not own a room at all.
+    fn lan_owned_by_other(&self, client_sid: &Option<String>, is_admin: bool) -> bool {
+        if is_admin {
+            return false;
+        }
+        if client_sid.is_none() {
+            return true;
+        }
+        let owner = self.lan_owner.read().unwrap_or_else(|e| e.into_inner());
+        self.virtual_lan.status().mode != "idle" && *owner != *client_sid
+    }
+
+    fn finish_lan_change(
+        &self,
+        result: Result<crate::virtual_lan::VirtualLanStatus, String>,
+        client_sid: Option<String>,
+    ) -> IpcResponse {
+        match result {
+            Ok(st) => {
+                *self.lan_owner.write().unwrap_or_else(|e| e.into_inner()) = client_sid;
+                to_resp(st)
+            }
+            Err(e) => IpcResponse::err(e),
         }
     }
 

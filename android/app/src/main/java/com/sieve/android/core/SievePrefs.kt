@@ -130,27 +130,53 @@ object SievePrefs {
                 enabledPackIds = defaultPackIds,
                 excludedPackages = DEFAULT_EXCLUDED_PACKAGES.toList().sorted(),
             )
-        val base = fromBackupJson(raw, defaultPackIds) ?: AndroidConfigModel(
-            enabledPackIds = defaultPackIds,
-            excludedPackages = DEFAULT_EXCLUDED_PACKAGES.toList().sorted(),
-        )
         // Restore secrets from Android Keystore-encrypted prefs (migrate legacy plaintext if present)
         val encTunnel = prefs.getString(KEY_SECRET_TUNNEL, null)
         val encDoh = prefs.getString(KEY_SECRET_DOH, null)
-        val tunnelUrl = if (encTunnel != null) SecretStore.decrypt(encTunnel) else base.upstreamTunnelUrl
-        val dohUrl = if (encDoh != null) SecretStore.decrypt(encDoh) else base.customDohUrl
-
-        val restored = base.copy(
-            upstreamTunnelUrl = tunnelUrl,
-            customDohUrl = dohUrl,
+        val base = fromBackupJson(
+            withSecrets(raw, encTunnel?.let(SecretStore::decrypt), encDoh?.let(SecretStore::decrypt)),
+            defaultPackIds,
+        ) ?: AndroidConfigModel(
+            enabledPackIds = defaultPackIds,
+            excludedPackages = DEFAULT_EXCLUDED_PACKAGES.toList().sorted(),
         )
         // If legacy plaintext was inside config_v1, migrate immediately to SecretStore
         if ((encTunnel == null && base.upstreamTunnelUrl.isNotEmpty()) ||
             (encDoh == null && base.customDohUrl.isNotEmpty())
         ) {
-            save(context, restored)
+            save(context, base)
         }
-        return restored
+        return base
+    }
+
+    /**
+     * Puts the decrypted URLs back before validation. The stored JSON has them stripped, and
+     * [fromBackupJson] turns "custom DoH" and the tunnel off when their URL is empty.
+     */
+    internal fun withSecrets(raw: String, tunnelUrl: String?, dohUrl: String?): String = try {
+        JSONObject(raw).apply {
+            if (tunnelUrl != null) put("upstream_tunnel_url", tunnelUrl)
+            if (dohUrl != null) put("custom_doh_url", dohUrl)
+        }.toString()
+    } catch (_: Throwable) {
+        raw
+    }
+
+    /** For user-supplied files and QR text: unrelated JSON must not reset the settings. */
+    fun fromImportedJson(raw: String): AndroidConfigModel? {
+        val o = try {
+            JSONObject(raw)
+        } catch (_: Throwable) {
+            return null
+        }
+        val known = if (o.has("schema")) {
+            o.optString("schema") == "sieve-backup-v1"
+        } else {
+            // Windows config: these fields are always written. Every Android backup so far carries the schema.
+            o.opt("isp_preset") is String && o.opt("doh_provider") is String &&
+                (o.optJSONArray("profiles") != null || o.optJSONArray("custom_groups") != null)
+        }
+        return if (known) fromBackupJson(raw) else null
     }
 
     fun save(context: Context, cfg: AndroidConfigModel) {
@@ -168,11 +194,16 @@ object SievePrefs {
                 remove(KEY_SECRET_TUNNEL)
             } else if (encTunnel.isNotEmpty()) {
                 putString(KEY_SECRET_TUNNEL, encTunnel)
+            } else {
+                // Keystore failed: drop the old value, otherwise load() would prefer it.
+                remove(KEY_SECRET_TUNNEL)
             }
             if (cfg.customDohUrl.isBlank()) {
                 remove(KEY_SECRET_DOH)
             } else if (encDoh.isNotEmpty()) {
                 putString(KEY_SECRET_DOH, encDoh)
+            } else {
+                remove(KEY_SECRET_DOH)
             }
         }
     }
@@ -427,6 +458,9 @@ object SievePrefs {
             ) {
                 return false
             }
+            // "0x7f000001" or "0177.1" are IPv4 spellings that would skip the checks below.
+            val lastLabel = host.substringAfterLast('.')
+            if (!host.contains(':') && lastLabel.startsWith("0x")) return false
             // Block private/loopback/link-local/ULA/IPv4-mapped non-public IP literals
             val looksIp = host.all { it.isDigit() || it == '.' } || host.contains(':')
             if (looksIp) {

@@ -1314,6 +1314,10 @@ pub async fn query_udp_dns_single_ip(
                 _ => false,
             };
         if n >= 12 && from_match && buf[0..2] == txid && (buf[2] & 0x80) != 0 {
+            // The caller may forward this reply: a client drops one that lacks its own ID.
+            if query.len() >= 2 {
+                buf[..2].copy_from_slice(&query[..2]);
+            }
             return Some(buf[..n].to_vec());
         }
     }
@@ -2236,5 +2240,27 @@ impl DailyStatsStore {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn udp_dns_reply_carries_the_callers_id() {
+        let server = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr = server.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut buf = [0u8; 512];
+            let (n, from) = server.recv_from(&mut buf).await.unwrap();
+            buf[2] |= 0x80;
+            server.send_to(&buf[..n], from).await.unwrap();
+        });
+        let query = [0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, b'a', 0, 0, 1, 0, 1];
+        let reply = query_udp_dns_single_ip(addr.ip(), addr.port(), &query, Duration::from_secs(2))
+            .await
+            .unwrap();
+        assert_eq!(reply[..2], query[..2]);
     }
 }

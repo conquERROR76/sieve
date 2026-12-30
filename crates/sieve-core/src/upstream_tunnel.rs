@@ -264,7 +264,7 @@ pub(crate) async fn connect_upstream_tcp(host: &str, port: u16, doh: &DohClient)
         }
     }
     // Fallback to OS resolver (e.g. localhost or private VPS hostname)
-    if let Ok(Ok(s)) = tokio::time::timeout(TUNNEL_TIMEOUT, TcpStream::connect((host, port))).await {
+    if let Ok(s) = crate::net_protect::connect_protected_host(host, port, TUNNEL_TIMEOUT).await {
         let _ = s.set_nodelay(true);
         return Some(s);
     }
@@ -1059,7 +1059,9 @@ pub async fn relay_udp_via_socks5(
             }
             res = udp.recv_from(&mut recv_buf) => {
                 match res {
-                    Ok((n, _from)) if n >= 10 && recv_buf[2] == 0x00 => {
+                    // Only the relay may answer; anyone else could inject packets into the flow.
+                    Ok((n, from)) if from.ip().to_canonical() == relay_addr.ip().to_canonical()
+                        && n >= 10 && recv_buf[2] == 0x00 => {
                         let (src_ip, hdr_len) = match recv_buf[3] {
                             0x01 if n >= 10 => {
                                 let ip = IpAddr::V4(std::net::Ipv4Addr::new(

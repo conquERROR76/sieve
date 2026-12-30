@@ -15,6 +15,7 @@ use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
+use std::collections::HashSet;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
@@ -28,6 +29,47 @@ const PROTO_TCP: u8 = 0x01;
 const PROTO_UDP: u8 = 0x02;
 const MAX_FRAME_LEN: usize = 32 * 1024;
 const DEFAULT_TUNNEL_PORT: u16 = 28765;
+/// Upper bound of simultaneously open tunnel connections per room.
+const MAX_ROOM_CONNECTIONS: usize = 128;
+/// Upper bound of remembered handshake nonces per room (replay protection).
+const MAX_SEEN_NONCES: usize = 100_000;
+/// UPnP device descriptions are a few KiB; anything larger is hostile or broken.
+const MAX_UPNP_XML_BYTES: usize = 256 * 1024;
+
+/// Resolves once the room is stopped or its `watch::Sender` is gone.
+async fn wait_room_stop(stop_rx: &mut watch::Receiver<bool>) {
+    while !*stop_rx.borrow_and_update() {
+        if stop_rx.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+/// Counts a live peer for exactly as long as the guard exists.
+struct PeerGuard(Arc<AtomicUsize>);
+
+impl PeerGuard {
+    fn new(counter: &Arc<AtomicUsize>) -> Self {
+        counter.fetch_add(1, Ordering::Relaxed);
+        Self(Arc::clone(counter))
+    }
+}
+
+impl Drop for PeerGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Traffic counters owned by a single room, so late connections of a closed room can
+/// never change the numbers of the next one.
+#[derive(Clone, Default)]
+struct RoomCounters {
+    active_peers: Arc<AtomicUsize>,
+    total_connections: Arc<AtomicU64>,
+    bytes_tx: Arc<AtomicU64>,
+    bytes_rx: Arc<AtomicU64>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -95,17 +137,15 @@ struct ActiveRoom {
     upnp_mapped: bool,
     upnp_detail: String,
     upnp_lease: Option<UpnpLease>,
+    counters: RoomCounters,
     stop_tx: watch::Sender<bool>,
 }
 
 pub struct VirtualLanManager {
     doh: Arc<DohClient>,
     room: RwLock<Option<ActiveRoom>>,
-    active_peers: Arc<AtomicUsize>,
-    total_connections: Arc<AtomicU64>,
-    bytes_tx: Arc<AtomicU64>,
-    bytes_rx: Arc<AtomicU64>,
-    op_lock: Mutex<()>,
+    /// Serialises the whole start / join / stop transition.
+    op_lock: tokio::sync::Mutex<()>,
 }
 
 impl VirtualLanManager {
@@ -113,11 +153,7 @@ impl VirtualLanManager {
         Self {
             doh,
             room: RwLock::new(None),
-            active_peers: Arc::new(AtomicUsize::new(0)),
-            total_connections: Arc::new(AtomicU64::new(0)),
-            bytes_tx: Arc::new(AtomicU64::new(0)),
-            bytes_rx: Arc::new(AtomicU64::new(0)),
-            op_lock: Mutex::new(()),
+            op_lock: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -140,10 +176,10 @@ impl VirtualLanManager {
                 cgnat_warning: r.cgnat_warning,
                 upnp_mapped: r.upnp_mapped,
                 upnp_detail: r.upnp_detail.clone(),
-                active_peers: self.active_peers.load(Ordering::Relaxed),
-                total_connections: self.total_connections.load(Ordering::Relaxed),
-                bytes_tx: self.bytes_tx.load(Ordering::Relaxed),
-                bytes_rx: self.bytes_rx.load(Ordering::Relaxed),
+                active_peers: r.counters.active_peers.load(Ordering::Relaxed),
+                total_connections: r.counters.total_connections.load(Ordering::Relaxed),
+                bytes_tx: r.counters.bytes_tx.load(Ordering::Relaxed),
+                bytes_rx: r.counters.bytes_rx.load(Ordering::Relaxed),
             },
         }
     }
@@ -170,7 +206,8 @@ impl VirtualLanManager {
             room_name.trim().chars().take(48).collect()
         };
 
-        self.stop().await;
+        let _op = self.op_lock.lock().await;
+        self.stop_locked().await;
 
         let mut secret = [0u8; 32];
         getrandom::getrandom(&mut secret)
@@ -227,15 +264,11 @@ impl VirtualLanManager {
         let invite_code = encode_invite(&invite)?;
 
         let (stop_tx, stop_rx) = watch::channel(false);
-        self.active_peers.store(0, Ordering::Relaxed);
-        self.total_connections.store(0, Ordering::Relaxed);
-        self.bytes_tx.store(0, Ordering::Relaxed);
-        self.bytes_rx.store(0, Ordering::Relaxed);
-
-        let peers = Arc::clone(&self.active_peers);
-        let total = Arc::clone(&self.total_connections);
-        let btx = Arc::clone(&self.bytes_tx);
-        let brx = Arc::clone(&self.bytes_rx);
+        let counters = RoomCounters::default();
+        let peers = Arc::clone(&counters.active_peers);
+        let total = Arc::clone(&counters.total_connections);
+        let btx = Arc::clone(&counters.bytes_tx);
+        let brx = Arc::clone(&counters.bytes_rx);
 
         tokio::spawn(async move {
             host_accept_loop(
@@ -253,7 +286,6 @@ impl VirtualLanManager {
         });
 
         {
-            let _lock = self.op_lock.lock().unwrap_or_else(|e| e.into_inner());
             *self.room.write().unwrap_or_else(|e| e.into_inner()) = Some(ActiveRoom {
                 mode: "host".into(),
                 room_name: clean_name.clone(),
@@ -267,6 +299,7 @@ impl VirtualLanManager {
                 upnp_mapped,
                 upnp_detail,
                 upnp_lease,
+                counters,
                 stop_tx,
             });
         }
@@ -300,18 +333,15 @@ impl VirtualLanManager {
             return Err("Yerel oyun portu geçersiz.".into());
         }
 
-        self.stop().await;
+        let _op = self.op_lock.lock().await;
+        self.stop_locked().await;
 
         let (stop_tx, stop_rx) = watch::channel(false);
-        self.active_peers.store(0, Ordering::Relaxed);
-        self.total_connections.store(0, Ordering::Relaxed);
-        self.bytes_tx.store(0, Ordering::Relaxed);
-        self.bytes_rx.store(0, Ordering::Relaxed);
-
-        let peers = Arc::clone(&self.active_peers);
-        let total = Arc::clone(&self.total_connections);
-        let btx = Arc::clone(&self.bytes_tx);
-        let brx = Arc::clone(&self.bytes_rx);
+        let counters = RoomCounters::default();
+        let peers = Arc::clone(&counters.active_peers);
+        let total = Arc::clone(&counters.total_connections);
+        let btx = Arc::clone(&counters.bytes_tx);
+        let brx = Arc::clone(&counters.bytes_rx);
         let remote_host = invite.host.clone();
         let remote_port = invite.tunnel_port;
 
@@ -374,7 +404,6 @@ impl VirtualLanManager {
         };
 
         {
-            let _lock = self.op_lock.lock().unwrap_or_else(|e| e.into_inner());
             *self.room.write().unwrap_or_else(|e| e.into_inner()) = Some(ActiveRoom {
                 mode: "guest".into(),
                 room_name: invite.name.clone(),
@@ -391,6 +420,7 @@ impl VirtualLanManager {
                     actual_local_port
                 ),
                 upnp_lease: None,
+                counters,
                 stop_tx,
             });
         }
@@ -403,10 +433,12 @@ impl VirtualLanManager {
     }
 
     pub async fn stop(&self) {
-        let old = {
-            let _lock = self.op_lock.lock().unwrap_or_else(|e| e.into_inner());
-            self.room.write().unwrap_or_else(|e| e.into_inner()).take()
-        };
+        let _op = self.op_lock.lock().await;
+        self.stop_locked().await;
+    }
+
+    async fn stop_locked(&self) {
+        let old = self.room.write().unwrap_or_else(|e| e.into_inner()).take();
         if let Some(r) = old {
             let _ = r.stop_tx.send(true);
             if let Some(lease) = r.upnp_lease {
@@ -414,7 +446,6 @@ impl VirtualLanManager {
             }
             log_line(format!("Sanal LAN Odası kapatıldı: '{}'", r.room_name));
         }
-        self.active_peers.store(0, Ordering::Relaxed);
     }
 }
 
@@ -519,7 +550,9 @@ async fn client_handshake(
     proto: LanProto,
 ) -> io::Result<(LessSafeKey, LessSafeKey)> {
     let mut nonce16 = [0u8; 16];
-    let _ = getrandom::getrandom(&mut nonce16);
+    // A predictable nonce would repeat the AEAD keys, so fail instead of continuing.
+    getrandom::getrandom(&mut nonce16)
+        .map_err(|_| io::Error::other("Secure random source unavailable"))?;
     let mac = compute_handshake_mac(secret, &nonce16, proto.as_byte());
     let mut pkt = Vec::with_capacity(53);
     pkt.extend_from_slice(MAGIC);
@@ -548,6 +581,7 @@ async fn server_handshake(
     stream: &mut TcpStream,
     secret: &[u8; 32],
     expected_proto: LanProto,
+    seen_nonces: &Mutex<HashSet<[u8; 16]>>,
 ) -> io::Result<(LessSafeKey, LessSafeKey)> {
     let mut pkt = [0u8; 53];
     tokio::time::timeout(Duration::from_secs(5), stream.read_exact(&mut pkt))
@@ -567,6 +601,17 @@ async fn server_handshake(
             io::ErrorKind::PermissionDenied,
             "Invalid room key",
         ));
+    }
+    // Session keys depend only on the room key and this nonce. Accepting a recorded
+    // handshake again would encrypt new data under an already used key stream.
+    {
+        let mut seen = seen_nonces.lock().unwrap_or_else(|e| e.into_inner());
+        if seen.len() >= MAX_SEEN_NONCES || !seen.insert(nonce16) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Replayed room handshake",
+            ));
+        }
     }
     stream.write_all(b"OKAY").await?;
     stream.flush().await?;
@@ -598,53 +643,66 @@ async fn host_accept_loop(
     brx: Arc<AtomicU64>,
     mut stop_rx: watch::Receiver<bool>,
 ) {
+    let seen_nonces = Arc::new(Mutex::new(HashSet::new()));
+    let slots = Arc::new(tokio::sync::Semaphore::new(MAX_ROOM_CONNECTIONS));
     loop {
-        tokio::select! {
-            _ = stop_rx.changed() => {
-                if *stop_rx.borrow() { break; }
-            }
-            res = listener.accept() => {
-                let Ok((mut tunnel, _peer)) = res else { continue };
-                let _ = tunnel.set_nodelay(true);
-                let peers_c = Arc::clone(&peers);
-                let total_c = Arc::clone(&total);
-                let btx_c = Arc::clone(&btx);
-                let brx_c = Arc::clone(&brx);
-                tokio::spawn(async move {
-                    let Ok((tx_key, rx_key)) = server_handshake(&mut tunnel, &secret, proto).await else {
-                        return;
-                    };
-                    total_c.fetch_add(1, Ordering::Relaxed);
-                    peers_c.fetch_add(1, Ordering::Relaxed);
-                    struct PeerGuard(Arc<AtomicUsize>);
-                    impl Drop for PeerGuard {
-                        fn drop(&mut self) {
-                            self.0.fetch_sub(1, Ordering::Relaxed);
-                        }
-                    }
-                    let _pg = PeerGuard(peers_c);
+        let mut tunnel = tokio::select! {
+            _ = wait_room_stop(&mut stop_rx) => break,
+            res = listener.accept() => match res {
+                Ok((s, _peer)) => s,
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    continue;
+                }
+            },
+        };
+        let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
+            continue;
+        };
+        let _ = tunnel.set_nodelay(true);
+        let seen = Arc::clone(&seen_nonces);
+        let peers_c = Arc::clone(&peers);
+        let total_c = Arc::clone(&total);
+        let btx_c = Arc::clone(&btx);
+        let brx_c = Arc::clone(&brx);
+        let mut conn_stop = stop_rx.clone();
+        tokio::spawn(async move {
+            let _slot = slot;
+            let session = async move {
+                let Ok((tx_key, rx_key)) =
+                    server_handshake(&mut tunnel, &secret, proto, &seen).await
+                else {
+                    return;
+                };
+                total_c.fetch_add(1, Ordering::Relaxed);
+                let _pg = PeerGuard::new(&peers_c);
 
-                    match proto {
-                        LanProto::Tcp => {
-                            let Ok(game) = TcpStream::connect((Ipv4Addr::LOCALHOST, game_port)).await else {
-                                return;
-                            };
-                            let _ = game.set_nodelay(true);
-                            bridge_tcp_encrypted(game, tunnel, tx_key, rx_key, btx_c, brx_c).await;
-                        }
-                        LanProto::Udp => {
-                            let Ok(udp) = UdpSocket::bind("127.0.0.1:0").await else {
-                                return;
-                            };
-                            if udp.connect((Ipv4Addr::LOCALHOST, game_port)).await.is_err() {
-                                return;
-                            }
-                            bridge_udp_encrypted(udp, tunnel, tx_key, rx_key, btx_c, brx_c).await;
-                        }
+                match proto {
+                    LanProto::Tcp => {
+                        let Ok(game) =
+                            TcpStream::connect((Ipv4Addr::LOCALHOST, game_port)).await
+                        else {
+                            return;
+                        };
+                        let _ = game.set_nodelay(true);
+                        bridge_tcp_encrypted(game, tunnel, tx_key, rx_key, btx_c, brx_c).await;
                     }
-                });
+                    LanProto::Udp => {
+                        let Ok(udp) = UdpSocket::bind("127.0.0.1:0").await else {
+                            return;
+                        };
+                        if udp.connect((Ipv4Addr::LOCALHOST, game_port)).await.is_err() {
+                            return;
+                        }
+                        bridge_udp_encrypted(udp, tunnel, tx_key, rx_key, btx_c, brx_c).await;
+                    }
+                }
+            };
+            tokio::select! {
+                _ = wait_room_stop(&mut conn_stop) => {}
+                _ = session => {}
             }
-        }
+        });
     }
 }
 
@@ -660,43 +718,55 @@ async fn guest_tcp_loop(
     brx: Arc<AtomicU64>,
     mut stop_rx: watch::Receiver<bool>,
 ) {
+    let slots = Arc::new(tokio::sync::Semaphore::new(MAX_ROOM_CONNECTIONS));
     loop {
-        tokio::select! {
-            _ = stop_rx.changed() => {
-                if *stop_rx.borrow() { break; }
+        let game = tokio::select! {
+            _ = wait_room_stop(&mut stop_rx) => break,
+            res = listener.accept() => match res {
+                Ok((s, _)) => s,
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    continue;
+                }
+            },
+        };
+        let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
+            continue;
+        };
+        let _ = game.set_nodelay(true);
+        let rhost = remote_host.clone();
+        let peers_c = Arc::clone(&peers);
+        let total_c = Arc::clone(&total);
+        let btx_c = Arc::clone(&btx);
+        let brx_c = Arc::clone(&brx);
+        let mut conn_stop = stop_rx.clone();
+        tokio::spawn(async move {
+            let _slot = slot;
+            let session = async move {
+                let Ok(mut tunnel) = crate::net_protect::connect_protected_host(
+                    &rhost,
+                    remote_port,
+                    Duration::from_secs(6),
+                )
+                .await
+                else {
+                    return;
+                };
+                let _ = tunnel.set_nodelay(true);
+                let Ok((tx_key, rx_key)) =
+                    client_handshake(&mut tunnel, &secret, LanProto::Tcp).await
+                else {
+                    return;
+                };
+                total_c.fetch_add(1, Ordering::Relaxed);
+                let _pg = PeerGuard::new(&peers_c);
+                bridge_tcp_encrypted(game, tunnel, tx_key, rx_key, btx_c, brx_c).await;
+            };
+            tokio::select! {
+                _ = wait_room_stop(&mut conn_stop) => {}
+                _ = session => {}
             }
-            res = listener.accept() => {
-                let Ok((game, _)) = res else { continue };
-                let _ = game.set_nodelay(true);
-                let rhost = remote_host.clone();
-                let peers_c = Arc::clone(&peers);
-                let total_c = Arc::clone(&total);
-                let btx_c = Arc::clone(&btx);
-                let brx_c = Arc::clone(&brx);
-                tokio::spawn(async move {
-                    let Ok(Ok(mut tunnel)) = tokio::time::timeout(
-                        Duration::from_secs(6),
-                        TcpStream::connect((rhost.as_str(), remote_port)),
-                    ).await else {
-                        return;
-                    };
-                    let _ = tunnel.set_nodelay(true);
-                    let Ok((tx_key, rx_key)) = client_handshake(&mut tunnel, &secret, LanProto::Tcp).await else {
-                        return;
-                    };
-                    total_c.fetch_add(1, Ordering::Relaxed);
-                    peers_c.fetch_add(1, Ordering::Relaxed);
-                    struct PeerGuard(Arc<AtomicUsize>);
-                    impl Drop for PeerGuard {
-                        fn drop(&mut self) {
-                            self.0.fetch_sub(1, Ordering::Relaxed);
-                        }
-                    }
-                    let _pg = PeerGuard(peers_c);
-                    bridge_tcp_encrypted(game, tunnel, tx_key, rx_key, btx_c, brx_c).await;
-                });
-            }
-        }
+        });
     }
 }
 
@@ -712,76 +782,88 @@ async fn guest_udp_loop(
     brx: Arc<AtomicU64>,
     mut stop_rx: watch::Receiver<bool>,
 ) {
-    let mut buf = vec![0u8; 16384];
-    loop {
-        // Wait for first local game UDP packet to establish the encrypted tunnel
-        let (first_len, client_addr) = tokio::select! {
-            _ = stop_rx.changed() => {
-                if *stop_rx.borrow() { return; }
-                continue;
-            }
-            res = local_sock.recv_from(&mut buf) => {
-                match res {
-                    Ok(v) => v,
-                    Err(_) => continue,
+    let session = async move {
+        let mut buf = vec![0u8; MAX_FRAME_LEN];
+        loop {
+            // Wait for first local game UDP packet to establish the encrypted tunnel
+            let (first_len, client_addr) = match local_sock.recv_from(&mut buf).await {
+                Ok(v) => v,
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    continue;
                 }
-            }
-        };
-        let Ok(Ok(mut tunnel)) = tokio::time::timeout(
-            Duration::from_secs(6),
-            TcpStream::connect((remote_host.as_str(), remote_port)),
-        )
-        .await
-        else {
-            continue;
-        };
-        let _ = tunnel.set_nodelay(true);
-        let Ok((tx_key, rx_key)) = client_handshake(&mut tunnel, &secret, LanProto::Udp).await
-        else {
-            continue;
-        };
-        total.fetch_add(1, Ordering::Relaxed);
-        peers.fetch_add(1, Ordering::Relaxed);
-        let (mut t_r, mut t_w) = tunnel.into_split();
-        let mut tx_seq = 0u64;
-        let mut rx_seq = 0u64;
-        if write_encrypted_frame(&mut t_w, &tx_key, &mut tx_seq, &buf[..first_len])
+            };
+            let Ok(mut tunnel) = crate::net_protect::connect_protected_host(
+                &remote_host,
+                remote_port,
+                Duration::from_secs(6),
+            )
             .await
-            .is_ok()
-        {
-            btx.fetch_add(first_len as u64, Ordering::Relaxed);
-            let mut active_client = client_addr;
-            loop {
-                tokio::select! {
-                    _ = stop_rx.changed() => {
-                        if *stop_rx.borrow() { break; }
+            else {
+                continue;
+            };
+            let _ = tunnel.set_nodelay(true);
+            let Ok((tx_key, rx_key)) =
+                client_handshake(&mut tunnel, &secret, LanProto::Udp).await
+            else {
+                continue;
+            };
+            total.fetch_add(1, Ordering::Relaxed);
+            let _pg = PeerGuard::new(&peers);
+            let (mut t_r, mut t_w) = tunnel.into_split();
+            let active_client = Mutex::new(client_addr);
+
+            // Each direction owns its half: a frame is never abandoned midway, so the
+            // stream position and the AEAD sequence numbers stay in step.
+            let send = async {
+                let mut seq = 0u64;
+                let mut n = first_len;
+                loop {
+                    if write_encrypted_frame(&mut t_w, &tx_key, &mut seq, &buf[..n])
+                        .await
+                        .is_err()
+                    {
+                        break;
                     }
-                    res = local_sock.recv_from(&mut buf) => {
-                        match res {
+                    btx.fetch_add(n as u64, Ordering::Relaxed);
+                    n = loop {
+                        match local_sock.recv_from(&mut buf).await {
                             Ok((n, src)) => {
-                                active_client = src;
-                                if write_encrypted_frame(&mut t_w, &tx_key, &mut tx_seq, &buf[..n]).await.is_err() {
-                                    break;
-                                }
-                                btx.fetch_add(n as u64, Ordering::Relaxed);
+                                *active_client.lock().unwrap_or_else(|e| e.into_inner()) = src;
+                                break n;
                             }
-                            Err(_) => break,
+                            Err(e) if is_transient_udp_error(&e) => continue,
+                            Err(_) => return,
                         }
-                    }
-                    res = read_encrypted_frame(&mut t_r, &rx_key, &mut rx_seq) => {
-                        match res {
-                            Ok(pkt) => {
-                                brx.fetch_add(pkt.len() as u64, Ordering::Relaxed);
-                                let _ = local_sock.send_to(&pkt, active_client).await;
-                            }
-                            Err(_) => break,
-                        }
-                    }
+                    };
                 }
+            };
+            let recv = async {
+                let mut seq = 0u64;
+                while let Ok(pkt) = read_encrypted_frame(&mut t_r, &rx_key, &mut seq).await {
+                    brx.fetch_add(pkt.len() as u64, Ordering::Relaxed);
+                    let dst = *active_client.lock().unwrap_or_else(|e| e.into_inner());
+                    let _ = local_sock.send_to(&pkt, dst).await;
+                }
+            };
+            tokio::select! {
+                _ = send => {}
+                _ = recv => {}
             }
         }
-        peers.fetch_sub(1, Ordering::Relaxed);
+    };
+    tokio::select! {
+        _ = wait_room_stop(&mut stop_rx) => {}
+        _ = session => {}
     }
+}
+
+/// An ICMP "port unreachable" only means that the game is not listening yet.
+fn is_transient_udp_error(e: &io::Error) -> bool {
+    matches!(
+        e.kind(),
+        io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionRefused
+    )
 }
 
 async fn bridge_tcp_encrypted(
@@ -843,34 +925,39 @@ async fn bridge_udp_encrypted(
     brx: Arc<AtomicU64>,
 ) {
     let (mut t_r, mut t_w) = tunnel.into_split();
-    let mut tx_seq = 0u64;
-    let mut rx_seq = 0u64;
-    let mut ubuf = vec![0u8; 16384];
-    loop {
-        tokio::select! {
-            res = udp.recv(&mut ubuf) => {
-                match res {
-                    Ok(n) => {
-                        if write_encrypted_frame(&mut t_w, &tx_key, &mut tx_seq, &ubuf[..n]).await.is_err() {
-                            break;
-                        }
-                        btx.fetch_add(n as u64, Ordering::Relaxed);
+    let send = async {
+        let mut ubuf = vec![0u8; MAX_FRAME_LEN];
+        let mut seq = 0u64;
+        loop {
+            match udp.recv(&mut ubuf).await {
+                Ok(n) => {
+                    if write_encrypted_frame(&mut t_w, &tx_key, &mut seq, &ubuf[..n])
+                        .await
+                        .is_err()
+                    {
+                        break;
                     }
-                    Err(_) => break,
+                    btx.fetch_add(n as u64, Ordering::Relaxed);
                 }
+                Err(e) if is_transient_udp_error(&e) => continue,
+                Err(_) => break,
             }
-            res = read_encrypted_frame(&mut t_r, &rx_key, &mut rx_seq) => {
-                match res {
-                    Ok(pkt) => {
-                        brx.fetch_add(pkt.len() as u64, Ordering::Relaxed);
-                        if udp.send(&pkt).await.is_err() {
-                            break;
-                        }
-                    }
-                    Err(_) => break,
+        }
+    };
+    let recv = async {
+        let mut seq = 0u64;
+        while let Ok(pkt) = read_encrypted_frame(&mut t_r, &rx_key, &mut seq).await {
+            brx.fetch_add(pkt.len() as u64, Ordering::Relaxed);
+            if let Err(e) = udp.send(&pkt).await {
+                if !is_transient_udp_error(&e) {
+                    break;
                 }
             }
         }
+    };
+    tokio::select! {
+        _ = send => {}
+        _ = recv => {}
     }
 }
 
@@ -908,7 +995,7 @@ async fn discover_public_ipv4(doh: &Arc<DohClient>) -> Option<Ipv4Addr> {
         let Some(ip) = doh.resolve_a(host, false).await.first().copied() else {
             continue;
         };
-        let Ok(sock) = UdpSocket::bind("0.0.0.0:0").await else {
+        let Ok(sock) = crate::net_protect::bind_protected_udp("0.0.0.0:0").await else {
             continue;
         };
         if sock.send_to(&pkt, SocketAddr::new(IpAddr::V4(ip), port)).await.is_err() {
@@ -979,6 +1066,7 @@ async fn upnp_add_port_mapping(
     );
     let client = reqwest::Client::builder()
         .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(3))
         .build()
         .map_err(|e| e.to_string())?;
@@ -1013,6 +1101,7 @@ async fn upnp_delete_port_mapping(lease: &UpnpLease) -> Result<(), String> {
     );
     let client = reqwest::Client::builder()
         .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(2))
         .build()
         .map_err(|e| e.to_string())?;
@@ -1026,6 +1115,23 @@ async fn upnp_delete_port_mapping(lease: &UpnpLease) -> Result<(), String> {
     Ok(())
 }
 
+/// Accepts a UPnP URL only when it is plain HTTP on the very LAN host that answered.
+/// Otherwise any device on the network could make Sieve send requests elsewhere.
+fn trusted_igd_url(raw: &str, responder: IpAddr) -> Option<reqwest::Url> {
+    let IpAddr::V4(ip) = responder else {
+        return None;
+    };
+    if !(ip.is_private() || ip.is_link_local()) {
+        return None;
+    }
+    let url = reqwest::Url::parse(raw).ok()?;
+    (url.scheme() == "http"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str() == Some(ip.to_string().as_str()))
+    .then_some(url)
+}
+
 async fn discover_upnp_igd() -> Result<(String, String), String> {
     let sock = UdpSocket::bind("0.0.0.0:0")
         .await
@@ -1035,14 +1141,18 @@ async fn discover_upnp_igd() -> Result<(String, String), String> {
         .send_to(msearch.as_bytes(), "239.255.255.250:1900")
         .await;
     let mut buf = [0u8; 2048];
-    let location = tokio::time::timeout(Duration::from_millis(1600), async {
+    let (location, router_ip) = tokio::time::timeout(Duration::from_millis(1600), async {
         loop {
-            let (n, _) = sock.recv_from(&mut buf).await.ok()?;
+            let (n, from) = sock.recv_from(&mut buf).await.ok()?;
             let text = String::from_utf8_lossy(&buf[..n]);
             for line in text.lines() {
                 if let Some((k, v)) = line.split_once(':') {
                     if k.trim().eq_ignore_ascii_case("LOCATION") {
-                        return Some(v.trim().to_string());
+                        // `split_once` leaves the full URL in `v`; only the responder itself,
+                        // on the local network, may tell us where its description lives.
+                        if let Some(url) = trusted_igd_url(v.trim(), from.ip()) {
+                            return Some((url, from.ip()));
+                        }
                     }
                 }
             }
@@ -1055,17 +1165,27 @@ async fn discover_upnp_igd() -> Result<(String, String), String> {
 
     let client = reqwest::Client::builder()
         .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(2))
         .build()
         .map_err(|e| e.to_string())?;
-    let xml = client
-        .get(&location)
+    let mut resp = client
+        .get(location.clone())
         .send()
         .await
-        .map_err(|_| "UPnP açıklaması okunamadı".to_string())?
-        .text()
+        .map_err(|_| "UPnP açıklaması okunamadı".to_string())?;
+    let mut raw = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|_| "UPnP XML okunamadı".to_string())?;
+        .map_err(|_| "UPnP XML okunamadı".to_string())?
+    {
+        if raw.len() + chunk.len() > MAX_UPNP_XML_BYTES {
+            return Err("UPnP açıklaması çok büyük".into());
+        }
+        raw.extend_from_slice(&chunk);
+    }
+    let xml = String::from_utf8_lossy(&raw);
 
     let service_types = [
         "urn:schemas-upnp-org:service:WANIPConnection:1",
@@ -1079,8 +1199,9 @@ async fn discover_upnp_igd() -> Result<(String, String), String> {
                 let after = &tail[c_start + "<controlURL>".len()..];
                 if let Some(c_end) = after.find("</controlURL>") {
                     let ctrl_path = after[..c_end].trim();
-                    let base = reqwest::Url::parse(&location).map_err(|e| e.to_string())?;
-                    let full = base.join(ctrl_path).map_err(|e| e.to_string())?;
+                    let full = location.join(ctrl_path).map_err(|e| e.to_string())?;
+                    let full = trusted_igd_url(full.as_str(), router_ip)
+                        .ok_or("UPnP kontrol adresi modeme ait değil")?;
                     return Ok((full.to_string(), st.to_string()));
                 }
             }
@@ -1176,5 +1297,107 @@ mod tests {
         assert_eq!(&reply, b"WELCOME-LAN");
 
         let _ = stop_tx.send(true);
+    }
+
+    #[test]
+    fn upnp_urls_must_belong_to_the_responding_router() {
+        let router: IpAddr = "192.168.1.1".parse().unwrap();
+        assert!(trusted_igd_url("http://192.168.1.1:5000/rootDesc.xml", router).is_some());
+        assert!(trusted_igd_url("http://127.0.0.1:8080/", router).is_none());
+        assert!(trusted_igd_url("http://192.168.1.2/desc.xml", router).is_none());
+        assert!(trusted_igd_url("https://192.168.1.1/desc.xml", router).is_none());
+        assert!(trusted_igd_url("http://a@192.168.1.1/desc.xml", router).is_none());
+        assert!(trusted_igd_url("http://8.8.8.8/desc.xml", "8.8.8.8".parse().unwrap()).is_none());
+    }
+
+    #[tokio::test]
+    async fn stopping_a_room_ends_open_sessions_and_replays_are_rejected() {
+        let game_srv = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let game_port = game_srv.local_addr().unwrap().port();
+        let tunnel_srv = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let tunnel_port = tunnel_srv.local_addr().unwrap().port();
+        let secret = [5u8; 32];
+        let (stop_tx, stop_rx) = watch::channel(false);
+        let c = RoomCounters::default();
+        let host = tokio::spawn(host_accept_loop(
+            tunnel_srv,
+            secret,
+            game_port,
+            LanProto::Tcp,
+            c.active_peers.clone(),
+            c.total_connections.clone(),
+            c.bytes_tx.clone(),
+            c.bytes_rx.clone(),
+            stop_rx,
+        ));
+
+        let nonce = [9u8; 16];
+        let mut hello = MAGIC.to_vec();
+        hello.push(PROTO_TCP);
+        hello.extend_from_slice(&nonce);
+        hello.extend_from_slice(&compute_handshake_mac(&secret, &nonce, PROTO_TCP));
+        let mut first = TcpStream::connect(("127.0.0.1", tunnel_port)).await.unwrap();
+        first.write_all(&hello).await.unwrap();
+        let mut ack = [0u8; 4];
+        first.read_exact(&mut ack).await.unwrap();
+        assert_eq!(&ack, b"OKAY");
+        let _game_side = game_srv.accept().await.unwrap();
+        assert_eq!(c.active_peers.load(Ordering::Relaxed), 1);
+
+        let mut replay = TcpStream::connect(("127.0.0.1", tunnel_port)).await.unwrap();
+        replay.write_all(&hello).await.unwrap();
+        assert!(replay.read_exact(&mut ack).await.is_err());
+
+        stop_tx.send(true).unwrap();
+        tokio::time::timeout(Duration::from_secs(2), host).await.unwrap().unwrap();
+        let closed = tokio::time::timeout(Duration::from_secs(2), first.read(&mut ack)).await;
+        assert!(matches!(closed, Ok(Ok(0)) | Ok(Err(_))));
+        assert_eq!(c.active_peers.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn encrypted_udp_room_survives_two_way_traffic() {
+        let game = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let game_port = game.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 4096];
+            while let Ok((n, src)) = game.recv_from(&mut buf).await {
+                let _ = game.send_to(&buf[..n], src).await;
+            }
+        });
+        let tunnel_srv = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let tunnel_port = tunnel_srv.local_addr().unwrap().port();
+        let guest = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let guest_port = guest.local_addr().unwrap().port();
+        // A dropped sender counts as "stop", so keep it alive for the whole test.
+        let (_stop_tx, stop_rx) = watch::channel(false);
+        let (h, g) = (RoomCounters::default(), RoomCounters::default());
+        tokio::spawn(host_accept_loop(
+            tunnel_srv, [3u8; 32], game_port, LanProto::Udp,
+            h.active_peers.clone(), h.total_connections.clone(),
+            h.bytes_tx.clone(), h.bytes_rx.clone(), stop_rx.clone(),
+        ));
+        tokio::spawn(guest_udp_loop(
+            guest, "127.0.0.1".into(), tunnel_port, [3u8; 32],
+            g.active_peers.clone(), g.total_connections.clone(),
+            g.bytes_tx.clone(), g.bytes_rx.clone(), stop_rx,
+        ));
+        let player = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        player.connect(("127.0.0.1", guest_port)).await.unwrap();
+        let mut buf = vec![0u8; 4096];
+        for i in 0..200u32 {
+            let mut pkt = vec![i as u8; 1200];
+            pkt[..4].copy_from_slice(&i.to_be_bytes());
+            player.send(&pkt).await.unwrap();
+            player.send(&pkt).await.unwrap();
+            for _ in 0..2 {
+                let n = tokio::time::timeout(Duration::from_secs(5), player.recv(&mut buf))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(&buf[..n], &pkt[..]);
+            }
+        }
+        assert_eq!(h.total_connections.load(Ordering::Relaxed), 1);
     }
 }

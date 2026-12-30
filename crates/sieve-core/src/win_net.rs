@@ -1106,13 +1106,16 @@ fn restore_system_pac_locked() -> bool {
     let mut remaining = HashMap::new();
     for (label, entry) in &backup.entries {
         if let Some(key) = open_user_internet_settings_key(label) {
-            match &entry.auto_config_url {
-                Some(prev) if !prev.contains("/sieve.pac") => {
-                    let _ = key.set_value("AutoConfigURL", prev);
-                }
-                _ => {
-                    let _ = key.delete_value("AutoConfigURL");
-                }
+            let result = match &entry.auto_config_url {
+                Some(prev) if !prev.contains("/sieve.pac") => key.set_value("AutoConfigURL", prev),
+                _ => match key.delete_value("AutoConfigURL") {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    other => other,
+                },
+            };
+            if let Err(e) = result {
+                log_line(format!("PAC ayarı geri yüklenemedi, yedek saklandı: {e}"));
+                remaining.insert(label.clone(), entry.clone());
             }
         } else {
             // Keep unloaded user SID in backup so we restore it once they log back in!
@@ -1121,7 +1124,9 @@ fn restore_system_pac_locked() -> bool {
     }
     backup.entries = remaining;
     backup.active = !backup.entries.is_empty();
-    let _ = save_proxy_backup(&backup);
+    if let Err(e) = save_proxy_backup(&backup) {
+        log_line(format!("PAC yedeği güncellenemedi: {e}"));
+    }
     notify_internet_settings_changed();
     if !backup.active {
         log_line("Sistem PAC ayarı eski haline getirildi.");

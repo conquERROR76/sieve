@@ -47,17 +47,34 @@ fn switch(path: &Path, enable: bool) -> io::Result<()> {
             "DNS backup exists. Run --restore-dns first",
         ));
     }
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o644)
-        .open(&staged)?;
-    f.write_all(LOCAL.as_bytes())?;
-    use std::os::unix::fs::PermissionsExt;
-    f.set_permissions(fs::Permissions::from_mode(0o644))?;
-    f.sync_all()?;
-    fs::hard_link(path, &backup)?;
-    fs::rename(staged, path)
+    // Left over from an interrupted run. It is ours and never the live file.
+    match fs::remove_file(&staged) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut linked = false;
+    let result = (|| {
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o644)
+            .open(&staged)?;
+        f.write_all(LOCAL.as_bytes())?;
+        use std::os::unix::fs::PermissionsExt;
+        f.set_permissions(fs::Permissions::from_mode(0o644))?;
+        f.sync_all()?;
+        fs::hard_link(path, &backup)?;
+        linked = true;
+        fs::rename(&staged, path)
+    })();
+    if result.is_err() {
+        // `path` is untouched here, so a retry must not find our half-finished files.
+        let _ = fs::remove_file(&staged);
+        if linked {
+            let _ = fs::remove_file(&backup);
+        }
+    }
+    result
 }
 pub fn dns(enable: bool) -> Result<(), String> {
     if !root() {

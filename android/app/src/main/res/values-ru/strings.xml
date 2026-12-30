@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Sieve NetTools</string>
-    <string name="shortcut_toggle_short">Подкл. / Стоп</string>
-    <string name="shortcut_toggle_long">Включить или выключить защиту Sieve</string>
+    <string name="shortcut_toggle_short">Подключить</string>
+    <string name="shortcut_toggle_long">Включить защиту Sieve</string>
     <string name="shortcut_scan_short">Диагностика</string>
     <string name="shortcut_scan_long">Быстрая проверка сети за 3 сек</string>
     <string name="widget_label">Быстрое управление Sieve</string>

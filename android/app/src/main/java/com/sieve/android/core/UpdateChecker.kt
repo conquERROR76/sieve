@@ -312,6 +312,8 @@ object UpdateChecker {
         return try {
             val url = URL(trimmed)
             if (!url.protocol.equals("https", ignoreCase = true)) return false
+            if (url.userInfo != null || (url.port != -1 && url.port != 443)) return false
+            if (url.path.split('/').any { it == ".." || it.equals("%2e%2e", ignoreCase = true) }) return false
             val host = url.host?.lowercase().orEmpty()
             if (isInitialRequest) {
                 trimmed.startsWith("${GITHUB_REPO_PREFIX}releases/download/", ignoreCase = false)
@@ -336,6 +338,8 @@ object UpdateChecker {
         }
     }
 
+    fun updatesDir(context: Context): File = File(context.cacheDir, "updates").apply { mkdirs() }
+
     fun downloadApkUpdate(
         context: Context,
         result: UpdateCheckResult,
@@ -355,16 +359,17 @@ object UpdateChecker {
             )
         }
 
-        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val updatesDir = updatesDir(context)
         val safeName = sanitizeApkFileName(
             result.apkFileName ?: "Sieve-NetTools-v${result.latestVersion ?: "update"}.apk"
         )
-        val tmpFile = File(updatesDir, "$safeName.tmp")
+        // Own file per attempt: a cancelled download may still be blocked in read().
+        updatesDir.listFiles()?.forEach { if (it.name.endsWith(".tmp")) it.delete() }
+        val tmpFile = File(updatesDir, "$safeName.${System.nanoTime()}.tmp")
         val finalFile = File(updatesDir, safeName)
 
         var conn: HttpsURLConnection? = null
         try {
-            if (tmpFile.exists()) tmpFile.delete()
             conn = openHttpsWithRedirects(apkUrl, accept = "application/octet-stream")
                 ?: return ApkDownloadResult.Error(
                     lang.pick(
@@ -452,11 +457,11 @@ object UpdateChecker {
                 )
             }
 
-            // Optional SHA-256 verification if release provides .apk.sha256
+            // Mandatory when the release publishes .apk.sha256: an unreadable checksum is a failure.
             val shaUrl = result.apkSha256Url
-            if (!shaUrl.isNullOrBlank() && isAllowedApkDownloadUrl(shaUrl, isInitialRequest = true)) {
+            if (!shaUrl.isNullOrBlank()) {
                 val expectedSha = fetchExpectedSha256(shaUrl)
-                if (expectedSha != null) {
+                run {
                     val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
                     if (!actualSha.equals(expectedSha, ignoreCase = true)) {
                         runCatching { tmpFile.delete() }
@@ -470,6 +475,11 @@ object UpdateChecker {
                         )
                     }
                 }
+            }
+
+            if (isCancelled()) {
+                runCatching { tmpFile.delete() }
+                return ApkDownloadResult.Cancelled
             }
 
             // Clean old cached APKs before moving the new one into place
@@ -512,7 +522,16 @@ object UpdateChecker {
         var conn: HttpsURLConnection? = null
         return try {
             conn = openHttpsWithRedirects(shaUrl, accept = "text/plain") ?: return null
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val text = conn.inputStream.use { input ->
+                val buf = ByteArray(1024)
+                var len = 0
+                while (len < buf.size) {
+                    val n = input.read(buf, len, buf.size - len)
+                    if (n < 0) break
+                    len += n
+                }
+                String(buf, 0, len, Charsets.UTF_8)
+            }
             val token = text.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
             if (token.length == 64 && token.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
                 token.lowercase()

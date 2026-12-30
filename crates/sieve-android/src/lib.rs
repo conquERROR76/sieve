@@ -14,9 +14,9 @@ use tokio::runtime::Runtime;
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static ENGINE: OnceLock<Arc<AndroidEngine>> = OnceLock::new();
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
-static VPN_SERVICE_REF: OnceLock<Mutex<Option<(JavaVM, GlobalRef)>>> = OnceLock::new();
+static VPN_SERVICE_REF: OnceLock<Mutex<Option<Arc<(JavaVM, GlobalRef)>>>> = OnceLock::new();
 
-fn vpn_service_slot() -> &'static Mutex<Option<(JavaVM, GlobalRef)>> {
+fn vpn_service_slot() -> &'static Mutex<Option<Arc<(JavaVM, GlobalRef)>>> {
     VPN_SERVICE_REF.get_or_init(|| Mutex::new(None))
 }
 
@@ -24,10 +24,15 @@ fn android_protect_fd(fd: i32) -> bool {
     if fd < 0 {
         return false;
     }
-    let guard = vpn_service_slot().lock().unwrap_or_else(|e| e.into_inner());
-    let Some((ref vm, ref service_ref)) = *guard else {
+    // Clone the handle so the lock is not held during the Binder call below.
+    let service = vpn_service_slot()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let Some(service) = service else {
         return true;
     };
+    let (vm, service_ref) = &*service;
     let Ok(mut env) = vm.attach_current_thread_as_daemon() else {
         return false;
     };
@@ -78,10 +83,21 @@ fn jstr_to_string(env: &mut JNIEnv, s: JString) -> String {
 }
 
 fn to_jstring(env: &JNIEnv, val: &str) -> jstring {
+    // On failure a Java exception is pending; no further JNI call is allowed then.
     env.new_string(val)
-        .or_else(|_| env.new_string(""))
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
+}
+
+/// Keeps a Rust panic from crossing the JNI boundary, which would abort the whole app.
+fn guarded<T>(name: &str, fallback: impl FnOnce() -> T, body: impl FnOnce() -> T) -> T {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
+        Ok(v) => v,
+        Err(_) => {
+            log::error!("panic caught in {name}");
+            fallback()
+        }
+    }
 }
 
 #[no_mangle]
@@ -89,7 +105,9 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeEnableField
     _env: JNIEnv,
     _class: JClass,
 ) {
-    field_events::enable();
+    guarded("nativeEnableFieldEvents", || (), move || {
+        field_events::enable();
+    })
 }
 
 #[no_mangle]
@@ -98,7 +116,9 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeSetFieldEve
     _class: JClass,
     enabled: jboolean,
 ) {
-    field_events::set_enabled(enabled != 0);
+    guarded("nativeSetFieldEventsEnabled", || (), move || {
+        field_events::set_enabled(enabled != 0);
+    })
 }
 
 #[no_mangle]
@@ -106,7 +126,11 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeDrainFieldE
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    to_jstring(&env, &field_events::drain())
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeDrainFieldEvents", || to_jstring(&fallback_env, "{}"), move || {
+        to_jstring(&env, &field_events::drain())
+    })
 }
 
 #[no_mangle]
@@ -115,16 +139,18 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeSetVpnServi
     _class: JClass,
     service: JObject,
 ) {
-    let mut slot = vpn_service_slot().lock().unwrap_or_else(|e| e.into_inner());
-    if service.is_null() {
-        *slot = None;
-        sieve_core::net_protect::set_socket_protector(None);
-        return;
-    }
-    if let (Ok(vm), Ok(global_ref)) = (env.get_java_vm(), env.new_global_ref(service)) {
-        *slot = Some((vm, global_ref));
-        sieve_core::net_protect::set_socket_protector(Some(android_protect_fd));
-    }
+    guarded("nativeSetVpnService", || (), move || {
+        let mut slot = vpn_service_slot().lock().unwrap_or_else(|e| e.into_inner());
+        if service.is_null() {
+            *slot = None;
+            sieve_core::net_protect::set_socket_protector(None);
+            return;
+        }
+        if let (Ok(vm), Ok(global_ref)) = (env.get_java_vm(), env.new_global_ref(service)) {
+            *slot = Some(Arc::new((vm, global_ref)));
+            sieve_core::net_protect::set_socket_protector(Some(android_protect_fd));
+        }
+    })
 }
 
 #[no_mangle]
@@ -133,22 +159,24 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeInit(
     _class: JClass,
     data_dir: JString,
 ) {
-    android_logger::init_once(
-        android_logger::Config::default()
-            .with_max_level(log::LevelFilter::Info)
-            .with_tag("SieveRust"),
-    );
+    guarded("nativeInit", || (), move || {
+        android_logger::init_once(
+            android_logger::Config::default()
+                .with_max_level(log::LevelFilter::Info)
+                .with_tag("SieveRust"),
+        );
 
-    // Never persist plaintext browsing logs on Android storage
-    LogBus::global().set_file_enabled(false);
+        // Never persist plaintext browsing logs on Android storage
+        LogBus::global().set_file_enabled(false);
 
-    let dir = jstr_to_string(&mut env, data_dir);
-    if !dir.is_empty() {
-        let _ = DATA_DIR.set(PathBuf::from(dir));
-    }
-    let _ = runtime();
-    let _ = engine();
-    log_line("[ANDROID] Sieve Rust çekirdeği hazır.");
+        let dir = jstr_to_string(&mut env, data_dir);
+        if !dir.is_empty() {
+            let _ = DATA_DIR.set(PathBuf::from(dir));
+        }
+        let _ = runtime();
+        let _ = engine();
+        log_line("[ANDROID] Sieve Rust çekirdeği hazır.");
+    })
 }
 
 #[no_mangle]
@@ -158,33 +186,35 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeStartVpn(
     tun_fd: jint,
     config_json: JString,
 ) -> jboolean {
-    let cfg_str = jstr_to_string(&mut env, config_json);
-    let eng = Arc::clone(engine());
-    if !cfg_str.trim().is_empty() {
-        match serde_json::from_str::<AndroidConfig>(&cfg_str) {
-            Ok(cfg) => eng.apply_config(cfg),
-            Err(e) => {
-                log_line(format!("[ANDROID] VPN başlatma JSON hatası: {e}"));
-                return JNI_FALSE;
+    guarded("nativeStartVpn", || JNI_FALSE, move || {
+        let cfg_str = jstr_to_string(&mut env, config_json);
+        let eng = Arc::clone(engine());
+        if !cfg_str.trim().is_empty() {
+            match serde_json::from_str::<AndroidConfig>(&cfg_str) {
+                Ok(cfg) => eng.apply_config(cfg),
+                Err(e) => {
+                    log_line(format!("[ANDROID] VPN başlatma JSON hatası: {e}"));
+                    return JNI_FALSE;
+                }
             }
         }
-    }
 
-    #[cfg(unix)]
-    {
-        match tun_engine::start_tun_engine(eng, tun_fd, runtime().handle().clone()) {
-            Ok(()) => JNI_TRUE,
-            Err(e) => {
-                log_line(format!("[ANDROID] VPN başlatma hatası: {e}"));
-                JNI_FALSE
+        #[cfg(unix)]
+        {
+            match tun_engine::start_tun_engine(eng, tun_fd, runtime().handle().clone()) {
+                Ok(()) => JNI_TRUE,
+                Err(e) => {
+                    log_line(format!("[ANDROID] VPN başlatma hatası: {e}"));
+                    JNI_FALSE
+                }
             }
         }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = tun_fd;
-        JNI_FALSE
-    }
+        #[cfg(not(unix))]
+        {
+            let _ = tun_fd;
+            JNI_FALSE
+        }
+    })
 }
 
 #[no_mangle]
@@ -192,7 +222,9 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeStopVpn(
     _env: JNIEnv,
     _class: JClass,
 ) {
-    engine().stop();
+    guarded("nativeStopVpn", || (), move || {
+        engine().stop();
+    })
 }
 
 #[no_mangle]
@@ -201,19 +233,21 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeUpdateConfi
     _class: JClass,
     config_json: JString,
 ) -> jboolean {
-    let cfg_str = jstr_to_string(&mut env, config_json);
-    match serde_json::from_str::<AndroidConfig>(&cfg_str) {
-        Ok(cfg) => {
-            let eng = engine();
-            eng.apply_config(cfg);
-            eng.sync_hotspot_proxy(runtime().handle());
-            JNI_TRUE
+    guarded("nativeUpdateConfig", || JNI_FALSE, move || {
+        let cfg_str = jstr_to_string(&mut env, config_json);
+        match serde_json::from_str::<AndroidConfig>(&cfg_str) {
+            Ok(cfg) => {
+                let eng = engine();
+                eng.apply_config(cfg);
+                eng.sync_hotspot_proxy(runtime().handle());
+                JNI_TRUE
+            }
+            Err(e) => {
+                log_line(format!("[ANDROID] Geçersiz yapılandırma JSON: {e}"));
+                JNI_FALSE
+            }
         }
-        Err(e) => {
-            log_line(format!("[ANDROID] Geçersiz yapılandırma JSON: {e}"));
-            JNI_FALSE
-        }
-    }
+    })
 }
 
 #[no_mangle]
@@ -221,7 +255,9 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeOnNetworkCh
     _env: JNIEnv,
     _class: JClass,
 ) {
-    engine().on_network_changed();
+    guarded("nativeOnNetworkChanged", || (), move || {
+        engine().on_network_changed();
+    })
 }
 
 #[no_mangle]
@@ -229,9 +265,13 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeGetStatusJs
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    let status = engine().status();
-    let json = serde_json::to_string(&status).unwrap_or_else(|_| "{}".into());
-    to_jstring(&env, &json)
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeGetStatusJson", || to_jstring(&fallback_env, "{}"), move || {
+        let status = engine().status();
+        let json = serde_json::to_string(&status).unwrap_or_else(|_| "{}".into());
+        to_jstring(&env, &json)
+    })
 }
 
 #[no_mangle]
@@ -239,9 +279,13 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeGetCompactS
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    let stats = engine().compact_stats();
-    let json = serde_json::to_string(&stats).unwrap_or_else(|_| "{}".into());
-    to_jstring(&env, &json)
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeGetCompactStatsJson", || to_jstring(&fallback_env, "{}"), move || {
+        let stats = engine().compact_stats();
+        let json = serde_json::to_string(&stats).unwrap_or_else(|_| "{}".into());
+        to_jstring(&env, &json)
+    })
 }
 
 #[no_mangle]
@@ -249,10 +293,14 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeRunHealthSc
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    let eng = Arc::clone(engine());
-    let result = runtime().block_on(async move { eng.run_health_scan().await });
-    let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
-    to_jstring(&env, &json)
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeRunHealthScanJson", || to_jstring(&fallback_env, "{}"), move || {
+        let eng = Arc::clone(engine());
+        let result = runtime().block_on(async move { eng.run_health_scan().await });
+        let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
+        to_jstring(&env, &json)
+    })
 }
 
 #[no_mangle]
@@ -260,10 +308,14 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeAuditWifiSe
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    let eng = Arc::clone(engine());
-    let result = runtime().block_on(async move { eng.audit_wifi_security().await });
-    let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
-    to_jstring(&env, &json)
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeAuditWifiSecurityJson", || to_jstring(&fallback_env, "{}"), move || {
+        let eng = Arc::clone(engine());
+        let result = runtime().block_on(async move { eng.audit_wifi_security().await });
+        let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
+        to_jstring(&env, &json)
+    })
 }
 
 #[no_mangle]
@@ -272,11 +324,15 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeTestUpstrea
     _class: JClass,
     url: JString,
 ) -> jstring {
-    let u = jstr_to_string(&mut env, url);
-    let eng = Arc::clone(engine());
-    let result = runtime().block_on(async move { eng.test_upstream_tunnel(&u).await });
-    let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
-    to_jstring(&env, &json)
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeTestUpstreamTunnelJson", || to_jstring(&fallback_env, "{}"), move || {
+        let u = jstr_to_string(&mut env, url);
+        let eng = Arc::clone(engine());
+        let result = runtime().block_on(async move { eng.test_upstream_tunnel(&u).await });
+        let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
+        to_jstring(&env, &json)
+    })
 }
 
 #[no_mangle]
@@ -285,11 +341,15 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeTestDomainJ
     _class: JClass,
     domain: JString,
 ) -> jstring {
-    let d = jstr_to_string(&mut env, domain);
-    let eng = Arc::clone(engine());
-    let result = runtime().block_on(async move { eng.test_domain(&d).await });
-    let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
-    to_jstring(&env, &json)
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeTestDomainJson", || to_jstring(&fallback_env, "{}"), move || {
+        let d = jstr_to_string(&mut env, domain);
+        let eng = Arc::clone(engine());
+        let result = runtime().block_on(async move { eng.test_domain(&d).await });
+        let json = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
+        to_jstring(&env, &json)
+    })
 }
 
 #[no_mangle]
@@ -297,9 +357,13 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeGetDefaultP
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    let packs = AndroidEngine::default_packs();
-    let json = serde_json::to_string(&packs).unwrap_or_else(|_| "[]".into());
-    to_jstring(&env, &json)
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeGetDefaultPacksJson", || to_jstring(&fallback_env, "[]"), move || {
+        let packs = AndroidEngine::default_packs();
+        let json = serde_json::to_string(&packs).unwrap_or_else(|_| "[]".into());
+        to_jstring(&env, &json)
+    })
 }
 
 #[no_mangle]
@@ -307,7 +371,9 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeClearLogs(
     _env: JNIEnv,
     _class: JClass,
 ) {
-    engine().clear_logs();
+    guarded("nativeClearLogs", || (), move || {
+        engine().clear_logs();
+    })
 }
 
 #[no_mangle]
@@ -316,11 +382,15 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeScanMissing
     _class: JClass,
     window_secs: jint,
 ) -> jstring {
-    let eng = Arc::clone(engine());
-    let secs = window_secs.clamp(10, 120) as u64;
-    let result = runtime().block_on(async move { eng.scan_missing_cdns(secs).await });
-    let json = serde_json::to_string(&result).unwrap_or_else(|_| "[]".into());
-    to_jstring(&env, &json)
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeScanMissingCdnsJson", || to_jstring(&fallback_env, "[]"), move || {
+        let eng = Arc::clone(engine());
+        let secs = window_secs.clamp(10, 120) as u64;
+        let result = runtime().block_on(async move { eng.scan_missing_cdns(secs).await });
+        let json = serde_json::to_string(&result).unwrap_or_else(|_| "[]".into());
+        to_jstring(&env, &json)
+    })
 }
 
 #[no_mangle]
@@ -328,9 +398,13 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeGetStrategi
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    let map = engine().get_learned_strategies();
-    let json = serde_json::to_string(&map).unwrap_or_else(|_| "{}".into());
-    to_jstring(&env, &json)
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeGetStrategiesJson", || to_jstring(&fallback_env, "{}"), move || {
+        let map = engine().get_learned_strategies();
+        let json = serde_json::to_string(&map).unwrap_or_else(|_| "{}".into());
+        to_jstring(&env, &json)
+    })
 }
 
 #[no_mangle]
@@ -339,12 +413,14 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeResetStrate
     _class: JClass,
     domain: JString,
 ) -> jboolean {
-    let d = jstr_to_string(&mut env, domain);
-    if engine().reset_strategy(&d) {
-        JNI_TRUE
-    } else {
-        JNI_FALSE
-    }
+    guarded("nativeResetStrategy", || JNI_FALSE, move || {
+        let d = jstr_to_string(&mut env, domain);
+        if engine().reset_strategy(&d) {
+            JNI_TRUE
+        } else {
+            JNI_FALSE
+        }
+    })
 }
 
 #[no_mangle]
@@ -352,8 +428,10 @@ pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeResetAllStr
     _env: JNIEnv,
     _class: JClass,
 ) -> jboolean {
-    engine().reset_all_strategies();
-    JNI_TRUE
+    guarded("nativeResetAllStrategies", || JNI_FALSE, move || {
+        engine().reset_all_strategies();
+        JNI_TRUE
+    })
 }
 
 use sieve_core::virtual_lan::{LanProto, VirtualLanStatus};
@@ -370,34 +448,50 @@ fn room_result(env: &JNIEnv, result: Result<VirtualLanStatus, String>) -> jstrin
 pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeVlanStatus(
     env: JNIEnv, _: JClass,
 ) -> jstring {
-    room_result(&env, Ok(engine().vlan.status()))
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeVlanStatus", || to_jstring(&fallback_env, "{}"), move || {
+        room_result(&env, Ok(engine().vlan.status()))
+    })
 }
 
 #[no_mangle]
 pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeVlanStartHost(
     mut env: JNIEnv, _: JClass, name: JString, port: jint, udp: jboolean,
 ) -> jstring {
-    let name = jstr_to_string(&mut env, name);
-    let proto = if udp == JNI_TRUE { LanProto::Udp } else { LanProto::Tcp };
-    room_result(&env, runtime().block_on(engine().vlan.start_host(
-        name, u16::try_from(port).unwrap_or_default(), proto, None,
-    )))
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeVlanStartHost", || to_jstring(&fallback_env, "{}"), move || {
+        let name = jstr_to_string(&mut env, name);
+        let proto = if udp == JNI_TRUE { LanProto::Udp } else { LanProto::Tcp };
+        room_result(&env, runtime().block_on(engine().vlan.start_host(
+            name, u16::try_from(port).unwrap_or_default(), proto, None,
+        )))
+    })
 }
 
 #[no_mangle]
 pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeVlanJoin(
     mut env: JNIEnv, _: JClass, code: JString,
 ) -> jstring {
-    let code = jstr_to_string(&mut env, code);
-    room_result(&env, runtime().block_on(engine().vlan.join_room(code.trim(), None)))
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeVlanJoin", || to_jstring(&fallback_env, "{}"), move || {
+        let code = jstr_to_string(&mut env, code);
+        room_result(&env, runtime().block_on(engine().vlan.join_room(code.trim(), None)))
+    })
 }
 
 #[no_mangle]
 pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeVlanStop(
     env: JNIEnv, _: JClass,
 ) -> jstring {
-    runtime().block_on(engine().vlan.stop());
-    room_result(&env, Ok(engine().vlan.status()))
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeVlanStop", || to_jstring(&fallback_env, "{}"), move || {
+        runtime().block_on(engine().vlan.stop());
+        room_result(&env, Ok(engine().vlan.status()))
+    })
 }
 
 // STUN tests general voice transport reachability without a Discord login.
@@ -419,13 +513,17 @@ async fn voice_udp_probe() -> Option<()> {
 pub extern "system" fn Java_com_sieve_android_core_SieveNative_nativeRunDiscordDiag(
     env: JNIEnv, _: JClass,
 ) -> jstring {
-    let result = runtime().block_on(async {
-        let limit = std::time::Duration::from_secs(3);
-        let (access, udp) = tokio::join!(
-            tokio::time::timeout(limit, sieve_core::diagnostics::run_discord_diagnostics(&engine().doh)),
-            tokio::time::timeout(limit, voice_udp_probe()),
-        );
-        serde_json::json!({"access":access.ok(),"udp":matches!(udp, Ok(Some(())))})
-    });
-    to_jstring(&env, &result.to_string())
+    // SAFETY: used only on this thread and only if the body below has unwound.
+    let fallback_env = unsafe { env.unsafe_clone() };
+    guarded("nativeRunDiscordDiag", || to_jstring(&fallback_env, "{}"), move || {
+        let result = runtime().block_on(async {
+            let limit = std::time::Duration::from_secs(3);
+            let (access, udp) = tokio::join!(
+                tokio::time::timeout(limit, sieve_core::diagnostics::run_discord_diagnostics(&engine().doh)),
+                tokio::time::timeout(limit, voice_udp_probe()),
+            );
+            serde_json::json!({"access":access.ok(),"udp":matches!(udp, Ok(Some(())))})
+        });
+        to_jstring(&env, &result.to_string())
+    })
 }

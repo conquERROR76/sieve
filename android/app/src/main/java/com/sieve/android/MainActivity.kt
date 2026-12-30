@@ -21,6 +21,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,6 +53,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,9 +67,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.withResumed
 import com.sieve.android.core.AndroidConfigModel
-import com.sieve.android.core.ApkDownloadResult
+import com.sieve.android.core.BackupImportModel
+import com.sieve.android.core.ConfigWriter
 import com.sieve.android.core.CompactStatsModel
 import com.sieve.android.core.DailyLogFileInfo
 import com.sieve.android.core.DailyStatsStore
@@ -85,6 +91,7 @@ import com.sieve.android.core.SieveStrings
 import com.sieve.android.core.TunnelTestResultModel
 import com.sieve.android.core.UpdateCheckResult
 import com.sieve.android.core.UpdateChecker
+import com.sieve.android.core.UpdateDownloadModel
 import com.sieve.android.core.WifiSecurityAuditModel
 import com.sieve.android.ui.AppsTab
 import com.sieve.android.ui.DiagnosticLogsViewerDialog
@@ -98,13 +105,11 @@ import com.sieve.android.ui.SieveKalkanLogo
 import com.sieve.android.ui.theme.SieveTheme
 import com.sieve.android.vpn.SieveVpnService
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 
 private val ALLOWED_EXTERNAL_HOSTS = setOf(
     "github.com",
@@ -114,6 +119,9 @@ private val ALLOWED_EXTERNAL_HOSTS = setOf(
     "galaxystore.samsung.com",
 )
 
+private const val STATE_PENDING_START = "pending_start"
+private const val STATE_PENDING_APK = "pending_apk"
+
 class MainActivity : ComponentActivity() {
 
     private var pendingStartAfterPermission = false
@@ -122,8 +130,7 @@ class MainActivity : ComponentActivity() {
     private var requestedScanNonce = mutableIntStateOf(0)
     private var detectedTrustedWifiState = mutableStateOf<String?>(null)
     private var detectedTrustedWifiNonce = mutableIntStateOf(0)
-    private var importedBackupJsonState = mutableStateOf<String?>(null)
-    private var importedBackupJsonNonce = mutableIntStateOf(0)
+    private val backupImport: BackupImportModel by viewModels()
 
     private val exportConfigLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -163,35 +170,35 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        val cfg = SievePrefs.load(this)
-        val lang = SieveStrings.resolveLang(cfg.language)
-        try {
-            val st = if (SieveNative.ensureLoaded()) {
-                runCatching { EngineStatusModel.fromJson(SieveNative.nativeGetStatusJson()) }.getOrNull()
-            } else null
-            contentResolver.openOutputStream(uri)?.use { out ->
-                FieldTestLogger.writeReportToStream(this, cfg, st, out)
+        // Up to 24 MB of daily logs: never on the main thread.
+        lifecycleScope.launch {
+            val app = applicationContext
+            val (lang, saved) = withContext(Dispatchers.IO) {
+                val cfg = SievePrefs.load(app)
+                val ok = runCatching {
+                    val st = if (SieveNative.ensureLoaded()) {
+                        runCatching { EngineStatusModel.fromJson(SieveNative.nativeGetStatusJson()) }.getOrNull()
+                    } else null
+                    requireNotNull(app.contentResolver.openOutputStream(uri)).use { out ->
+                        FieldTestLogger.writeReportToStream(app, cfg, st, out)
+                    }
+                }.isSuccess
+                SieveStrings.resolveLang(cfg.language) to ok
             }
             Toast.makeText(
-                this,
-                lang.pick(
+                app,
+                if (saved) lang.pick(
                     "Gizlilik korumalı tanı raporu kaydedildi.",
                     "Privacy-safe diagnostic report saved.",
                     "تم حفظ تقرير التشخيص المحمي بالخصوصية.",
                     "Приватный отчет диагностики сохранен."
-                ),
-                Toast.LENGTH_LONG
-            ).show()
-        } catch (_: Throwable) {
-            Toast.makeText(
-                this,
-                lang.pick(
+                ) else lang.pick(
                     "Tanı raporu kaydedilemedi.",
                     "Could not save diagnostic report.",
                     "تعذر حفظ تقرير التشخيص.",
                     "Не удалось сохранить отчет диагностики."
                 ),
-                Toast.LENGTH_SHORT
+                if (saved) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
             ).show()
         }
     }
@@ -200,45 +207,13 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        val lang = SieveStrings.resolveLang(SievePrefs.load(this).language)
-        try {
-            val raw = contentResolver.openInputStream(uri)?.use { input ->
-                val bytes = input.readBytes()
-                if (bytes.size > 512 * 1024) return@use null
-                String(bytes, Charsets.UTF_8)
-            }
-            if (!raw.isNullOrBlank()) {
-                importedBackupJsonState.value = raw
-                importedBackupJsonNonce.intValue++
-            } else {
-                Toast.makeText(
-                    this,
-                    lang.pick(
-                        "Geçersiz veya çok büyük JSON dosyası.",
-                        "Invalid or oversized JSON file.",
-                        "ملف JSON غير صالح أو كبير جداً.",
-                        "Некорректный или слишком большой JSON-файл."
-                    ),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        } catch (_: Throwable) {
-            Toast.makeText(
-                this,
-                lang.pick(
-                    "JSON dosyası okunamadı.",
-                    "Could not read JSON file.",
-                    "تعذرت قراءة ملف JSON.",
-                    "Не удалось прочитать JSON-файл."
-                ),
-                Toast.LENGTH_SHORT
-            ).show()
-        }
+        backupImport.read(uri)
     }
 
     private val locationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
         val lang = SieveStrings.resolveLang(SievePrefs.load(this).language)
         if (granted) {
             val ssid = SieveVpnService.detectCurrentWifiSsid(this)
@@ -312,8 +287,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // The activity can be recreated while a permission screen is open.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_PENDING_START, pendingStartAfterPermission)
+        outState.putString(STATE_PENDING_APK, pendingInstallApkFile?.name)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            pendingStartAfterPermission = savedInstanceState.getBoolean(STATE_PENDING_START)
+            pendingInstallApkFile = savedInstanceState.getString(STATE_PENDING_APK)
+                ?.let { File(UpdateChecker.updatesDir(this), it) }
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -355,8 +342,8 @@ class MainActivity : ComponentActivity() {
                     val ts = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
                     exportDiagLogsLauncher.launch("sieve-diagnostic-$ts.txt")
                 },
-                importedBackupJson = importedBackupJsonState.value,
-                importedBackupJsonNonce = importedBackupJsonNonce.intValue,
+                importedBackupJson = backupImport.json,
+                onConsumeImportedBackup = { backupImport.json = null },
                 onInstallApkFile = { file -> installApkFile(file) },
             )
         }
@@ -438,7 +425,10 @@ class MainActivity : ComponentActivity() {
                 ).show()
             }
         } else {
-            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            // Android 12+ ignores a request for FINE without COARSE.
+            locationPermissionLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
         }
     }
 
@@ -550,12 +540,12 @@ private fun SieveRootApp(
     onImportConfigFile: () -> Unit = {},
     onSaveDiagReportFile: () -> Unit = {},
     importedBackupJson: String? = null,
-    importedBackupJsonNonce: Int = 0,
+    onConsumeImportedBackup: () -> Unit = {},
     onInstallApkFile: (File) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
-    var selectedTab by remember { mutableIntStateOf(initialTab) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(initialTab) }
     var packs by remember { mutableStateOf<List<ServicePackModel>>(emptyList()) }
     var config by remember { mutableStateOf(AndroidConfigModel()) }
     val strings = remember(config.language) { SieveStrings.resolve(config.language) }
@@ -575,21 +565,14 @@ private fun SieveRootApp(
     var localLanIp by remember { mutableStateOf("") }
     var installSource by remember { mutableStateOf(InstallSource.GITHUB_OR_DIRECT) }
     var currentVersion by remember { mutableStateOf("1.0.0") }
-    var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
-    var isCheckingUpdate by remember { mutableStateOf(false) }
-    var isDownloadingUpdate by remember { mutableStateOf(false) }
-    var updateDownloadBytes by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-    var updateTotalBytes by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
-    var updateDownloadError by remember { mutableStateOf<String?>(null) }
-    var updateDownloadCancelFlag by remember { mutableStateOf<AtomicBoolean?>(null) }
-    var updateDownloadJob by remember { mutableStateOf<Job?>(null) }
+    val updateDownload: UpdateDownloadModel = viewModel()
     var wifiAudit by remember { mutableStateOf(SieveVpnService.latestWifiAudit) }
+    var lastServiceAudit by remember { mutableStateOf(SieveVpnService.latestWifiAudit) }
+    var lastNetworkEpoch by remember { mutableIntStateOf(SieveVpnService.networkEpoch) }
     var isAuditingWifi by remember { mutableStateOf(false) }
     var tunnelTestResult by remember { mutableStateOf<TunnelTestResultModel?>(null) }
     var isTestingTunnel by remember { mutableStateOf(false) }
     var initialLoadDone by remember { mutableStateOf(false) }
-    var pendingConfigPushJob by remember { mutableStateOf<Job?>(null) }
 
     var onboardingCompleted by remember { mutableStateOf(true) }
     var liveWifiSsid by remember { mutableStateOf(SieveVpnService.currentWifiSsid) }
@@ -663,7 +646,7 @@ private fun SieveRootApp(
                 emptyList()
             }
             val defaultIds = parsedPacks.filter { it.enabledByDefault }.map { it.id }
-            val loadedCfg = SievePrefs.load(context, defaultIds)
+            val loadedCfg = ConfigWriter.pending ?: SievePrefs.load(context, defaultIds)
             val isOnboarded = SievePrefs.isOnboardingCompleted(context)
             val initLang = SieveStrings.resolveLang(loadedCfg.language)
             val initialDays = DailyStatsStore.loadLast7Days(context, initLang)
@@ -684,7 +667,7 @@ private fun SieveRootApp(
             val bgUpdate = UpdateChecker.checkForUpdateAndNotifyIfNeeded(context, lang = initLang)
             if (bgUpdate != null) {
                 withContext(Dispatchers.Main) {
-                    updateResult = bgUpdate
+                    updateDownload.update = bgUpdate
                 }
             }
 
@@ -784,7 +767,11 @@ private fun SieveRootApp(
                 if (lan != null && lan != localLanIp) {
                     localLanIp = lan
                 }
-                if (bgAudit != null && bgAudit != wifiAudit) {
+                // Also follows the reset to null, so a result never outlives its network.
+                val epoch = SieveVpnService.networkEpoch
+                if (bgAudit != lastServiceAudit || epoch != lastNetworkEpoch) {
+                    lastNetworkEpoch = epoch
+                    lastServiceAudit = bgAudit
                     wifiAudit = bgAudit
                 }
                 if (liveWifiSsid != SieveVpnService.currentWifiSsid) liveWifiSsid = SieveVpnService.currentWifiSsid
@@ -835,38 +822,32 @@ private fun SieveRootApp(
         }
     }
 
-    val applyConfig: (AndroidConfigModel) -> Unit = { updated ->
+    val applyConfig: (AndroidConfigModel) -> Unit = apply@{ updated ->
+        if (!initialLoadDone) return@apply // still showing defaults: saving them would wipe the stored config
         config = updated
-        // Save immediately, debounce VPN/Rust config push by 250ms to prevent rapid toggle spam
-        pendingConfigPushJob?.cancel()
-        pendingConfigPushJob = scope.launch(Dispatchers.IO) {
-            SievePrefs.save(context, updated)
-            delay(250L)
-            if (SieveVpnService.isRunning) {
-                SieveVpnService.notifyConfigUpdated(context)
-            } else if (SieveNative.ensureLoaded()) {
-                SieveNative.nativeUpdateConfig(updated.toRustJson())
-            }
+        ConfigWriter.submit(context, updated, rebuildTunnel = false)
+    }
+
+    val applyConfigAndRebuildTun: (AndroidConfigModel) -> Unit = apply@{ updated ->
+        if (!initialLoadDone) return@apply
+        config = updated
+        ConfigWriter.submit(context, updated, rebuildTunnel = true)
+    }
+
+    // A finished download survives rotation; the installer needs a visible activity.
+    LaunchedEffect(updateDownload.installReady) {
+        if (updateDownload.installReady) lifecycleOwner.lifecycle.withResumed {
+            updateDownload.installReady = false
+            updateDownload.apk?.let(onInstallApkFile)
         }
     }
 
-    val applyConfigAndRebuildTun: (AndroidConfigModel) -> Unit = { updated ->
-        config = updated
-        pendingConfigPushJob?.cancel()
-        scope.launch(Dispatchers.IO) {
-            SievePrefs.save(context, updated)
-            if (SieveVpnService.isRunning) {
-                SieveVpnService.rebuildTunnel(context)
-            } else if (SieveNative.ensureLoaded()) {
-                SieveNative.nativeUpdateConfig(updated.toRustJson())
-            }
-        }
-    }
-
-    LaunchedEffect(importedBackupJsonNonce) {
+    LaunchedEffect(importedBackupJson, initialLoadDone) {
+        if (!initialLoadDone) return@LaunchedEffect
         val raw = importedBackupJson
-        if (importedBackupJsonNonce > 0 && !raw.isNullOrBlank()) {
-            val parsed = SievePrefs.fromBackupJson(raw)
+        if (!raw.isNullOrBlank()) {
+            onConsumeImportedBackup()
+            val parsed = SievePrefs.fromImportedJson(raw)
             if (parsed != null) {
                 applyConfigAndRebuildTun(parsed)
                 Toast.makeText(
@@ -1045,6 +1026,7 @@ private fun SieveRootApp(
                         onAuditWifiSecurity = {
                             if (isAuditingWifi) return@HomeTab
                             isAuditingWifi = true
+                            val auditEpoch = SieveVpnService.networkEpoch
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) {
                                     if (SieveNative.ensureLoaded()) {
@@ -1060,7 +1042,7 @@ private fun SieveRootApp(
                                         )
                                     }
                                 }
-                                wifiAudit = res
+                                if (SieveVpnService.publishWifiAudit(auditEpoch, res)) wifiAudit = res
                                 FieldTestLogger.logWifiAudit(res)
                                 isAuditingWifi = false
                             }
@@ -1357,7 +1339,7 @@ private fun SieveRootApp(
                             ).show()
                         },
                         onImportConfigJson = { raw ->
-                            val parsed = SievePrefs.fromBackupJson(raw)
+                            val parsed = if (initialLoadDone) SievePrefs.fromImportedJson(raw) else null
                             if (parsed != null) {
                                 applyConfigAndRebuildTun(parsed)
                                 Toast.makeText(
@@ -1378,72 +1360,20 @@ private fun SieveRootApp(
                         backupJsonProvider = { SievePrefs.toBackupJson(config, includeSecrets = false) },
                         installSourceLabel = installSource.label(strings.lang),
                         currentVersion = currentVersion,
-                        updateResult = updateResult,
-                        isCheckingUpdate = isCheckingUpdate,
-                        isDownloadingUpdate = isDownloadingUpdate,
-                        updateDownloadBytes = updateDownloadBytes,
-                        updateTotalBytes = updateTotalBytes,
-                        downloadedApkFile = downloadedApkFile,
-                        updateDownloadError = updateDownloadError,
+                        updateResult = updateDownload.update,
+                        isCheckingUpdate = updateDownload.checking,
+                        isDownloadingUpdate = updateDownload.downloading,
+                        updateDownloadBytes = updateDownload.bytes,
+                        updateTotalBytes = updateDownload.total,
+                        downloadedApkFile = updateDownload.apk,
+                        updateDownloadError = updateDownload.error,
                         onCheckUpdate = {
-                            if (isCheckingUpdate) return@SettingsTab
-                            isCheckingUpdate = true
-                            updateDownloadError = null
-                            scope.launch {
-                                val res = withContext(Dispatchers.IO) {
-                                    UpdateChecker.checkForUpdateAndNotifyIfNeeded(context, lang = strings.lang, force = true)
-                                        ?: UpdateChecker.checkForUpdate(context, lang = strings.lang)
-                                }
-                                updateResult = res
-                                isCheckingUpdate = false
-                            }
+                            updateDownload.check(strings.lang)
                         },
                         onDownloadAndInstallUpdate = { res ->
-                            if (isDownloadingUpdate) return@SettingsTab
-                            val cancelFlag = AtomicBoolean(false)
-                            updateDownloadCancelFlag = cancelFlag
-                            isDownloadingUpdate = true
-                            updateDownloadBytes = 0L
-                            updateTotalBytes = res.apkSizeBytes
-                            updateDownloadError = null
-                            downloadedApkFile = null
-                            updateDownloadJob = scope.launch {
-                                val dlResult = withContext(Dispatchers.IO) {
-                                    UpdateChecker.downloadApkUpdate(
-                                        context = context,
-                                        result = res,
-                                        lang = strings.lang,
-                                        isCancelled = { cancelFlag.get() },
-                                        onProgress = { downloaded, total ->
-                                            scope.launch(Dispatchers.Main) {
-                                                updateDownloadBytes = downloaded
-                                                if (total > 0L) updateTotalBytes = total
-                                            }
-                                        }
-                                    )
-                                }
-                                isDownloadingUpdate = false
-                                updateDownloadCancelFlag = null
-                                when (dlResult) {
-                                    is ApkDownloadResult.Success -> {
-                                        downloadedApkFile = dlResult.file
-                                        onInstallApkFile(dlResult.file)
-                                    }
-                                    is ApkDownloadResult.Cancelled -> {
-                                        updateDownloadBytes = 0L
-                                    }
-                                    is ApkDownloadResult.Error -> {
-                                        updateDownloadError = dlResult.message
-                                    }
-                                }
-                            }
+                            updateDownload.start(res, strings.lang)
                         },
-                        onCancelUpdateDownload = {
-                            updateDownloadCancelFlag?.set(true)
-                            updateDownloadJob?.cancel()
-                            isDownloadingUpdate = false
-                            updateDownloadBytes = 0L
-                        },
+                        onCancelUpdateDownload = { updateDownload.cancel() },
                         onOpenDownloadedApk = { file ->
                             onInstallApkFile(file)
                         },

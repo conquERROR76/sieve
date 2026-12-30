@@ -359,6 +359,51 @@ pub fn is_pipe_client_admin(_pipe: &NamedPipeServer) -> bool {
     false
 }
 
+/// Returns the string SID of the user on the other end of the pipe.
+#[cfg(windows)]
+pub fn pipe_client_sid(pipe: &NamedPipeServer) -> Option<String> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
+    use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows::Win32::Security::{
+        GetTokenInformation, RevertToSelf, TokenUser, TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows::Win32::System::Pipes::ImpersonateNamedPipeClient;
+    use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
+
+    unsafe {
+        ImpersonateNamedPipeClient(HANDLE(pipe.as_raw_handle())).ok()?;
+        let mut tok = HANDLE::default();
+        let opened = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &mut tok);
+        let _ = RevertToSelf();
+        opened.ok()?;
+
+        let mut buf = [0u64; 16];
+        let mut len = 0u32;
+        let got = GetTokenInformation(
+            tok,
+            TokenUser,
+            Some(buf.as_mut_ptr().cast()),
+            std::mem::size_of_val(&buf) as u32,
+            &mut len,
+        );
+        let _ = CloseHandle(tok);
+        got.ok()?;
+        let user = &*(buf.as_ptr() as *const TOKEN_USER);
+        let mut text = PWSTR::null();
+        ConvertSidToStringSidW(user.User.Sid, &mut text).ok()?;
+        let sid = text.to_string().ok();
+        let _ = LocalFree(HLOCAL(text.0.cast()));
+        sid
+    }
+}
+
+#[cfg(not(windows))]
+pub fn pipe_client_sid(_pipe: &NamedPipeServer) -> Option<String> {
+    None
+}
+
 /// Sends a single JSON-RPC request over the Windows Named Pipe with `ERROR_PIPE_BUSY` / transient
 /// `ERROR_FILE_NOT_FOUND` retry + timeout + server identity verification.
 pub async fn send_request(req: &IpcRequest) -> io::Result<IpcResponse> {

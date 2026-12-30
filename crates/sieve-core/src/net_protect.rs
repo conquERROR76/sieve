@@ -76,6 +76,23 @@ pub async fn connect_protected_tcp(addr: SocketAddr, timeout: Duration) -> std::
     }
 }
 
+/// Same as [`connect_protected_tcp`] for a host name or IP literal; tries every resolved address.
+pub async fn connect_protected_host(host: &str, port: u16, timeout: Duration) -> std::io::Result<TcpStream> {
+    let attempt = async {
+        let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "host has no address");
+        for addr in tokio::net::lookup_host((host, port)).await? {
+            match connect_protected_tcp(addr, timeout).await {
+                Ok(s) => return Ok(s),
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
+    };
+    tokio::time::timeout(timeout, attempt)
+        .await
+        .unwrap_or_else(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "connect timeout")))
+}
+
 /// Binds a UDP socket on `bind_addr` and invokes `protect_raw_fd` immediately after creation.
 pub async fn bind_protected_udp(bind_addr: &str) -> std::io::Result<UdpSocket> {
     let sock = UdpSocket::bind(bind_addr).await?;

@@ -109,6 +109,19 @@ pub struct DohClient {
     prefer_protected_doh: AtomicBool,
 }
 
+/// Tells the user, at most every ten minutes, that another resolver answers for now.
+fn log_provider_fallback(selected: DohProvider) {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if last.is_some_and(|t| t.elapsed() < Duration::from_secs(600)) {
+        return;
+    }
+    *last = Some(Instant::now());
+    crate::log_bus::log_line(format!(
+        "Seçili DNS sağlayıcısı ({selected:?}) yanıt vermiyor; şifreli genel DNS geçici olarak kullanılıyor."
+    ));
+}
+
 impl Default for DohClient {
     fn default() -> Self {
         Self::new(DohProvider::Auto)
@@ -502,15 +515,29 @@ impl DohClient {
             return is_public_routable_ip(ip).then_some(ip);
         }
         let query = try_build_dns_query(clean, 1)?;
-        for ep in AUTO_ENDPOINTS {
-            if let Ok(bytes) = self.post_doh(ep, &query).await {
-                let (ips, _) = parse_a_records(&bytes);
-                if let Some(v4) = ips.first().copied() {
-                    return Some(IpAddr::V4(v4));
-                }
-            }
+        let mut v4_jobs = Vec::new();
+        for &ep in AUTO_ENDPOINTS {
+            v4_jobs.push(self.bootstrap_query(ep, &query, false));
         }
-        None
+        if let Some(ip) = crate::stagger::first(v4_jobs, Duration::from_millis(220)).await {
+            return Some(ip);
+        }
+        // IPv6-only network: the IPv4 resolvers are unreachable, and so is an IPv4 answer.
+        let query = try_build_dns_query(clean, 28)?;
+        let mut v6_jobs = Vec::new();
+        for &ep in AUTO_ENDPOINTS_IPV6 {
+            v6_jobs.push(self.bootstrap_query(ep, &query, true));
+        }
+        crate::stagger::first(v6_jobs, Duration::from_millis(220)).await
+    }
+
+    async fn bootstrap_query(&self, endpoint: &str, query: &[u8], v6: bool) -> Option<IpAddr> {
+        let bytes = self.post_doh(endpoint, query).await.ok()?;
+        if v6 {
+            parse_aaaa_records(&bytes).0.first().copied().map(IpAddr::V6)
+        } else {
+            parse_a_records(&bytes).0.first().copied().map(IpAddr::V4)
+        }
     }
 
     async fn post_custom_doh(&self, url_str: &str, payload: &[u8]) -> Result<Vec<u8>, ()> {
@@ -524,6 +551,22 @@ impl DohClient {
         }
         // Bootstrap hostname via IP-based AUTO_ENDPOINTS so OS DNS never loops or leaks!
         let ip = self.bootstrap_resolve_host(host).await.ok_or(())?;
+        match self.post_custom_doh_reqwest(url_str, host, ip, payload).await {
+            Err(()) if crate::net_protect::has_socket_protector() => {
+                self.post_doh_protected_at(url_str, ip, payload).await.ok_or(())
+            }
+            res => res,
+        }
+    }
+
+    async fn post_custom_doh_reqwest(
+        &self,
+        url_str: &str,
+        host: &str,
+        ip: IpAddr,
+        payload: &[u8],
+    ) -> Result<Vec<u8>, ()> {
+        let parsed = reqwest::Url::parse(url_str).map_err(|_| ())?;
         let port = parsed.port_or_known_default().unwrap_or(443);
         let client = reqwest::Client::builder()
             .no_proxy()
@@ -653,6 +696,7 @@ impl DohClient {
                 DohProvider::AdGuard | DohProvider::AdGuardAdBlock | DohProvider::OpenDns
             )
         {
+            log_provider_fallback(selected);
             let fb_jobs = AUTO_ENDPOINTS
                 .iter()
                 .take(4)
@@ -672,9 +716,10 @@ impl DohClient {
 
         // IPv6 DoH fallback (essential on IPv6-only / NAT64 mobile networks such as Vodafone TR 4.5G/5G)
         let v6_eps: &[&str] = match selected {
-            DohProvider::Auto | DohProvider::AdGuard | DohProvider::AdGuardAdBlock => {
-                AUTO_ENDPOINTS_IPV6
-            }
+            DohProvider::Auto
+            | DohProvider::AdGuard
+            | DohProvider::AdGuardAdBlock
+            | DohProvider::OpenDns => AUTO_ENDPOINTS_IPV6,
             DohProvider::Cloudflare => &[
                 "https://[2606:4700:4700::1111]/dns-query",
                 "https://[2606:4700:4700::1001]/dns-query",
@@ -873,21 +918,26 @@ impl DohClient {
     /// Ensures DoH works even on Android 15 Lockdown / ColorOS / carrier IPv6-only networks.
     async fn post_doh_protected(&self, endpoint: &str, payload: &[u8]) -> Option<Vec<u8>> {
         let parsed = reqwest::Url::parse(endpoint).ok()?;
-        let host_raw = parsed.host_str()?;
-        let host_clean = host_raw.trim_matches(|c| c == '[' || c == ']');
-        let ip: IpAddr = host_clean.parse().ok()?;
+        let ip = parsed.host_str()?.trim_matches(|c| c == '[' || c == ']').parse().ok()?;
+        self.post_doh_protected_at(endpoint, ip, payload).await
+    }
+
+    /// `ip` is where to connect; the certificate is checked against the host in `endpoint`.
+    async fn post_doh_protected_at(&self, endpoint: &str, ip: IpAddr, payload: &[u8]) -> Option<Vec<u8>> {
+        let parsed = reqwest::Url::parse(endpoint).ok()?;
+        let host = parsed.host_str()?;
         let port = parsed.port_or_known_default().unwrap_or(443);
         let path = if let Some(q) = parsed.query() {
             format!("{}?{}", parsed.path(), q)
         } else {
             parsed.path().to_string()
         };
-        let host_header = if ip.is_ipv6() {
-            format!("[{}]", ip)
-        } else {
-            ip.to_string()
+        let host_header = match parsed.port() {
+            Some(p) => format!("{host}:{p}"),
+            None => host.to_string(),
         };
-        let server_name = ServerName::from(ip);
+        let bare_host = host.trim_matches(|c| c == '[' || c == ']').to_string();
+        let server_name = ServerName::try_from(bare_host).ok()?;
         let tcp = crate::net_protect::connect_protected_tcp(
             SocketAddr::new(ip, port),
             Duration::from_millis(2500),

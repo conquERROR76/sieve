@@ -101,7 +101,7 @@ object DiscordApkManager {
         val latest = latest() ?: return false
         val prefs = context.getSharedPreferences("discord", Context.MODE_PRIVATE)
         if (!newer(latest, installed) || prefs.getString("notified", null) == latest) return true
-        val manager = context.getSystemService(NotificationManager::class.java)
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return true
         if (!manager.areNotificationsEnabled()) return true
         manager.createNotificationChannel(NotificationChannel("discord", "Discord", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 47, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -111,6 +111,18 @@ object DiscordApkManager {
             .setContentIntent(open).setAutoCancel(true).build())
         prefs.edit().putString("notified", latest).apply()
         return true
+    }
+
+    internal fun notifyConfirm(context: Context, action: Intent) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val lang = SieveStrings.resolveLang(SievePrefs.load(context).language)
+        manager.createNotificationChannel(NotificationChannel("discord", "Discord", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(context, 48, action,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        manager.notify(4732, Notification.Builder(context, "discord")
+            .setSmallIcon(R.drawable.ic_sieve_tile).setContentTitle("Discord")
+            .setContentText(lang.pick("İndir ve kur", "Download and install", "تنزيل وتثبيت", "Скачать и установить"))
+            .setContentIntent(open).setAutoCancel(true).build())
     }
 
     @Suppress("DEPRECATION")
@@ -135,19 +147,38 @@ object DiscordApkManager {
     }
 
     class Untrusted : Exception()
-    @Synchronized
+
     fun install(context: Context, latest: String?, progress: (Float) -> Unit) {
         val archive = File(context.cacheDir, "discord-package.apk")
         val base = File(context.cacheDir, "discord-base.apk")
+        synchronized(this) {
+            try {
+                install(context, latest, archive, base, progress)
+            } finally {
+                // The installer session keeps its own copy; these can take several hundred MB.
+                archive.delete()
+                base.delete()
+            }
+        }
+    }
+
+    private fun install(context: Context, latest: String?, archive: File, base: File, progress: (Float) -> Unit) {
         val abi = Build.SUPPORTED_ABIS.first()
         val downloaded = listOf("XAPK", "APK").any { type ->
             runCatching {
                 fetch("https://d.apkpure.com/b/$type/com.discord?version=latest&arch=$abi") { conn ->
                     val length = conn.contentLengthLong
+                    var reported = 0L
                     require(length <= MAX)
                     conn.inputStream.use { input ->
                         archive.outputStream().use { output ->
-                            copy(input, output, MAX) { progress(if (length > 0) it.toFloat() / length else -1f) }
+                            copy(input, output, MAX) {
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (now - reported >= 100L) {
+                                    reported = now
+                                    progress(if (length > 0) (it.toFloat() / length).coerceIn(0f, 1f) else -1f)
+                                }
+                            }
                         }
                     }
                     ZipFile(archive).use { it.size() > 0 }
@@ -169,7 +200,7 @@ object DiscordApkManager {
             val candidate = pm.getPackageArchiveInfo(main.absolutePath, flags) ?: throw Untrusted()
             val current = info(context)
             val digest = signer(candidate) ?: throw Untrusted()
-            if (candidate.packageName != PACKAGE || (digest !in officialSigners && digest != current?.let(::signer))) throw Untrusted()
+            if (candidate.packageName != PACKAGE || digest !in officialSigners) throw Untrusted()
             require(current == null || candidate.code() > current.code())
             val version = requireNotNull(stableVersion(candidate.versionName.orEmpty()))
             require(latest == null || UpdateChecker.compareSemver(version, latest) >= 0)
@@ -221,7 +252,13 @@ class DiscordInstallReceiver : BroadcastReceiver() {
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val action = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                context.startActivity(action.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                action.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // Android drops activity starts from the background without an error, so a
+                // notification keeps the confirmation reachable.
+                val foreground = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+                    .importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                val opened = foreground && runCatching { context.startActivity(action) }.isSuccess
+                if (!opened) runCatching { DiscordApkManager.notifyConfirm(context, action) }
             }
             PackageInstaller.STATUS_SUCCESS -> Toast.makeText(context, "Discord ✓", Toast.LENGTH_LONG).show()
             else -> Toast.makeText(context, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)

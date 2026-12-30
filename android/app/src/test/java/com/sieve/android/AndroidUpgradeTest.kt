@@ -60,4 +60,34 @@ class AndroidUpgradeTest {
         assertFalse(DiscordApkManager.newer("321.9", current))
         assertFalse(DiscordApkManager.newer("321.1", current))
     }
+
+    @Test fun encryptedUrlsKeepCustomDnsAndTunnelEnabledAfterReload() {
+        val cfg = AndroidConfigModel(
+            dohProvider = "custom", customDohUrl = "https://dns.nextdns.io/abc123",
+            upstreamTunnelEnabled = true, upstreamTunnelUrl = "socks5://user:pass@203.0.113.7:1080",
+        )
+        val stored = SievePrefs.toBackupJson(cfg.copy(customDohUrl = "", upstreamTunnelUrl = ""), includeSecrets = true)
+        val loaded = SievePrefs.fromBackupJson(SievePrefs.withSecrets(stored, cfg.upstreamTunnelUrl, cfg.customDohUrl))!!
+        assertEquals("custom", loaded.dohProvider)
+        assertEquals(cfg.customDohUrl, loaded.customDohUrl)
+        assertTrue(loaded.upstreamTunnelEnabled)
+        assertEquals(cfg.upstreamTunnelUrl, loaded.upstreamTunnelUrl)
+        // Keystore failure decrypts to "": fall back to the safe defaults.
+        val lost = SievePrefs.fromBackupJson(SievePrefs.withSecrets(stored, "", ""))!!
+        assertEquals("auto", lost.dohProvider)
+        assertFalse(lost.upstreamTunnelEnabled)
+    }
+
+    @Test fun unrelatedJsonIsNotImported() {
+        assertNull(SievePrefs.fromImportedJson("{}"))
+        assertNull(SievePrefs.fromImportedJson("""{"name":"package","version":"1.0"}"""))
+        assertNull(SievePrefs.fromImportedJson("""{"schema":"other-app"}"""))
+        assertNull(SievePrefs.fromImportedJson("not json"))
+        assertNull(SievePrefs.fromImportedJson("""{"profiles":"unrelated"}"""))
+        assertNull(SievePrefs.fromImportedJson("""{"profiles":[{"name":"x"}]}"""))
+        assertNull(SievePrefs.fromImportedJson("""{"profiles":[{"id":"abc"}]}"""))
+        assertNotNull(SievePrefs.fromImportedJson("""{"isp_preset":"auto","doh_provider":"auto","profiles":[],"custom_groups":[{"name":"a","domains":["a.com"]}]}"""))
+        assertNotNull(SievePrefs.fromImportedJson(SievePrefs.toBackupJson(AndroidConfigModel())))
+        assertNotNull(SievePrefs.fromImportedJson("""{"isp_preset":"auto","doh_provider":"auto","profiles":[{"id":"discord","enabled":true}]}"""))
+    }
 }

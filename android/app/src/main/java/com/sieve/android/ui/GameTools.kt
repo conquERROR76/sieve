@@ -1,10 +1,13 @@
 package com.sieve.android.ui
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.PersistableBundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,6 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,6 +44,15 @@ class GameToolsModel : ViewModel() {
     var progress by mutableStateOf<Float?>(null)
     var failed by mutableStateOf(false)
     var untrusted by mutableStateOf(false)
+
+    private var autoRefreshed = false
+
+    /** Runs once per screen lifetime; scrolling the card back into view must not refetch. */
+    fun refreshOnce(context: Context) {
+        if (autoRefreshed) return
+        autoRefreshed = true
+        refresh(context)
+    }
 
     fun refresh(context: Context) {
         if (checking) return
@@ -63,6 +77,7 @@ class GameToolsModel : ViewModel() {
     }
 
     fun test() {
+        if (testing) return
         testing = true
         viewModelScope.launch {
             diagnostic = withContext(Dispatchers.IO) {
@@ -126,15 +141,23 @@ fun GameTools(lang: AppLang, model: GameToolsModel = viewModel()) {
     var udp by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var ready by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (model.latest == null) model.refresh(app)
-        ready = withContext(Dispatchers.IO) { SieveNative.ensureInitialized(app.filesDir.absolutePath) }
-        while (ready) {
-            if (!model.busy) {
-                val status = withContext(Dispatchers.IO) { JSONObject(SieveNative.nativeVlanStatus()) }
-                if (!model.busy) model.room = status
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        model.refreshOnce(app)
+        ready = withContext(Dispatchers.IO) {
+            runCatching { SieveNative.ensureInitialized(app.filesDir.absolutePath) }.getOrDefault(false)
+        }
+        if (!ready) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                if (!model.busy) {
+                    val status = withContext(Dispatchers.IO) {
+                        runCatching { JSONObject(SieveNative.nativeVlanStatus()) }.getOrNull()
+                    }
+                    if (status != null && !model.busy) model.room = status
+                }
+                delay(2000)
             }
-            delay(2000)
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -166,16 +189,25 @@ fun GameTools(lang: AppLang, model: GameToolsModel = viewModel()) {
                 if (room.optBoolean("cgnat_warning")) Text("⚠ CGNAT", color = MaterialTheme.colorScheme.error)
                 if (!room.isNull("local_connect_addr")) Text(room.optString("local_connect_addr"))
                 if (!room.isNull("invite_code")) {
-                    val invite = room.getString("invite_code")
+                    val invite = room.optString("invite_code")
                     Row {
                         TextButton({
-                            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sieve LAN", invite))
+                            // The invite contains the room key: keep it out of clipboard previews.
+                            val clip = ClipData.newPlainText("Sieve LAN", invite)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                clip.description.extras = PersistableBundle().apply {
+                                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                }
+                            }
+                            runCatching { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip) }
                         }) { Text(lang.pick("Kodu kopyala", "Copy code", "نسخ الرمز", "Копировать код")) }
                         TextButton({
-                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, invite)
-                            }, null))
+                            runCatching {
+                                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, invite)
+                                }, null))
+                            }
                         }) { Text(lang.pick("Paylaş", "Share", "مشاركة", "Поделиться")) }
                     }
                 }
@@ -195,7 +227,7 @@ fun GameTools(lang: AppLang, model: GameToolsModel = viewModel()) {
                 val steps = result.optJSONObject("access")?.optJSONArray("steps")
                 if (steps == null) Text("Discord · " + lang.pick("Zaman aşımı", "Timeout", "انتهت المهلة", "Время ожидания истекло"))
                 else repeat(steps.length()) { i ->
-                    val step = steps.getJSONObject(i)
+                    val step = steps.optJSONObject(i) ?: return@repeat
                     Text((if (step.optBoolean("ok")) "✓ " else "✕ ") + step.optString("target") + " · " + step.optLong("latency_ms") + " ms")
                 }
                 Text(if (result.optBoolean("udp")) "✓ UDP / STUN" else "✕ UDP / STUN")
@@ -212,7 +244,12 @@ fun GameTools(lang: AppLang, model: GameToolsModel = viewModel()) {
                 SuggestionChip({ model.refresh(app) }, { Text(lang.pick("Güncelleme hazır", "Update available", "يتوفر تحديث", "Доступно обновление")) })
             Button({
                 if (app.packageManager.canRequestPackageInstalls()) model.download(app, blocked)
-                else permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.packageName)))
+                else runCatching {
+                    permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.packageName)))
+                }.onFailure {
+                    // Some TV / tablet builds have no such settings screen.
+                    runCatching { permission.launch(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                }
             }, enabled = model.progress == null && !model.checking &&
                 (model.installed == null || model.latest == null || DiscordApkManager.newer(model.latest, model.installed))) {
                 Text(lang.pick("İndir ve kur", "Download and install", "تنزيل وتثبيت", "Скачать и установить"))

@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Sieve NetTools</string>
-    <string name="shortcut_toggle_short">Bağlan / Durdur</string>
-    <string name="shortcut_toggle_long">Sieve Korumasını Aç / Kapat</string>
+    <string name="shortcut_toggle_short">Bağlan</string>
+    <string name="shortcut_toggle_long">Sieve Korumasını Aç</string>
     <string name="shortcut_scan_short">Hat Taraması</string>
     <string name="shortcut_scan_long">3 sn Hat Sağlık Taraması</string>
     <string name="widget_label">Sieve Hızlı Kontrol</string>

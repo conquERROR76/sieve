@@ -1563,6 +1563,21 @@ fun AppsTab(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (isIncludeOnly && apps.isNotEmpty() && apps.none {
+                it.packageName in includedPackages && it.packageName !in SievePrefs.GOV_PACKAGES
+            }) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = lang.pick(
+                        "Henüz uygulama seçmedin. Seçene kadar tüm uygulamalar Sieve üzerinden geçer.",
+                        "No app selected yet. Until you select one, all apps go through Sieve.",
+                        "لم تحدد أي تطبيق بعد. حتى تحدد تطبيقاً، تمر كل التطبيقات عبر Sieve.",
+                        "Приложения ещё не выбраны. Пока выбор пуст, через Sieve проходят все приложения."
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = query,

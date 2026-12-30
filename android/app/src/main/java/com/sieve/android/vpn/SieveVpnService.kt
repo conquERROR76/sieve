@@ -96,6 +96,25 @@ class SieveVpnService : VpnService() {
         var latestWifiAudit: WifiSecurityAuditModel? = null
             private set
 
+        /** Grows on every network change, so a slow audit can tell that its network is gone. */
+        @Volatile
+        var networkEpoch: Int = 0
+            private set
+
+        private val auditLock = Any()
+
+        private fun resetWifiAudit() = synchronized(auditLock) {
+            networkEpoch++
+            latestWifiAudit = null
+        }
+
+        /** Stores the result unless the network changed since [epoch] was read. */
+        fun publishWifiAudit(epoch: Int, audit: WifiSecurityAuditModel): Boolean = synchronized(auditLock) {
+            if (epoch != networkEpoch) return false
+            latestWifiAudit = audit
+            true
+        }
+
         @Volatile
         var liveDownloadBps: Long = 0L
             private set
@@ -318,6 +337,11 @@ class SieveVpnService : VpnService() {
     private var captivePortalDetected: Boolean = false
     @Volatile
     private var underlyingNetwork: Network? = null
+        set(value) {
+            val changed = field != value
+            field = value
+            if (changed) resetWifiAudit()
+        }
     @Volatile
     private var cachedConfig: AndroidConfigModel? = null
     @Volatile
@@ -340,6 +364,8 @@ class SieveVpnService : VpnService() {
     private var isShowingMinimalNotification: Boolean = false
     @Volatile
     private var lastKnownLocalDns: List<String> = emptyList()
+    private val hotspotSyncPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val wifiAuditRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile
     private var tunIpv6EnabledActual: Boolean = false
     @Volatile
@@ -381,7 +407,8 @@ class SieveVpnService : VpnService() {
             ACTION_REBUILD_TUN -> {
                 if (isRunning) {
                     FieldTestLogger.logEvent("VPN", "ACTION_REBUILD_TUN restarting tunnel")
-                    stopVpnInternal()
+                    // Leaving the foreground here would forbid re-entering it from the background (API 31+).
+                    stopVpnInternal(keepForeground = true)
                     startVpnInternal()
                 }
                 return START_STICKY
@@ -765,7 +792,7 @@ class SieveVpnService : VpnService() {
         tunIpv6EnabledActual = enableTunIpv6
 
         val builder = Builder().apply {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setMetered(!isWifiActive)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setMetered(false) // follow the underlying network
         }
             .setSession("Sieve NetTools")
             .setMtu(1500)
@@ -784,29 +811,20 @@ class SieveVpnService : VpnService() {
             }
         }
 
-        if (cfg.appRoutingMode == "include_only" && cfg.includedPackages.isNotEmpty()) {
-            var addedAny = false
+        var includeOnlyApplied = false
+        if (cfg.appRoutingMode == "include_only") {
             for (pkg in cfg.includedPackages) {
                 if (pkg.isBlank() || pkg == packageName || SievePrefs.GOV_PACKAGES.contains(pkg)) continue
                 try {
                     builder.addAllowedApplication(pkg)
-                    addedAny = true
+                    includeOnlyApplied = true
                 } catch (_: Throwable) {
                 }
             }
-            if (!addedAny) {
-                try {
-                    builder.addDisallowedApplication(packageName)
-                } catch (_: Throwable) {
-                }
-                for (govPkg in SievePrefs.GOV_PACKAGES) {
-                    try {
-                        builder.addDisallowedApplication(govPkg)
-                    } catch (_: Throwable) {
-                    }
-                }
-            }
-        } else {
+        }
+        // Nothing selected (or none of it installed any more): every app stays protected except the
+        // excluded ones, and the Apps tab says so.
+        if (!includeOnlyApplied) {
             try {
                 builder.addDisallowedApplication(packageName)
             } catch (t: Throwable) {
@@ -916,10 +934,15 @@ class SieveVpnService : VpnService() {
                 if (!isRunning || intent?.action != WIFI_AP_STATE_CHANGED_ACTION) return
                 val cfg = cachedConfig ?: return
                 if (!cfg.hotspotProxyEnabled) return
+                if (!hotspotSyncPending.compareAndSet(false, true)) return
                 Thread({
                     try {
                         // Give Android 700ms to bring up the SoftAP IP address on ap0/swlan0/wlan0/wlan1
-                        Thread.sleep(700L)
+                        try {
+                            Thread.sleep(700L)
+                        } finally {
+                            hotspotSyncPending.set(false)
+                        }
                         if (isRunning && SieveNative.ensureLoaded()) {
                             pushEffectiveConfigToRust()
                             syncNotificationState()
@@ -1046,7 +1069,7 @@ class SieveVpnService : VpnService() {
         statsExecutor = null
     }
 
-    private fun stopVpnInternal() {
+    private fun stopVpnInternal(keepForeground: Boolean = false) {
         val wasRunning = isRunning
         stopStatsTicker()
         unregisterHotspotApReceiver()
@@ -1072,6 +1095,7 @@ class SieveVpnService : VpnService() {
             SieveNative.nativeSetVpnService(null)
         }
         trackedPhysicalNetworks.clear()
+        underlyingNetwork = null // nothing watches the network from here on
         try {
             tunInterface?.close()
         } catch (_: Throwable) {
@@ -1091,7 +1115,7 @@ class SieveVpnService : VpnService() {
         isShowingMinimalNotification = false
         applyUnderlyingNetwork(null)
         requestTileAndWidgetRefresh()
-        detachForegroundSafely()
+        if (!keepForeground) detachForegroundSafely()
         FieldTestLogger.syncPublicLogsAsync(this)
     }
 
@@ -1152,6 +1176,10 @@ class SieveVpnService : VpnService() {
             val replacement = selectBestPhysicalNetwork(cm)
             underlyingNetwork = replacement
             applyUnderlyingNetwork(replacement)
+            if (replacement == null) {
+                isWifiActive = false
+                isWifiClientConnected = false
+            }
             if (replacement != null && isRunning) {
                 val caps = cm.getNetworkCapabilities(replacement)
                 updateTransportFromCapabilities(caps)
@@ -1220,6 +1248,8 @@ class SieveVpnService : VpnService() {
         if (underlyingNetwork != best) {
             underlyingNetwork = best
             applyUnderlyingNetwork(best)
+            lastNetworkId = best.networkHandle
+            if (SieveNative.ensureLoaded()) SieveNative.nativeOnNetworkChanged()
         }
         val (v4, v6) = detectUnderlyingIpFamilies(best)
         val ipFamilyChanged = (v4 != underlyingHasIpv4 || v6 != underlyingHasGlobalIpv6)
@@ -1279,15 +1309,21 @@ class SieveVpnService : VpnService() {
         val cfg = SievePrefs.load(this)
         if (!isWifiActive) return
         if (!autoBankingShieldActive && !cfg.publicWifiShieldEnabled) return
+        val epoch = networkEpoch
+        if (underlyingNetwork == null) return
+        if (!wifiAuditRunning.compareAndSet(false, true)) return
         Thread({
             try {
                 if (!SieveNative.ensureLoaded()) return@Thread
                 val audit = WifiSecurityAuditModel.fromJson(SieveNative.nativeAuditWifiSecurityJson())
-                latestWifiAudit = audit
-                if (audit.riskLevel == "danger") {
+                // A result for a network we already left must not be shown for the new one.
+                if (publishWifiAudit(epoch, audit) && audit.riskLevel == "danger") {
                     showThreatAlertNotification(audit.summary)
                 }
             } catch (_: Throwable) {
+            } finally {
+                wifiAuditRunning.set(false)
+                if (isRunning && networkEpoch != epoch) triggerBackgroundWifiAuditIfNeeded()
             }
         }, "sieve-wifi-audit").start()
     }

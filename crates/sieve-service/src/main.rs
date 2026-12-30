@@ -442,8 +442,9 @@ async fn serve_named_pipe(engine: Arc<SieveEngine>, mut stop_rx: watch::Receiver
                         };
                         if matches!(read_res, Ok(Ok(n)) if n > 0) && !line.trim().is_empty() {
                             let is_admin = ipc::is_pipe_client_admin(&accepted);
+                            let client_sid = ipc::pipe_client_sid(&accepted);
                             let resp = match serde_json::from_str::<IpcRequest>(&line) {
-                                Ok(req) => eng.handle_ipc(req, is_admin).await,
+                                Ok(req) => eng.handle_ipc(req, is_admin, client_sid).await,
                                 Err(e) => IpcResponse::err(format!("Geçersiz IPC isteği: {}", e)),
                             };
                             if let Ok(mut out) = serde_json::to_string(&resp) {

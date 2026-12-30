@@ -482,6 +482,8 @@ object FieldTestLogger {
         }
     }
 
+    private const val MAX_IMPORT_LOG_BYTES = 8L * 1024 * 1024
+
     private fun importMissingDaysFromPublicFolder(context: Context, internalDir: File) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -508,7 +510,17 @@ object FieldTestLogger {
                         val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
                         runCatching {
                             resolver.openInputStream(uri)?.use { input ->
-                                FileOutputStream(local, false).use { out -> input.copyTo(out) }
+                                // The folder is public: never copy an unbounded file from it.
+                                val capped = object : java.io.FilterInputStream(input) {
+                                    var left = MAX_IMPORT_LOG_BYTES
+                                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                                        if (left <= 0L) return -1
+                                        val n = super.read(b, off, minOf(len.toLong(), left).toInt())
+                                        if (n > 0) left -= n
+                                        return n
+                                    }
+                                }
+                                FileOutputStream(local, false).use { out -> capped.copyTo(out) }
                             }
                         }
                     }

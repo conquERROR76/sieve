@@ -1001,7 +1001,6 @@ impl SniProxy {
         }
 
         // Happy Eyeballs parallel racing in batches of 2 remaining strategies
-        let mut saw_dpi_block = false;
         for chunk in candidates[first_idx + 1..].chunks(2) {
             let mut race = FuturesUnordered::new();
             for strat in chunk {
@@ -1019,17 +1018,21 @@ impl SniProxy {
                         self.strategies.record_success(host);
                         return Ok(hit);
                     }
-                    StrategyOutcome::DpiBlocked => saw_dpi_block = true,
-                    StrategyOutcome::TcpConnectFailed => {}
+                    StrategyOutcome::DpiBlocked | StrategyOutcome::TcpConnectFailed => {}
                 }
             }
         }
 
         // Last-resort aggressive DPI fallback (helps on strict Kablonet/TurkNet/TT video CDNs
         // where standard tlsrec strategies get RST, without touching Twitter/X or normal sites).
-        if saw_dpi_block && !is_twitter_x_host(host) {
+        // Reaching this point means the first strategy connected and was then blocked by DPI.
+        if !is_twitter_x_host(host) {
             let mut last_resort: Vec<&str> = Vec::new();
             for s in ["tlsrec_delay", "tlsrec_multi_delay", "oob"] {
+                // Urgent data stays limited to Strong mode and local (non-hotspot) traffic.
+                if s == "oob" && !(allow_oob && self.bypass_mode().allows_oob()) {
+                    continue;
+                }
                 if !candidates.iter().any(|c| c == s) {
                     last_resort.push(s);
                 }
@@ -1054,11 +1057,7 @@ impl SniProxy {
             }
         }
 
-        Err(if saw_dpi_block {
-            BypassFailureReason::DpiBlocked
-        } else {
-            BypassFailureReason::TcpConnectFailed
-        })
+        Err(BypassFailureReason::DpiBlocked)
     }
 
     async fn handle_http_client(
@@ -1806,12 +1805,19 @@ async fn send_with_oob(sock: &mut TcpStream, data: &[u8], split: usize) -> std::
     unsafe {
         let fd = sock.as_raw_fd();
         let oob_byte: [u8; 1] = [0x00];
-        let _ = libc::send(
+        // Without MSG_NOSIGNAL a peer reset would raise SIGPIPE and kill the process.
+        let sent = libc::send(
             fd,
             oob_byte.as_ptr() as *const libc::c_void,
             1,
-            libc::MSG_OOB,
+            libc::MSG_OOB | libc::MSG_NOSIGNAL,
         );
+        if sent < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() != std::io::ErrorKind::WouldBlock {
+                return Err(err);
+            }
+        }
     }
     sock.write_all(&data[split..]).await
 }

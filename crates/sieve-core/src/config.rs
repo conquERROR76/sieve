@@ -312,6 +312,14 @@ impl Default for DomainGroup {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EduroamRestore {
+    isp: IspPreset,
+    dot: bool,
+    strip_quic: bool,
+    protect_anticheat: bool,
+}
+
 fn default_discord_bridge_port() -> u16 {
     crate::discord_bridge::DEFAULT_DISCORD_BRIDGE_PORT
 }
@@ -329,6 +337,9 @@ pub struct SieveConfig {
     pub social_media_crisis_mode: bool,
     #[serde(default)]
     pub eduroam_gaming_mode: bool,
+    /// Values the campus gaming mode replaced, so switching it off restores them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eduroam_restore: Option<EduroamRestore>,
     #[serde(default)]
     pub ad_block_enabled: bool,
     #[serde(default)]
@@ -380,6 +391,7 @@ impl Default for SieveConfig {
             operation_mode: OperationMode::SmartAuto,
             social_media_crisis_mode: false,
             eduroam_gaming_mode: false,
+            eduroam_restore: None,
             ad_block_enabled: false,
             adblock_whitelist: Vec::new(),
             adblock_custom_block: Vec::new(),
@@ -572,8 +584,38 @@ impl SieveConfig {
         }
     }
 
+    /// Switches the campus gaming mode and keeps / restores the settings it overrides.
+    pub fn set_eduroam_gaming(&mut self, enabled: bool) {
+        if enabled {
+            if self.eduroam_restore.is_none() {
+                self.eduroam_restore = Some(EduroamRestore {
+                    isp: self.isp_preset,
+                    dot: self.enable_dot_fallback,
+                    strip_quic: self.strip_quic_https_records,
+                    protect_anticheat: self.exclusion_shield.protect_anticheat_games,
+                });
+            }
+            self.strip_quic_https_records = true;
+            self.enable_dot_fallback = true;
+            if self.isp_preset == IspPreset::Auto {
+                self.isp_preset = IspPreset::GsbWifi;
+            }
+            self.exclusion_shield.protect_anticheat_games = false;
+        } else if let Some(prev) = self.eduroam_restore.take() {
+            self.isp_preset = prev.isp;
+            self.enable_dot_fallback = prev.dot;
+            self.strip_quic_https_records = prev.strip_quic;
+            self.exclusion_shield.protect_anticheat_games = prev.protect_anticheat;
+        } else {
+            // Mode was enabled by an older version that did not record anything.
+            self.exclusion_shield.protect_anticheat_games = true;
+        }
+        self.eduroam_gaming_mode = enabled;
+    }
+
     pub fn redacted_clone(&self) -> Self {
         let mut copy = self.clone();
+        copy.custom_dns_url = redact_custom_dns(&copy.custom_dns_url);
         if let Some(ref mut relay) = copy.fallback_relay {
             relay.url = redact_relay_credentials(&relay.url);
         }
@@ -961,7 +1003,28 @@ pub fn redact_relay_credentials(url: &str) -> String {
     format!("{scheme}://{user}:***@{host}")
 }
 
+/// Personal resolvers (NextDNS, ControlD, ...) carry the account id in the path or query.
+/// Everything except the well-known public path is masked.
+pub fn redact_custom_dns(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let Some((scheme, rest)) = trimmed.split_once("://") else {
+        return trimmed.to_string();
+    };
+    let Some(cut) = rest.find(['/', '?', '#']) else {
+        return trimmed.to_string();
+    };
+    if matches!(&rest[cut..], "/" | "/dns-query") {
+        return trimmed.to_string();
+    }
+    format!("{scheme}://{}/***", &rest[..cut])
+}
+
 pub fn preserve_redacted_relay_secret(old: &SieveConfig, new: &mut SieveConfig) {
+    if new.custom_dns_url.trim().ends_with("/***")
+        && redact_custom_dns(&old.custom_dns_url) == new.custom_dns_url.trim()
+    {
+        new.custom_dns_url = old.custom_dns_url.clone();
+    }
     if let (Some(old_r), Some(new_r)) = (&old.fallback_relay, &mut new.fallback_relay) {
         if (new_r.url.contains(":***@") || new_r.url.starts_with("vless://***@"))
             && redact_relay_credentials(&old_r.url) == new_r.url.trim()
@@ -1239,5 +1302,42 @@ mod tests {
             ..Default::default()
         };
         assert!(cfg2.validate().is_err());
+    }
+
+    #[test]
+    fn eduroam_mode_restores_what_it_replaced() {
+        let mut cfg = SieveConfig {
+            enable_dot_fallback: false,
+            strip_quic_https_records: false,
+            ..Default::default()
+        };
+        cfg.isp_preset = IspPreset::Auto;
+        cfg.exclusion_shield.protect_anticheat_games = true;
+        let before = cfg.clone();
+        cfg.set_eduroam_gaming(true);
+        cfg.set_eduroam_gaming(true);
+        assert!(cfg.enable_dot_fallback && cfg.strip_quic_https_records);
+        assert!(!cfg.exclusion_shield.protect_anticheat_games);
+        assert!(SieveConfig::requires_admin_change(&before, &cfg));
+        cfg.set_eduroam_gaming(false);
+        assert!(!cfg.eduroam_gaming_mode && cfg.eduroam_restore.is_none());
+        assert_eq!(cfg.isp_preset, IspPreset::Auto);
+        assert!(!cfg.enable_dot_fallback && !cfg.strip_quic_https_records);
+        assert!(cfg.exclusion_shield.protect_anticheat_games);
+    }
+
+    #[test]
+    fn personal_dns_ids_are_masked_and_survive_a_round_trip() {
+        let old = SieveConfig {
+            custom_dns_url: "https://dns.nextdns.io/abc123".into(),
+            ..Default::default()
+        };
+        let mut back = old.redacted_clone();
+        assert_eq!(back.custom_dns_url, "https://dns.nextdns.io/***");
+        preserve_redacted_relay_secret(&old, &mut back);
+        assert_eq!(back.custom_dns_url, old.custom_dns_url);
+        for public in ["https://dns.quad9.net/dns-query", "tls://1.1.1.1:853", ""] {
+            assert_eq!(redact_custom_dns(public), public);
+        }
     }
 }

@@ -26,6 +26,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 
+const MAX_INFLIGHT_DNS: usize = 256;
+const DNS_QUERY_DEADLINE: Duration = Duration::from_secs(12);
 const MTU: usize = 1500;
 const MAX_IPV4_UDP_PAYLOAD: usize = MTU - 20 - 8; // 1472 bytes
 const MAX_IPV6_UDP_PAYLOAD: usize = MTU - 40 - 8; // 1452 bytes
@@ -307,6 +309,8 @@ mod unix_tun {
         let mut bridges: HashMap<FlowKey, TcpBridge> = HashMap::new();
         let mut udp_flows: UdpFlowMap = HashMap::new();
         let mut last_udp_gc = Instant::now();
+        // Bounds concurrent DNS work so a query flood cannot exhaust memory.
+        let dns_slots = Arc::new(tokio::sync::Semaphore::new(MAX_INFLIGHT_DNS));
 
         let (tun_write_tx, mut tun_write_rx) = mpsc::channel::<Vec<u8>>(512);
         let mut read_buf = vec![0u8; 4096];
@@ -351,14 +355,21 @@ mod unix_tun {
                         let payload = pkt[hdr_len + 8..].to_vec();
 
                         if dst_port == 53 {
+                            let Ok(slot) = Arc::clone(&dns_slots).try_acquire_owned() else {
+                                continue; // the client resolver retries dropped queries
+                            };
                             let eng = Arc::clone(&engine);
                             let tx = tun_write_tx.clone();
                             let w = Arc::clone(&wake);
                             let mut srx = stop_rx.clone();
                             rt.spawn(async move {
+                                let _slot = slot;
                                 let resp_opt = tokio::select! {
                                     res = handle_dns_query(&eng, &payload, dst_ip.is_ipv6()) => res,
                                     _ = wait_for_stop(&mut srx) => None,
+                                    // On a dead network the fallback chain runs for over a minute and
+                                    // would hold every slot; the client has given up long before.
+                                    _ = tokio::time::sleep(DNS_QUERY_DEADLINE) => None,
                                 };
                                 if let Some(resp_dns) = resp_opt {
                                     if let Some(ip_pkt) = build_ip_udp_packet(
@@ -1541,7 +1552,7 @@ async fn pump_duplex_stream(
 ) {
     let (mut reader, mut writer) = tokio::io::split(stream);
     let w_c2s = Arc::clone(&wake);
-    let c2s = tokio::spawn(async move {
+    let c2s = async move {
         while let Some(data) = to_upstream.recv().await {
             w_c2s.wake();
             if writer.write_all(&data).await.is_err() {
@@ -1549,8 +1560,8 @@ async fn pump_duplex_stream(
             }
         }
         let _ = writer.shutdown().await;
-    });
-    let s2c = tokio::spawn(async move {
+    };
+    let s2c = async move {
         let mut buf = vec![0u8; 16384];
         loop {
             match reader.read(&mut buf).await {
@@ -1563,8 +1574,9 @@ async fn pump_duplex_stream(
                 }
             }
         }
-    });
-    let _ = tokio::join!(c2s, s2c);
+    };
+    // Not spawned: both directions end together with the caller when the VPN stops.
+    tokio::join!(c2s, s2c);
 }
 
 async fn pump_tcp_stream(
@@ -1575,7 +1587,7 @@ async fn pump_tcp_stream(
 ) {
     let (mut reader, mut writer) = stream.into_split();
     let w_c2s = Arc::clone(&wake);
-    let c2s = tokio::spawn(async move {
+    let c2s = async move {
         while let Some(data) = to_upstream.recv().await {
             w_c2s.wake();
             if writer.write_all(&data).await.is_err() {
@@ -1583,9 +1595,9 @@ async fn pump_tcp_stream(
             }
         }
         let _ = writer.shutdown().await;
-    });
+    };
 
-    let s2c = tokio::spawn(async move {
+    let s2c = async move {
         let mut buf = vec![0u8; 16384];
         loop {
             match reader.read(&mut buf).await {
@@ -1598,9 +1610,10 @@ async fn pump_tcp_stream(
                 }
             }
         }
-    });
+    };
 
-    let _ = tokio::join!(c2s, s2c);
+    // Not spawned: both directions end together with the caller when the VPN stops.
+    tokio::join!(c2s, s2c);
 }
 
 async fn handle_tcp_dns(

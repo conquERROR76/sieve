@@ -10,6 +10,8 @@ use crate::log_bus::LogBus;
 use crate::paths::{atomic_write_string, AppPaths};
 
 const MAX_MARKED_EVENTS: usize = 250;
+/// Longest note kept per marker, in characters.
+const MAX_NOTE_CHARS: usize = 2_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiagMarker {
@@ -51,9 +53,33 @@ fn now_unix() -> u64 {
 /// are masked before writing to shareable diagnostic archives.
 pub fn sanitize_diagnostic_line(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
+    let mut mask_next = false;
     for token in line.split_whitespace() {
         if !out.is_empty() {
             out.push(' ');
+        }
+        // "password: x", "token = x", "Authorization: Bearer x"
+        if mask_next {
+            if matches!(token, ":" | "=" | "->") {
+                out.push_str(token);
+                continue;
+            }
+            if token.eq_ignore_ascii_case("bearer") || token.eq_ignore_ascii_case("basic") {
+                out.push_str(token);
+                continue;
+            }
+            mask_next = false;
+            out.push_str("[redacted-cred]");
+            continue;
+        }
+        if let Some((key, value)) = credential_key(token) {
+            out.push_str(key);
+            if value.is_empty() {
+                mask_next = true;
+            } else {
+                out.push_str("[redacted-cred]");
+            }
+            continue;
         }
         let lower = token.to_ascii_lowercase();
         if lower.contains("://") {
@@ -78,6 +104,10 @@ pub fn sanitize_diagnostic_line(line: &str) -> String {
             }
             continue;
         }
+        if is_ipv6_like(token) {
+            out.push_str("[ip]");
+            continue;
+        }
         // Mask domain-like tokens (e.g., foo.bar.com) while preserving strategy names & numbers
         if is_domain_like(token) {
             out.push_str("[domain]");
@@ -86,6 +116,41 @@ pub fn sanitize_diagnostic_line(line: &str) -> String {
         out.push_str(token);
     }
     out
+}
+
+/// Splits `password=x` / `token:` style tokens into the visible key and its secret value.
+fn credential_key(tok: &str) -> Option<(&str, &str)> {
+    let cut = tok.find([':', '='])?;
+    let name = tok[..cut]
+        .trim_matches(|c: char| !c.is_ascii_alphanumeric())
+        .to_ascii_lowercase();
+    let secret = matches!(
+        name.as_str(),
+        "password" | "passwd" | "pass" | "pwd" | "token" | "secret" | "uuid" | "authorization"
+            | "api_key" | "apikey" | "key" | "parola" | "şifre" | "sifre"
+    ) || name.ends_with("_token")
+        || name.ends_with("_secret")
+        || name.ends_with("_password");
+    secret.then(|| tok.split_at(cut + 1))
+}
+
+fn is_ipv6_like(tok: &str) -> bool {
+    let trimmed = tok.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != ':');
+    let host = trimmed
+        .split_once(']')
+        .map(|(h, _)| h)
+        .unwrap_or(trimmed)
+        .split(['%', '/'])
+        .next()
+        .unwrap_or("");
+    let host = host.trim_end_matches(':');
+    match host.parse::<std::net::Ipv6Addr>() {
+        Ok(ip) => !ip.is_loopback() && !ip.is_unspecified(),
+        // "2001:db8::" loses its zeros to the trim above
+        Err(_) => format!("{host}::")
+            .parse::<std::net::Ipv6Addr>()
+            .is_ok_and(|_| trimmed.ends_with("::")),
+    }
 }
 
 fn is_ipv4_like(tok: &str) -> bool {
@@ -97,6 +162,12 @@ fn is_ipv4_like(tok: &str) -> bool {
 
 fn is_domain_like(tok: &str) -> bool {
     let trimmed = tok.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '.' && c != '-');
+    // Drop ":443", "/path" and a trailing dot
+    let trimmed = trimmed
+        .split([':', '/'])
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('.');
     if !trimmed.contains('.') || trimmed.len() < 4 {
         return false;
     }
@@ -126,7 +197,9 @@ pub fn record_event(tag: &str, detail: &str) {
     g.markers.push_back(DiagMarker {
         ts_unix: now_unix(),
         tag: tag.to_string(),
-        note: sanitize_diagnostic_line(detail),
+        note: sanitize_diagnostic_line(
+            &detail.chars().take(MAX_NOTE_CHARS).collect::<String>(),
+        ),
     });
 }
 
@@ -134,7 +207,9 @@ pub fn mark_issue(note: &str) -> DiagMarker {
     let clean = if note.trim().is_empty() {
         "User marked issue".to_string()
     } else {
-        sanitize_diagnostic_line(note.trim())
+        // The cut happens on characters, so a multi-byte letter is never split.
+        let short: String = note.trim().chars().take(MAX_NOTE_CHARS).collect();
+        sanitize_diagnostic_line(&short)
     };
     let marker = DiagMarker {
         ts_unix: now_unix(),
@@ -248,5 +323,25 @@ mod tests {
         assert!(s.contains("[domain]"));
         assert!(s.contains("[ip]"));
         assert!(s.contains("vless://[redacted]"));
+    }
+
+    #[test]
+    fn masks_ports_ipv6_and_spaced_credentials() {
+        let s = sanitize_diagnostic_line(
+            "example.com:443 mail.example.org. 2001:db8::7 [2606:4700::1]:443 password: hunter2 \
+             token=abc Authorization: Bearer zzz ver 1.1.0 at 12:30:45 [::1]:53 took 12.4ms",
+        );
+        for leak in ["example", "db8", "2606", "hunter2", "abc", "zzz"] {
+            assert!(!s.contains(leak), "{leak} in {s}");
+        }
+        for kept in ["1.1.0", "12:30:45", "[::1]:53", "12.4ms"] {
+            assert!(s.contains(kept), "{kept} missing in {s}");
+        }
+    }
+
+    #[test]
+    fn long_notes_are_cut_on_character_boundaries() {
+        let m = mark_issue(&"ğ".repeat(100_000));
+        assert_eq!(m.note.chars().count(), MAX_NOTE_CHARS);
     }
 }

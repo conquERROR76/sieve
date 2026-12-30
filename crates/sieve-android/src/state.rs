@@ -451,7 +451,7 @@ impl AndroidEngine {
         log_line("[ANDROID] Yapılandırma güncellendi.");
     }
 
-    pub fn sync_hotspot_proxy(&self, rt: &tokio::runtime::Handle) {
+    pub fn sync_hotspot_proxy(self: &Arc<Self>, rt: &tokio::runtime::Handle) {
         let cfg = self.current_config();
         let mut subnets: Vec<IpSubnet> = Vec::new();
         for raw in &cfg.hotspot_bind_subnets {
@@ -511,19 +511,35 @@ impl AndroidEngine {
         if was_running {
             self.connect_proxy.stop();
         }
-        *bound_guard = Some(desired_key);
+        *bound_guard = Some(desired_key.clone());
         drop(bound_guard);
 
         self.connect_proxy.set_share_subnets(subnets);
         self.connect_proxy.set_port(port);
 
-        let cp = Arc::clone(&self.connect_proxy);
+        let me = Arc::clone(self);
         rt.spawn(async move {
             if was_running {
                 tokio::time::sleep(Duration::from_millis(60)).await;
             }
-            if let Err(e) = cp.start().await {
+            // The VPN may have stopped or switched networks during the wait.
+            let still_wanted = || {
+                me.running.load(Ordering::SeqCst)
+                    && *me.hotspot_bound_key.lock().unwrap_or_else(|e| e.into_inner())
+                        == Some(desired_key.clone())
+            };
+            if !still_wanted() {
+                return;
+            }
+            if let Err(e) = me.connect_proxy.start().await {
                 log_line(format!("[ANDROID] Hotspot LAN Proxy başlatılamadı: {e}"));
+                // Forget the key so the next sync tries again.
+                let mut key = me.hotspot_bound_key.lock().unwrap_or_else(|e| e.into_inner());
+                if *key == Some(desired_key.clone()) {
+                    *key = None;
+                }
+            } else if !me.running.load(Ordering::SeqCst) {
+                me.connect_proxy.stop();
             }
         });
     }

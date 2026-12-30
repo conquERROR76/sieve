@@ -12,7 +12,9 @@ enum class AppLang(val code: String, val nativeName: String) {
     fun formatText(template: String, vararg values: String): String {
         val text = if (ordinal < DE.ordinal) template else translated(template)
         if (values.isEmpty()) return text
-        return placeholder.replace(text) { values[it.groupValues[1].toInt()] }
+        return placeholder.replace(text) { m ->
+            m.groupValues[1].toIntOrNull()?.let(values::getOrNull) ?: m.value
+        }
     }
 
     fun options() = listOf("system" to pick("Sistem", "System", "النظام", "Система")) +
