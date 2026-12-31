@@ -42,6 +42,7 @@ const WEBVIEW2_BOOTSTRAPPER_URL: &str = "https://go.microsoft.com/fwlink/p/?Link
 
 const TRAY_MUTEX: &str = "Local\\Sieve_Tray_Mutex";
 const TRAY_QUIT_EVENT: &str = "Local\\Sieve_Tray_Quit";
+const TRAY_MINIMIZED_NOTICE_EVENT: &str = "Local\\Sieve_Tray_Minimized_Notice";
 const LEGACY_V2_TRAY_QUIT_EVENT: &str = "Local\\Sieve_V2_Tray_Quit";
 const DASHBOARD_MUTEX: &str = "Local\\Sieve_Dashboard_Mutex";
 const DASHBOARD_SHOW_EVENT: &str = "Local\\Sieve_Dashboard_Show";
@@ -351,38 +352,64 @@ fn elevate_apply_config(_cfg: &SieveConfig) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn elevate_install_service() -> Result<(), String> {
+fn elevate_service_command(arg: &str) -> Result<(), String> {
     use windows::core::PCWSTR;
-    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
     use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
     let svc_path = resolve_service_exe()?;
-
     let verb: Vec<u16> = "runas\0".encode_utf16().collect();
     let file: Vec<u16> = svc_path
         .to_string_lossy()
         .encode_utf16()
         .chain(Some(0))
         .collect();
-    let params: Vec<u16> = "--install-service\0".encode_utf16().collect();
-    let hinst = unsafe {
-        ShellExecuteW(
-            None,
-            PCWSTR(verb.as_ptr()),
-            PCWSTR(file.as_ptr()),
-            PCWSTR(params.as_ptr()),
-            None,
-            SW_HIDE,
-        )
+    let params: Vec<u16> = arg.encode_utf16().chain(Some(0)).collect();
+    let mut sei = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: PCWSTR(verb.as_ptr()),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(params.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
     };
-    if (hinst.0 as isize) <= 32 {
-        return Err("Yönetici (UAC) onayı verilmedi veya servis başlatılamadı.".into());
+    let launch_res = unsafe { ShellExecuteExW(&mut sei) };
+    if launch_res.is_err() || sei.hProcess.is_invalid() {
+        return Err("Yönetici (UAC) onayı verilmedi veya servis işlemi başlatılamadı.".into());
     }
-    Ok(())
+    unsafe {
+        let _ = WaitForSingleObject(sei.hProcess, INFINITE);
+        let mut code: u32 = 1;
+        let ok = GetExitCodeProcess(sei.hProcess, &mut code).is_ok() && code == 0;
+        let _ = CloseHandle(sei.hProcess);
+        if ok {
+            Ok(())
+        } else {
+            Err(format!("Servis işlemi tamamlanamadı (çıkış kodu: {code})."))
+        }
+    }
+}
+
+#[cfg(windows)]
+fn elevate_start_service() -> Result<(), String> {
+    elevate_service_command("--start-service")
+}
+
+#[cfg(windows)]
+fn elevate_stop_full() -> Result<(), String> {
+    elevate_service_command("--stop-full")
 }
 
 #[cfg(not(windows))]
-fn elevate_install_service() -> Result<(), String> {
+fn elevate_start_service() -> Result<(), String> {
+    Err("Yalnızca Windows üzerinde desteklenir.".into())
+}
+
+#[cfg(not(windows))]
+fn elevate_stop_full() -> Result<(), String> {
     Err("Yalnızca Windows üzerinde desteklenir.".into())
 }
 
@@ -1074,19 +1101,27 @@ fn run_dashboard_mode() {
                     #[cfg(windows)]
                     splash::remove(raw_hwnd);
                     rt_tray.spawn(async {
-                        let min_to_tray = match tokio::time::timeout(
+                        let (min_to_tray, user_stopped) = match tokio::time::timeout(
                             Duration::from_millis(1200),
                             ipc::send_request(&IpcRequest::GetConfig),
                         )
                         .await
                         {
-                            Ok(Ok(IpcResponse { ok: true, data, .. })) => data
-                                .get("minimize_to_tray_on_close")
-                                .and_then(|v| v.as_bool())
-                                .unwrap_or(true),
-                            _ => SieveConfig::load().minimize_to_tray_on_close,
+                            Ok(Ok(IpcResponse { ok: true, data, .. })) => (
+                                data.get("minimize_to_tray_on_close")
+                                    .and_then(|v| v.as_bool())
+                                    .unwrap_or(true),
+                                data.get("user_stopped")
+                                    .and_then(|v| v.as_bool())
+                                    .unwrap_or(false),
+                            ),
+                            _ => {
+                                let c = SieveConfig::load();
+                                let stopped = win_net::read_user_stopped_state().unwrap_or(c.user_stopped);
+                                (c.minimize_to_tray_on_close, stopped)
+                            }
                         };
-                        if min_to_tray {
+                        if min_to_tray && !user_stopped {
                             ensure_tray_running();
                         }
                     });
@@ -1173,31 +1208,75 @@ fn run_dashboard_mode() {
                     return;
                 }
                 let rt_cfg = Arc::clone(&rt);
-                let min_to_tray = rt_cfg.block_on(async {
-                    match tokio::time::timeout(
-                        Duration::from_millis(1200),
-                        ipc::send_request(&IpcRequest::GetConfig),
+                let (min_to_tray, is_running, user_stopped) = rt_cfg.block_on(async {
+                    let running = match tokio::time::timeout(
+                        Duration::from_millis(1000),
+                        ipc::send_request(&IpcRequest::GetStatus),
                     )
                     .await
                     {
                         Ok(Ok(IpcResponse { ok: true, data, .. })) => data
-                            .get("minimize_to_tray_on_close")
+                            .get("running")
                             .and_then(|v| v.as_bool())
-                            .unwrap_or(true),
-                        _ => SieveConfig::load().minimize_to_tray_on_close,
-                    }
+                            .unwrap_or(false),
+                        _ => false,
+                    };
+                    let (min_tray, stopped) = match tokio::time::timeout(
+                        Duration::from_millis(1000),
+                        ipc::send_request(&IpcRequest::GetConfig),
+                    )
+                    .await
+                    {
+                        Ok(Ok(IpcResponse { ok: true, data, .. })) => (
+                            data.get("minimize_to_tray_on_close")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(true),
+                            data.get("user_stopped")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
+                        ),
+                        _ => {
+                            let c = SieveConfig::load();
+                            let stopped = win_net::read_user_stopped_state().unwrap_or(c.user_stopped);
+                            (c.minimize_to_tray_on_close, stopped)
+                        }
+                    };
+                    (min_tray, running, stopped)
                 });
-                if min_to_tray {
+                if user_stopped || !is_running {
+                    #[cfg(windows)]
+                    if user_stopped {
+                        win_sync::signal_named_event(TRAY_QUIT_EVENT);
+                        win_sync::signal_named_event(LEGACY_V2_TRAY_QUIT_EVENT);
+                    }
+                } else if min_to_tray {
                     ensure_tray_running();
+                    #[cfg(windows)]
+                    {
+                        let wait_start = Instant::now();
+                        while !win_sync::mutex_exists(TRAY_MUTEX)
+                            && wait_start.elapsed() < Duration::from_millis(1500)
+                        {
+                            std::thread::sleep(Duration::from_millis(50));
+                        }
+                        std::thread::sleep(Duration::from_millis(120));
+                        win_sync::signal_named_event(TRAY_MINIMIZED_NOTICE_EVENT);
+                    }
                 } else {
                     let rt_stop = Arc::clone(&rt);
                     rt_stop.block_on(async {
                         let _ = tokio::time::timeout(
-                            Duration::from_secs(2),
-                            ipc::send_request(&IpcRequest::StopEngine),
+                            Duration::from_secs(6),
+                            ipc::send_request(&IpcRequest::FullStop),
                         )
                         .await;
                     });
+                    if let Err(e) = elevate_stop_full() {
+                        show_fatal_error_dialog(&format!(
+                            "Sieve tamamen durdurulamadı:\n{e}\n\nPencere açık bırakıldı."
+                        ));
+                        return;
+                    }
                     win_net::notify_internet_settings_changed();
                     #[cfg(windows)]
                     {
@@ -1387,6 +1466,52 @@ async fn handle_ui_command(req: UiBridgeRequest) -> UiBridgeResponse {
                 Err(e) => reply_err(e),
             };
         }
+        "full_stop_all" => {
+            // 1. Stop engine & restore DNS/PAC/Firewall over IPC if service is reachable.
+            let mut remaining: Vec<String> = Vec::new();
+            if let Ok(Ok(resp)) = tokio::time::timeout(
+                Duration::from_secs(12),
+                ipc::send_request(&IpcRequest::FullStop),
+            )
+            .await
+            {
+                if resp.ok {
+                    if let Some(arr) = resp.data.get("remaining_steps").and_then(|v| v.as_array()) {
+                        for item in arr {
+                            if let Some(s) = item.as_str() {
+                                remaining.push(s.to_string());
+                            }
+                        }
+                    }
+                } else if let Some(e) = resp.error {
+                    remaining.push(e);
+                }
+            }
+            // 2. Stop SieveService via SCM, set Manual, disable recovery, guarantee DNS/PAC/FW/ports.
+            let svc_res = tokio::task::spawn_blocking(elevate_stop_full)
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+            if let Err(e) = svc_res {
+                remaining.push(format!("Arka plan servisi durdurulamadı: {e}"));
+                return reply_err(format!(
+                    "Tam durdurma tamamlanamadı — kalan adımlar: {}",
+                    remaining.join(" · ")
+                ));
+            }
+            win_net::notify_internet_settings_changed();
+            #[cfg(windows)]
+            {
+                win_sync::signal_named_event(TRAY_QUIT_EVENT);
+                win_sync::signal_named_event(LEGACY_V2_TRAY_QUIT_EVENT);
+            }
+            // Close dashboard right after delivering the success response.
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                #[cfg(windows)]
+                win_sync::signal_named_event(DASHBOARD_QUIT_EVENT);
+            });
+            return reply_ok(serde_json::json!({ "stopped": true }));
+        }
         "ensure_service_running" => {
             if matches!(
                 tokio::time::timeout(
@@ -1401,7 +1526,10 @@ async fn handle_ui_command(req: UiBridgeRequest) -> UiBridgeResponse {
                     "already_running": true
                 }));
             }
-            if let Err(e) = elevate_install_service() {
+            let start_res = tokio::task::spawn_blocking(elevate_start_service)
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+            if let Err(e) = start_res {
                 return reply_err(e);
             }
             for _ in 0..42 {
@@ -1414,6 +1542,7 @@ async fn handle_ui_command(req: UiBridgeRequest) -> UiBridgeResponse {
                     .await,
                     Ok(Ok(IpcResponse { ok: true, .. }))
                 ) {
+                    ensure_tray_running();
                     return reply_ok(serde_json::json!({
                         "ready": true,
                         "already_running": false
@@ -2468,6 +2597,7 @@ fn run_tray_mode() {
     const CMD_EMERGENCY_RESTORE: usize = 1009;
     const CMD_TOGGLE_GSB: usize = 1010;
     const CMD_TOGGLE_ADBLOCK: usize = 1011;
+    const CMD_HIDE_WINDOW: usize = 1012;
 
     static TRAY_RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     static LAST_CLICK: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
@@ -2552,6 +2682,12 @@ fn run_tray_mode() {
                 );
             }
         }
+    }
+
+    // If the user explicitly clicked Stop (`user_stopped == true`), never linger in the tray on logon/reboot!
+    // Read world-readable HKLM\SOFTWARE\Sieve\UserStopped first (works for non-admin interactive sessions).
+    if win_net::read_user_stopped_state().unwrap_or_else(|| SieveConfig::load().user_stopped) {
+        return;
     }
 
     let Some(_guard) = win_sync::try_acquire_mutex(TRAY_MUTEX) else {
@@ -2765,6 +2901,24 @@ fn run_tray_mode() {
                         show_balloon(hwnd, "Sieve", l.flushed);
                     }
                     3 => show_balloon(hwnd, &format!("Sieve · #{}", lparam.0), l.update),
+                    4 => show_balloon(
+                        hwnd,
+                        "Sieve",
+                        if l.code == "tr" {
+                            "Sieve arka planda çalışmaya devam ediyor. Tamamen kapatmak için simgeye sağ tıklayıp 'Durdur ve tamamen çık' seçin."
+                        } else {
+                            "Sieve continues running in the background. Right-click the tray icon and choose 'Stop and quit completely' to shut down."
+                        },
+                    ),
+                    5 => show_balloon(
+                        hwnd,
+                        "Sieve",
+                        if l.code == "tr" {
+                            "Tam durdurma tamamlanamadı (Yönetici onayı veya servis durdurma eksik). Panelden tekrar deneyin."
+                        } else {
+                            "Full stop could not complete (admin approval or service stop failed). Please retry from the panel."
+                        },
+                    ),
                     _ => {}
                 }
                 LRESULT(0)
@@ -2785,6 +2939,7 @@ fn run_tray_mode() {
                     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<_>>();
                     let checked = |name: &str, on: bool| wide(&format!("{} {name}", if on { "✓" } else { "○" }));
                     let open_w = wide(l.open);
+                    let hide_w = wide(if l.code == "tr" { "Pencereyi gizle" } else { "Hide window" });
                     let status_w = wide(&format!("{} ({conns})", if running { l.active } else { l.stopped }));
                     let toggle_w = wide(if running { l.stop } else { l.start });
                     let mode_w = wide(if TRAY_SMART_MODE.load(Ordering::Relaxed) { l.smart } else { l.selected });
@@ -2792,9 +2947,16 @@ fn run_tray_mode() {
                     let hs_w = checked(l.hotspot, TRAY_HOTSPOT_ON.load(Ordering::Relaxed));
                     let flush_w = wide(l.flush);
                     let emerg_w = wide(l.reset);
-                    let exit_w = wide(l.exit);
+                    let exit_w = wide(if l.code == "tr" {
+                        "Durdur ve tamamen çık"
+                    } else if l.code == "en" {
+                        "Stop and quit completely"
+                    } else {
+                        l.exit
+                    });
 
                     let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN, PCWSTR(open_w.as_ptr()));
+                    let _ = AppendMenuW(menu, MF_STRING, CMD_HIDE_WINDOW, PCWSTR(hide_w.as_ptr()));
                     let _ = AppendMenuW(
                         menu,
                         MF_STRING | MF_DISABLED | MF_GRAYED,
@@ -2835,6 +2997,9 @@ fn run_tray_mode() {
                 let hwnd_raw = hwnd.0 as usize;
                 match cmd {
                     CMD_OPEN => spawn_dashboard(),
+                    CMD_HIDE_WINDOW => {
+                        win_sync::signal_named_event(DASHBOARD_QUIT_EVENT);
+                    }
                     CMD_TOGGLE => {
                         if TRAY_TOGGLE_BUSY.swap(true, Ordering::SeqCst) {
                             return LRESULT(0);
@@ -2843,24 +3008,76 @@ fn run_tray_mode() {
                         if let Some(rt) = TRAY_RT.get() {
                             rt.spawn(async move {
                                 let running = TRAY_RUNNING_STATE.load(Ordering::Relaxed);
-                                let next = if running {
-                                    IpcRequest::StopEngine
-                                } else {
-                                    IpcRequest::StartEngine
-                                };
-                                let res = ipc::send_request(&next).await;
+                                if running {
+                                    // Full stop: stop engine, restore DNS/PAC/FW, stop SieveService, close dashboard & tray.
+                                    let _ = tokio::time::timeout(
+                                        Duration::from_secs(10),
+                                        ipc::send_request(&IpcRequest::FullStop),
+                                    )
+                                    .await;
+                                    let svc_ok = tokio::task::spawn_blocking(elevate_stop_full)
+                                        .await
+                                        .unwrap_or_else(|e| Err(e.to_string()))
+                                        .is_ok();
+                                    TRAY_TOGGLE_BUSY.store(false, Ordering::SeqCst);
+                                    win_net::notify_internet_settings_changed();
+                                    if svc_ok {
+                                        win_sync::signal_named_event(DASHBOARD_QUIT_EVENT);
+                                        let _ = PostMessageW(
+                                            HWND(hwnd_raw as *mut _),
+                                            WM_CLOSE,
+                                            WPARAM(0),
+                                            LPARAM(0),
+                                        );
+                                    } else {
+                                        let _ = PostMessageW(
+                                            HWND(hwnd_raw as *mut _),
+                                            WM_BALLOON,
+                                            WPARAM(5),
+                                            LPARAM(0),
+                                        );
+                                        let _ = PostMessageW(
+                                            HWND(hwnd_raw as *mut _),
+                                            WM_STATUS_UPDATE,
+                                            WPARAM(0),
+                                            LPARAM(0),
+                                        );
+                                    }
+                                    return;
+                                }
+                                // If service is stopped/disabled, start it with UAC first, then start engine.
+                                let mut res = ipc::send_request(&IpcRequest::StartEngine).await;
+                                if res.is_err() {
+                                    let svc_ok = tokio::task::spawn_blocking(elevate_start_service)
+                                        .await
+                                        .unwrap_or_else(|e| Err(e.to_string()))
+                                        .is_ok();
+                                    if svc_ok {
+                                        for _ in 0..30 {
+                                            tokio::time::sleep(Duration::from_millis(300)).await;
+                                            if matches!(
+                                                tokio::time::timeout(
+                                                    Duration::from_millis(1000),
+                                                    ipc::send_request(&IpcRequest::GetStatus),
+                                                )
+                                                .await,
+                                                Ok(Ok(IpcResponse { ok: true, .. }))
+                                            ) {
+                                                res = ipc::send_request(&IpcRequest::StartEngine).await;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
                                 TRAY_TOGGLE_BUSY.store(false, Ordering::SeqCst);
                                 if let Ok(IpcResponse { ok: true, data, .. }) = res {
                                     win_net::notify_internet_settings_changed();
                                     let r = data
                                         .get("running")
                                         .and_then(|v| v.as_bool())
-                                        .unwrap_or(!running);
+                                        .unwrap_or(true);
                                     TRAY_SERVICE_CONNECTED.store(true, Ordering::Relaxed);
                                     TRAY_RUNNING_STATE.store(r, Ordering::Relaxed);
-                                    if !r {
-                                        TRAY_CONNS.store(0, Ordering::Relaxed);
-                                    }
                                     trigger_tray_icon_anim(hwnd_raw, r);
                                     let _ = PostMessageW(
                                         HWND(hwnd_raw as *mut _),
@@ -3049,22 +3266,36 @@ fn run_tray_mode() {
                         if TRAY_EXIT_BUSY.swap(true, Ordering::SeqCst) {
                             return LRESULT(0);
                         }
-                        // Signal dashboard to exit and stop engine off the Win32 UI thread!
-                        win_sync::signal_named_event(DASHBOARD_QUIT_EVENT);
+                        // Full stop: stop engine, restore DNS/PAC/FW, stop SieveService, then quit dashboard & tray.
                         if let Some(rt) = TRAY_RT.get() {
                             rt.spawn(async move {
                                 let _ = tokio::time::timeout(
-                                    Duration::from_secs(2),
-                                    ipc::send_request(&IpcRequest::StopEngine),
+                                    Duration::from_secs(10),
+                                    ipc::send_request(&IpcRequest::FullStop),
                                 )
                                 .await;
+                                let svc_ok = tokio::task::spawn_blocking(elevate_stop_full)
+                                    .await
+                                    .unwrap_or_else(|e| Err(e.to_string()))
+                                    .is_ok();
                                 win_net::notify_internet_settings_changed();
-                                let _ = PostMessageW(
-                                    HWND(hwnd_raw as *mut _),
-                                    WM_CLOSE,
-                                    WPARAM(0),
-                                    LPARAM(0),
-                                );
+                                if svc_ok {
+                                    win_sync::signal_named_event(DASHBOARD_QUIT_EVENT);
+                                    let _ = PostMessageW(
+                                        HWND(hwnd_raw as *mut _),
+                                        WM_CLOSE,
+                                        WPARAM(0),
+                                        LPARAM(0),
+                                    );
+                                } else {
+                                    TRAY_EXIT_BUSY.store(false, Ordering::SeqCst);
+                                    let _ = PostMessageW(
+                                        HWND(hwnd_raw as *mut _),
+                                        WM_BALLOON,
+                                        WPARAM(5),
+                                        LPARAM(0),
+                                    );
+                                }
                             });
                         } else {
                             let _ = DestroyWindow(hwnd);
@@ -3231,6 +3462,24 @@ fn run_tray_mode() {
             if let Some(ev) = win_sync::open_or_create_event(TRAY_QUIT_EVENT) {
                 if win_sync::wait_event(ev.0, u32::MAX) {
                     let _ = PostMessageW(HWND(hwnd_quit as *mut _), WM_CLOSE, WPARAM(0), LPARAM(0));
+                }
+            }
+        });
+
+        let hwnd_notice = hwnd.0 as usize;
+        std::thread::spawn(move || {
+            if let Some(ev) = win_sync::open_or_create_event(TRAY_MINIMIZED_NOTICE_EVENT) {
+                loop {
+                    if win_sync::wait_event(ev.0, u32::MAX) {
+                        let _ = PostMessageW(
+                            HWND(hwnd_notice as *mut _),
+                            WM_BALLOON,
+                            WPARAM(4),
+                            LPARAM(0),
+                        );
+                    } else {
+                        break;
+                    }
                 }
             }
         });

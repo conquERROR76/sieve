@@ -83,6 +83,9 @@ impl ConnectProxy {
     }
 
     fn is_ad_blocked(&self, host: &str) -> bool {
+        if self.shield.is_excluded(host) {
+            return false;
+        }
         self.ad_blocker
             .read()
             .unwrap_or_else(|e| e.into_inner())
@@ -923,6 +926,15 @@ impl ConnectProxy {
                     connect_with_timeout(*ip, port, Duration::from_millis(3000)).await
                 {
                     let _ = up.set_nodelay(true);
+                    if let Some(ref t) = tracker {
+                        t.record_event(
+                            app_name.as_deref(),
+                            host,
+                            port,
+                            "excluded",
+                            "Oyun/Kalkan muafiyeti",
+                        );
+                    }
                     let _ = tokio::io::copy_bidirectional_with_sizes(&mut client, &mut up, 16384, 65536).await;
                     return;
                 }
@@ -1011,6 +1023,15 @@ impl ConnectProxy {
         };
 
         if self.shield.is_excluded(&effective_host) && effective_host.parse::<IpAddr>().is_err() {
+            if let Some(ref t) = tracker {
+                t.record_event(
+                    app_name.as_deref(),
+                    &effective_host,
+                    port,
+                    "excluded",
+                    "Oyun/Kalkan muafiyeti",
+                );
+            }
             let _ = self
                 .relay_direct_passthrough(&mut client, &effective_host, port, &raw)
                 .await;

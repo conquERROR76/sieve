@@ -105,19 +105,46 @@ fn default_true() -> bool {
     true
 }
 
+/// Built-in, always-on anti-cheat & game client executables (lowercase basenames).
+/// Active whenever `eduroam_gaming_mode` is false; cannot be disabled in normal settings.
+pub const BUILTIN_ANTICHEAT_APPS: &[&str] = &[
+    // Riot Vanguard & Riot Games
+    "vgc.exe",
+    "vgtray.exe",
+    "vgm.exe",
+    "valorant-win64-shipping.exe",
+    "league of legends.exe",
+    "leagueclient.exe",
+    "leagueclientux.exe",
+    "riotclientservices.exe",
+    "riotclientux.exe",
+    // Easy Anti-Cheat (EAC)
+    "easyanticheat.exe",
+    "easyanticheat_eos.exe",
+    "easyanticheat_setup.exe",
+    // BattlEye (plus `*_be.exe` suffix check in ProcessTracker)
+    "beservice.exe",
+    "beservice_x64.exe",
+    // FACEIT Anti-Cheat
+    "faceitclient.exe",
+    "faceitservice.exe",
+    // Valve VAC / Steam
+    "steam.exe",
+    "steamservice.exe",
+    "steamwebhelper.exe",
+    "cs2.exe",
+    "csgo.exe",
+    "dota2.exe",
+    // EA Javelin (EA AntiCheat)
+    "eaanticheat.gameservice.exe",
+    "eaanticheat.gameservicelauncher.exe",
+    "eaanticheat.installer.exe",
+];
+
+/// Custom user-excluded apps start empty; built-in anti-cheat executables live exclusively in
+/// `BUILTIN_ANTICHEAT_APPS` so Eduroam Gaming Mode can cleanly toggle them without colliding.
 fn default_excluded_apps() -> Vec<String> {
-    vec![
-        "vgc.exe".into(),
-        "vgtray.exe".into(),
-        "valorant-win64-shipping.exe".into(),
-        "riotclientservices.exe".into(),
-        "easyanticheat.exe".into(),
-        "easyanticheat_eos.exe".into(),
-        "beservice.exe".into(),
-        "faceitclient.exe".into(),
-        "cs2.exe".into(),
-        "csgo.exe".into(),
-    ]
+    Vec::new()
 }
 
 fn default_split_dns_suffixes() -> Vec<String> {
@@ -359,6 +386,10 @@ pub struct SieveConfig {
     pub encrypt_all_dns: bool,
     pub auto_detect_dns_poisoning: bool,
     pub auto_start_protection: bool,
+    /// Persisted user decision: when true, user explicitly clicked Stop.
+    /// Reboot, logon, crash recovery, or installer upgrade must NEVER auto-start Sieve.
+    #[serde(default)]
+    pub user_stopped: bool,
     pub strip_quic_https_records: bool,
     pub enable_ipv6_dns: bool,
     pub enable_http_port_80: bool,
@@ -404,6 +435,7 @@ impl Default for SieveConfig {
             encrypt_all_dns: true,
             auto_detect_dns_poisoning: true,
             auto_start_protection: true,
+            user_stopped: false,
             strip_quic_https_records: true,
             enable_ipv6_dns: true,
             enable_http_port_80: true,
@@ -558,6 +590,7 @@ impl SieveConfig {
                     if cfg.hotspot_sharing.proxy_port < 1024 {
                         cfg.hotspot_sharing.proxy_port = 8080;
                     }
+                    cfg.enforce_anticheat_policy();
                     cfg
                 }
                 Err(e) => {
@@ -584,6 +617,18 @@ impl SieveConfig {
         }
     }
 
+    /// Built-in game/anti-cheat protection is always enabled unless Eduroam Gaming Mode is active.
+    /// Also migrates older configs that copied built-in anti-cheat EXEs into `excluded_apps`.
+    pub fn enforce_anticheat_policy(&mut self) {
+        if !self.eduroam_gaming_mode {
+            self.exclusion_shield.protect_anticheat_games = true;
+        }
+        self.exclusion_shield.excluded_apps.retain(|a| {
+            let norm = crate::process_tracker::normalize_exe_name(a);
+            !BUILTIN_ANTICHEAT_APPS.iter().any(|&b| b == norm)
+        });
+    }
+
     /// Switches the campus gaming mode and keeps / restores the settings it overrides.
     pub fn set_eduroam_gaming(&mut self, enabled: bool) {
         if enabled {
@@ -592,7 +637,7 @@ impl SieveConfig {
                     isp: self.isp_preset,
                     dot: self.enable_dot_fallback,
                     strip_quic: self.strip_quic_https_records,
-                    protect_anticheat: self.exclusion_shield.protect_anticheat_games,
+                    protect_anticheat: true,
                 });
             }
             self.strip_quic_https_records = true;
@@ -605,7 +650,7 @@ impl SieveConfig {
             self.isp_preset = prev.isp;
             self.enable_dot_fallback = prev.dot;
             self.strip_quic_https_records = prev.strip_quic;
-            self.exclusion_shield.protect_anticheat_games = prev.protect_anticheat;
+            self.exclusion_shield.protect_anticheat_games = true;
         } else {
             // Mode was enabled by an older version that did not record anything.
             self.exclusion_shield.protect_anticheat_games = true;
@@ -1218,8 +1263,8 @@ mod tests {
     fn relay_routing_mode_skip_dns_and_cs2_exclusion_work() {
         let mut cfg = SieveConfig::default();
         assert!(!cfg.skip_system_dns);
-        assert!(cfg.exclusion_shield.excluded_apps.contains(&"cs2.exe".to_string()));
-        assert!(cfg.exclusion_shield.excluded_apps.contains(&"csgo.exe".to_string()));
+        assert!(BUILTIN_ANTICHEAT_APPS.contains(&"cs2.exe"));
+        assert!(BUILTIN_ANTICHEAT_APPS.contains(&"csgo.exe"));
 
         cfg.skip_system_dns = true;
         cfg.enable_connect_pac_proxy = false;
@@ -1255,7 +1300,7 @@ mod tests {
         assert!(SieveConfig::requires_admin_change(&base, &next));
 
         next = base.clone();
-        next.exclusion_shield.excluded_apps.pop();
+        next.exclusion_shield.protect_anticheat_games = false;
         assert!(SieveConfig::requires_admin_change(&base, &next));
 
         next = base.clone();

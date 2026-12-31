@@ -165,7 +165,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .data_dir
         .join(format!("panel-{}.key", o.web));
     sieve_core::paths::atomic_write_string(&key, &token)?;
-    e.start().await?;
+    if o.system {
+        // Recover any stale /etc/resolv.conf.sieve-backup left by a prior SIGKILL/crash.
+        let _ = linux_net::dns(false);
+    }
+    if !e.is_user_stopped().await {
+        e.start().await?;
+    }
     println!(
         "http://127.0.0.1:{}/   key: {}\nPAC http://127.0.0.1:{}/sieve.pac",
         o.web,

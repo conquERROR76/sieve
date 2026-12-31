@@ -12,7 +12,10 @@ use tokio::sync::{watch, Semaphore};
 use crate::adblock::AdBlocker;
 use crate::doh::{parse_a_records_unfiltered, DohClient};
 use crate::log_bus::log_line;
-use crate::matcher::{is_captive_portal_domain, is_udp_passthrough, DomainMatcher, ExclusionShield};
+use crate::matcher::{
+    is_anticheat_domain, is_captive_portal_domain, is_udp_passthrough, DomainMatcher,
+    ExclusionShield,
+};
 
 const MAX_CACHE_ENTRIES: usize = 3000;
 const RECENT_QUERY_WINDOW: Duration = Duration::from_secs(30);
@@ -535,15 +538,21 @@ impl LocalDnsServer {
             return Some(build_nxdomain_response(query, q_end));
         }
 
-        // Built-in Ad Blocker (protects both this PC and all Hotspot-connected devices!)
-        if let Some(ab) = self
-            .ad_blocker
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-        {
-            if ab.check_and_count(&qname) {
-                return Some(build_nxdomain_response(query, q_end));
+        let excluded = self.shield.is_excluded(&qname);
+        // Protect UDP voice/STUN/TURN (e.g. *.discord.media) from being redirected to 127.0.0.1!
+        let udp_pass = is_udp_passthrough(&qname);
+
+        // Built-in Ad Blocker (NEVER blocks excluded anti-cheat, game, bank, or gov domains!)
+        if !excluded && !udp_pass {
+            if let Some(ab) = self
+                .ad_blocker
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+            {
+                if ab.check_and_count(&qname) {
+                    return Some(build_nxdomain_response(query, q_end));
+                }
             }
         }
 
@@ -569,9 +578,24 @@ impl LocalDnsServer {
             return self.forward_dhcp_upstream(query).await;
         }
 
-        let excluded = self.shield.is_excluded(&qname);
-        // Protect UDP voice/STUN/TURN (e.g. *.discord.media) from being redirected to 127.0.0.1!
-        let udp_pass = is_udp_passthrough(&qname);
+        // Anti-cheat & game domains (when protected by ExclusionShield): pass straight through to
+        // the interface's original DHCP DNS without synthetic IP, QUIC stripping, or DoH rerouting,
+        // falling back to DoH only if DHCP upstream is unreachable.
+        if excluded && is_anticheat_domain(&qname) {
+            if qtype == 1 || qtype == 28 {
+                self.record_recent(&qname, false, true);
+            }
+            if let Some(resp) = self.forward_dhcp_upstream_only(query).await {
+                return Some(resp);
+            }
+            if self.encrypt_all_dns.load(Ordering::Relaxed) {
+                if let Some(r) = self.doh.exchange_raw(query, None).await {
+                    return Some(r);
+                }
+            }
+            return self.forward_upstream(query).await;
+        }
+
         let matched = !excluded && !udp_pass && qclass == 1 && self.matcher.is_matched(&qname);
 
         if qtype == 1 || qtype == 28 {

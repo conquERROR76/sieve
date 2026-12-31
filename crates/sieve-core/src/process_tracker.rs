@@ -2,7 +2,7 @@ use chrono::Local;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -29,6 +29,7 @@ pub struct ProcessTracker {
     tcp_cache: Mutex<TcpOwnerCache>,
     pid_cache: RwLock<HashMap<u32, (Instant, String)>>,
     excluded_apps: RwLock<HashSet<String>>,
+    builtin_anticheat_enabled: AtomicBool,
     events: Mutex<VecDeque<AppTrafficEvent>>,
     next_seq: AtomicU64,
 }
@@ -48,9 +49,19 @@ impl ProcessTracker {
             )),
             pid_cache: RwLock::new(HashMap::new()),
             excluded_apps: RwLock::new(HashSet::new()),
+            builtin_anticheat_enabled: AtomicBool::new(true),
             events: Mutex::new(VecDeque::with_capacity(MAX_TRAFFIC_EVENTS)),
             next_seq: AtomicU64::new(1),
         }
+    }
+
+    pub fn set_builtin_anticheat_enabled(&self, enabled: bool) {
+        self.builtin_anticheat_enabled
+            .store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn is_builtin_anticheat_enabled(&self) -> bool {
+        self.builtin_anticheat_enabled.load(Ordering::Relaxed)
     }
 
     pub fn update_excluded_apps(&self, apps: &[String]) {
@@ -68,6 +79,11 @@ impl ProcessTracker {
         let norm = normalize_exe_name(app_name);
         if norm.is_empty() {
             return false;
+        }
+        if self.builtin_anticheat_enabled.load(Ordering::Relaxed)
+            && is_builtin_anticheat_exe(&norm)
+        {
+            return true;
         }
         self.excluded_apps
             .read()
@@ -171,6 +187,17 @@ impl ProcessTracker {
         guard.insert(pid, (Instant::now(), name.clone()));
         Some(name)
     }
+}
+
+pub fn is_builtin_anticheat_exe(norm_lower: &str) -> bool {
+    if crate::config::BUILTIN_ANTICHEAT_APPS
+        .iter()
+        .any(|&a| a == norm_lower)
+    {
+        return true;
+    }
+    // BattlEye per-game launchers follow the `<game>_BE.exe` naming convention.
+    norm_lower.ends_with("_be.exe") && norm_lower.len() > "_be.exe".len()
 }
 
 pub fn normalize_exe_name(raw: &str) -> String {
@@ -351,5 +378,31 @@ mod tests {
         assert!(t.is_app_excluded("VGC.EXE"));
         assert!(t.is_app_excluded("bankapp.exe"));
         assert!(!t.is_app_excluded("chrome.exe"));
+    }
+
+    #[test]
+    fn builtin_anticheat_processes_excluded_automatically() {
+        let t = ProcessTracker::new();
+        // Even with empty custom excluded_apps, built-in anti-cheat processes are excluded.
+        for exe in [
+            "vgc.exe",
+            "vgtray.exe",
+            "LeagueClient.exe",
+            "EasyAntiCheat_EOS.exe",
+            "BEService_x64.exe",
+            "RainbowSix_BE.exe",
+            "faceitservice.exe",
+            "EAAntiCheat.GameService.exe",
+            "EAAntiCheat.GameServiceLauncher.exe",
+            "steam.exe",
+            "cs2.exe",
+        ] {
+            assert!(t.is_app_excluded(exe), "expected {exe} to be excluded");
+        }
+        assert!(!t.is_app_excluded("firefox.exe"));
+        // Eduroam gaming mode temporarily disables built-in anti-cheat exclusion.
+        t.set_builtin_anticheat_enabled(false);
+        assert!(!t.is_app_excluded("vgc.exe"));
+        assert!(!t.is_app_excluded("RainbowSix_BE.exe"));
     }
 }

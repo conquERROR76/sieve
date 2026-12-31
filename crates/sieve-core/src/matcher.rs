@@ -50,30 +50,51 @@ pub fn is_udp_passthrough(hostname: &str) -> bool {
 }
 
 pub const ANTICHEAT_GAME_DOMAINS: &[&str] = &[
+    // Riot Vanguard & Riot Games (LoL, Valorant)
     "riotgames.com",
     "riotcdn.net",
     "pvp.net",
     "valorant.com",
+    "playvalorant.com",
     "leagueoflegends.com",
+    // Easy Anti-Cheat (EAC) & Epic Online Services
     "easy.ac",
     "easyanticheat.net",
+    "epicgames.com",
+    "unrealengine.com",
+    // FACEIT Anti-Cheat
     "faceit.com",
+    // BattlEye
     "battleye.com",
+    // Valve VAC / Steam
     "steampowered.com",
     "steamcommunity.com",
     "steamstatic.com",
     "steamcontent.com",
-    "epicgames.com",
-    "unrealengine.com",
+    "valvesoftware.com",
+    // Activision Ricochet & Battle.net / Blizzard
+    "activision.com",
+    "callofduty.com",
     "battle.net",
     "blizzard.com",
+    // EA Javelin (EA AntiCheat) & EA/Origin
     "ea.com",
     "origin.com",
+    // Other major gaming platforms
     "ubisoft.com",
     "ubi.com",
     "xboxlive.com",
     "playstation.net",
 ];
+
+pub fn is_anticheat_domain(hostname: &str) -> bool {
+    let Some(h) = normalize_host_for_match(hostname) else {
+        return false;
+    };
+    ANTICHEAT_GAME_DOMAINS
+        .iter()
+        .any(|rule| matches_domain_or_subdomain(&h, rule))
+}
 
 pub const BANK_GOV_DOMAINS: &[&str] = &[
     "gov.tr",

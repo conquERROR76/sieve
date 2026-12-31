@@ -72,6 +72,7 @@ fn normalize(c: &mut SieveConfig, opts: &Options) -> Result<(), String> {
     c.skip_system_dns = !opts.system;
     c.enable_connect_pac_proxy = true;
     c.enable_http_port_80 = opts.system;
+    c.enforce_anticheat_policy();
     if let Some(p) = c.profiles.iter_mut().find(|p| p.id == "tr_social_crisis") {
         p.enabled = c.social_media_crisis_mode
     }
@@ -81,6 +82,11 @@ fn normalize(c: &mut SieveConfig, opts: &Options) -> Result<(), String> {
 impl Engine {
     pub fn new(opts: Options) -> Result<Self, String> {
         let mut c = SieveConfig::load();
+        // Eduroam gaming mode is strictly session-scoped on Linux and never stays on across restarts.
+        if c.eduroam_gaming_mode {
+            c.set_eduroam_gaming(false);
+            let _ = c.save();
+        }
         normalize(&mut c, &opts)?;
         let matcher = Arc::new(DomainMatcher::new());
         let shield = Arc::new(ExclusionShield::default());
@@ -191,6 +197,10 @@ impl Engine {
         }
         Ok(())
     }
+    pub async fn is_user_stopped(&self) -> bool {
+        self.config.lock().await.user_stopped
+    }
+
     pub async fn start(&self) -> Result<(), String> {
         let mut running = self.lifecycle.lock().await;
         if self.closing.load(Ordering::Acquire) {
@@ -199,7 +209,17 @@ impl Engine {
         if !*running {
             if let Err(e) = self.launch().await {
                 self.halt();
+                if self.opts.system {
+                    let _ = linux_net::dns(false);
+                }
                 return Err(e);
+            }
+            {
+                let mut c = self.config.lock().await;
+                if c.user_stopped {
+                    c.user_stopped = false;
+                    let _ = c.save();
+                }
             }
             *running = true;
         }
@@ -212,9 +232,12 @@ impl Engine {
     }
     pub async fn shutdown(&self) -> Result<(), String> {
         self.closing.store(true, Ordering::Release);
-        self.stop().await
+        self.stop_inner(false).await
     }
     pub async fn stop(&self) -> Result<(), String> {
+        self.stop_inner(true).await
+    }
+    async fn stop_inner(&self, persist_stop: bool) -> Result<(), String> {
         let mut running = self.lifecycle.lock().await;
         if *running && self.opts.system {
             linux_net::dns(false)?
@@ -222,6 +245,11 @@ impl Engine {
         self.halt();
         *running = false;
         self.lan.stop().await;
+        if persist_stop {
+            let mut c = self.config.lock().await;
+            c.user_stopped = true;
+            c.save().map_err(|e| e.to_string())?;
+        }
         Ok(())
     }
     pub async fn status(&self) -> Value {
@@ -272,6 +300,7 @@ impl Engine {
                 }
                 c.trusted_wifi_ssids = old.trusted_wifi_ssids.clone();
                 c.gsb_restore = None;
+                c.user_stopped = old.user_stopped;
             }
         }
         normalize(&mut c, &self.opts)?;

@@ -108,11 +108,26 @@ pub fn service(install: bool) -> io::Result<()> {
         if !Path::new("/usr/local/bin/sieve-linux").is_file() {
             return Err(io::Error::other("Run linux/install.sh first"));
         }
+        let existed = unit.exists();
+        let was_enabled = existed
+            && Command::new("/usr/bin/systemctl")
+                .args(["is-enabled", "--quiet", "sieve.service"])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+        let user_stopped = sieve_core::config::SieveConfig::load_from(Path::new(
+            "/var/lib/sieve/config.json",
+        ))
+        .user_stopped;
         sieve_core::paths::atomic_write_string(unit, content)?;
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(unit, fs::Permissions::from_mode(0o644))?;
         ctl(&["daemon-reload"])?;
-        ctl(&["enable", "--now", "sieve.service"])
+        if user_stopped || (existed && !was_enabled) {
+            Ok(())
+        } else {
+            ctl(&["enable", "--now", "sieve.service"])
+        }
     } else {
         if unit.exists() {
             ctl(&["disable", "--now", "sieve.service"])?;

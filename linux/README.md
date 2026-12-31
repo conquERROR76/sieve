@@ -1,4 +1,4 @@
-# Sieve Linux v1.1.1 · bykyo
+# Sieve Linux v1.2.0 · bykyo
 
 ## Türkçe
 

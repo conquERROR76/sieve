@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.1.1">
-    <img src="https://img.shields.io/badge/Release-v1.1.1-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="Release v1.1.1" />
+  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.2.0">
+    <img src="https://img.shields.io/badge/Release-v1.2.0-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="Release v1.2.0" />
   </a>
   <img src="https://img.shields.io/badge/Theme-bykyo%20Brand-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="bykyo Brand Theme" />
   <img src="https://img.shields.io/badge/Languages-12%20(TR%20%7C%20EN%20%7C%20DE%20%7C%20ES%20%7C%20FR%20%7C%20ZH%20%7C%20HI%20%7C%20PT%20%7C%20SL%20%7C%20AR%20%7C%20RU)-18181D?style=for-the-badge&labelColor=0D0D0F" alt="12 Languages" />
@@ -19,14 +19,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.1.1.exe">
-    <img src="https://img.shields.io/badge/Windows-v1.1.1%20EXE-FFDD00?style=for-the-badge&logo=windows&logoColor=FFDD00&labelColor=0D0D0F" alt="Windows v1.1.1 EXE" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.2.0.exe">
+    <img src="https://img.shields.io/badge/Windows-v1.2.0%20EXE-FFDD00?style=for-the-badge&logo=windows&logoColor=FFDD00&labelColor=0D0D0F" alt="Windows v1.2.0 EXE" />
   </a>
   <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.1.1.apk">
     <img src="https://img.shields.io/badge/Android-v1.1.1%20APK-FFDD00?style=for-the-badge&logo=android&logoColor=FFDD00&labelColor=0D0D0F" alt="Android v1.1.1 APK" />
   </a>
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/sieve-linux-v1.1.1-x86_64.tar.gz">
-    <img src="https://img.shields.io/badge/Linux-v1.1.1%20x86__64-FFDD00?style=for-the-badge&logo=linux&logoColor=FFDD00&labelColor=0D0D0F" alt="Linux v1.1.1 x86_64" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/sieve-linux-v1.2.0-x86_64.tar.gz">
+    <img src="https://img.shields.io/badge/Linux-v1.2.0%20x86__64-FFDD00?style=for-the-badge&logo=linux&logoColor=FFDD00&labelColor=0D0D0F" alt="Linux v1.2.0 x86_64" />
   </a>
   <img src="https://img.shields.io/badge/Stack-Rust%20%2B%20Win32%20%2B%20Kotlin%20%2B%20systemd-18181D?style=for-the-badge&logo=rust&logoColor=FFDD00&labelColor=0D0D0F" alt="Rust + Win32 + Kotlin + systemd" />
 </p>

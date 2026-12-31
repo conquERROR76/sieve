@@ -29,6 +29,24 @@ const LAN_OWNED_BY_OTHER: &str =
 const HOTSPOT_CACHE_TTL: Duration = Duration::from_secs(8);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StopReport {
+    pub stopped: bool,
+    pub dns_restored: bool,
+    pub pac_restored: bool,
+    pub firewall_cleared: bool,
+    pub ports_free: bool,
+    pub remaining_steps: Vec<String>,
+    pub status: EngineStatus,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct StopOutcome {
+    dns_ok: bool,
+    pac_ok: bool,
+    firewall_ok: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EngineStatus {
     pub running: bool,
     #[serde(default)]
@@ -106,6 +124,8 @@ pub struct SieveEngine {
     diag_sem: Arc<tokio::sync::Semaphore>,
     last_dns_mutation: RwLock<Option<Instant>>,
     hs_cache: Arc<RwLock<(Instant, HotspotInterfaceInfo)>>,
+    /// Network signature (Wi-Fi SSID + physical adapter IDs) recorded when Eduroam Gaming Mode was enabled.
+    eduroam_network_sig: RwLock<Option<(Option<String>, Vec<String>)>>,
 }
 
 impl SieveEngine {
@@ -118,6 +138,7 @@ impl SieveEngine {
         let shield = Arc::new(ExclusionShield::default());
         shield.update_from_config(&cfg.exclusion_shield);
         let process_tracker = Arc::new(ProcessTracker::new());
+        process_tracker.set_builtin_anticheat_enabled(!cfg.eduroam_gaming_mode);
         process_tracker.update_excluded_apps(&cfg.exclusion_shield.excluded_apps);
         let hotspot_client_hits = Arc::new(RwLock::new(HashMap::new()));
 
@@ -225,6 +246,7 @@ impl SieveEngine {
             diag_sem: Arc::new(tokio::sync::Semaphore::new(4)),
             last_dns_mutation: RwLock::new(None),
             hs_cache: Arc::new(RwLock::new((Instant::now(), initial_hs))),
+            eduroam_network_sig: RwLock::new(None),
         })
     }
 
@@ -283,10 +305,17 @@ impl SieveEngine {
         if !self.want_auto_start.load(Ordering::SeqCst) {
             return Err("Otomatik başlatma durduruldu.".into());
         }
-        let wait_for_profile = {
+        let (user_stopped, wait_for_profile) = {
             let cfg = self.config.read().unwrap_or_else(|e| e.into_inner());
-            cfg.gsb_auto_enabled && cfg.gsb_restore.is_none()
+            (
+                cfg.user_stopped,
+                cfg.gsb_auto_enabled && cfg.gsb_restore.is_none(),
+            )
         };
+        if user_stopped {
+            self.want_auto_start.store(false, Ordering::SeqCst);
+            return Err("Kullanıcı Sieve'i durdurdu; otomatik başlatma yapılmayacak.".into());
+        }
         if wait_for_profile && matches!(Self::gsb_network().await, Network::Gsb(_)) {
             return Err("GSBWiFi giriş ve profil kontrolü bekleniyor.".into());
         }
@@ -334,8 +363,34 @@ impl SieveEngine {
             return Ok(());
         }
 
-        let cfg = self.config.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut cfg = self.config.read().unwrap_or_else(|e| e.into_inner()).clone();
+        cfg.enforce_anticheat_policy();
         cfg.validate()?;
+        // If Eduroam Gaming Mode was left on from a prior session on another network, disable it now.
+        if cfg.eduroam_gaming_mode {
+            let has_sig = self
+                .eduroam_network_sig
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_some();
+            if !has_sig {
+                let ssid = tokio::task::spawn_blocking(gsb_auto::current_wifi_ssid)
+                    .await
+                    .ok()
+                    .flatten();
+                let on_eduroam = ssid
+                    .as_deref()
+                    .map(|s| s.to_ascii_lowercase().contains("eduroam"))
+                    .unwrap_or(false);
+                if !on_eduroam {
+                    cfg.set_eduroam_gaming(false);
+                    let save_cfg = cfg.clone();
+                    let _ = tokio::task::spawn_blocking(move || save_cfg.save()).await;
+                    *self.config.write().unwrap_or_else(|e| e.into_inner()) = cfg.clone();
+                    log_line("Başlangıçta Eduroam ağı algılanmadı; Eduroam Oyun Modu otomatik kapatıldı.");
+                }
+            }
+        }
 
         if !cfg.skip_system_dns {
             if !win_net::check_port_available(53, true) {
@@ -350,6 +405,8 @@ impl SieveEngine {
         self.matcher.update_from_config(&cfg);
         self.always_relay.update(cfg.all_always_relay_domains());
         self.shield.update_from_config(&cfg.exclusion_shield);
+        self.process_tracker
+            .set_builtin_anticheat_enabled(!cfg.eduroam_gaming_mode);
         self.process_tracker
             .update_excluded_apps(&cfg.exclusion_shield.excluded_apps);
         self.doh.gsb.store(cfg.isp_preset == IspPreset::GsbWifi, Ordering::Relaxed);
@@ -480,15 +537,23 @@ impl SieveEngine {
 
             if cfg.enable_connect_pac_proxy {
                 if let Err(e) = self.connect_proxy.start().await {
-                    log_line(format!(
-                        "CONNECT/PAC Proxy :{} başlatılamadı: {}",
+                    let _ = self.stop_inner().await;
+                    return Err(format!(
+                        "CONNECT/PAC Proxy :{} başlatılamadı (ağ ayarları geri alındı): {}",
                         self.connect_proxy.port(),
                         e
                     ));
                 } else if cfg.configure_system_pac {
                     let pac_url = format!("http://127.0.0.1:{}/sieve.pac", self.connect_proxy.port());
-                    let _ = tokio::task::spawn_blocking(move || win_net::apply_system_pac(&pac_url))
-                        .await;
+                    let pac_res = tokio::task::spawn_blocking(move || win_net::apply_system_pac(&pac_url))
+                        .await
+                        .unwrap_or_else(|e| Err(e.to_string()));
+                    if let Err(e) = pac_res {
+                        let _ = self.stop_inner().await;
+                        return Err(format!(
+                            "Sistem PAC ayarı uygulanamadı (ağ ayarları geri alındı): {e}"
+                        ));
+                    }
                 }
             }
         }
@@ -526,6 +591,39 @@ impl SieveEngine {
             }
         }
 
+        // Verify that all required listeners are genuinely active before reporting Running; roll back if not.
+        let verified = if cfg.skip_system_dns {
+            self.connect_proxy.is_running()
+        } else {
+            self.dns_server.is_running()
+                && self.sni_proxy.is_running()
+                && (!cfg.enable_connect_pac_proxy || self.connect_proxy.is_running())
+        };
+        if !verified {
+            let _ = self.stop_inner().await;
+            return Err(
+                "Motor başlatma doğrulaması başarısız oldu (DNS/SNI/PAC dinleyicisi ayakta değil); ağ ayarları geri yüklendi."
+                    .into(),
+            );
+        }
+
+        // Only clear `user_stopped` AFTER start + verification have genuinely succeeded!
+        if cfg.user_stopped {
+            cfg.user_stopped = false;
+            let save_cfg = cfg.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = save_cfg.save();
+                let _ = win_net::write_user_stopped_state(false);
+            })
+            .await;
+            *self.config.write().unwrap_or_else(|e| e.into_inner()) = cfg.clone();
+        } else {
+            let _ = tokio::task::spawn_blocking(|| {
+                let _ = win_net::write_user_stopped_state(false);
+            })
+            .await;
+        }
+
         self.running.store(true, Ordering::SeqCst);
         let msg = if cfg.skip_system_dns {
             format!(
@@ -546,7 +644,7 @@ impl SieveEngine {
         Ok(())
     }
 
-    async fn stop_inner(&self) {
+    async fn stop_inner(&self) -> StopOutcome {
         let was_running = self.running.swap(false, Ordering::SeqCst);
         {
             let _gate = self.lan_gate.lock().await;
@@ -559,33 +657,122 @@ impl SieveEngine {
         self.dns_server.stop();
         let port = self.connect_proxy.port();
         *self.last_dns_mutation.write().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-        let (pac_ok, dns_ok) = tokio::task::spawn_blocking(move || {
-            let _ = win_net::configure_firewall_rules(None, None, port, false, false);
+        let (pac_ok, dns_ok, fw_ok) = tokio::task::spawn_blocking(move || {
+            let fw_ok = win_net::configure_firewall_rules(None, None, port, false, false).is_ok();
             let had_pac = win_net::has_active_proxy_backup();
             let had_dns = win_net::has_active_dns_backup();
             let pac_ok = win_net::restore_system_pac() || !had_pac;
-            let dns_ok = win_net::restore_original_dns() || !had_dns || !win_net::has_active_dns_backup();
+            let dns_ok =
+                win_net::restore_original_dns() || !had_dns || !win_net::has_active_dns_backup();
             if was_running {
                 win_net::log_windows_event(
-                    !(pac_ok && dns_ok),
-                    if pac_ok && dns_ok {
+                    !(pac_ok && dns_ok && fw_ok),
+                    if pac_ok && dns_ok && fw_ok {
                         "Sieve durduruldu ve sistem ayarları geri yüklendi."
                     } else {
                         "Sieve durduruldu ancak bazı sistem ayarları geri yüklenemedi; yedek saklandı."
                     },
                 );
             }
-            (pac_ok, dns_ok)
+            (pac_ok, dns_ok, fw_ok)
         })
         .await
-        .unwrap_or((false, false));
+        .unwrap_or((false, false, false));
         *self.last_dns_mutation.write().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         if was_running {
-            log_line(if pac_ok && dns_ok {
+            log_line(if pac_ok && dns_ok && fw_ok {
                 "Sieve durduruldu; sistem DNS, PAC ve Firewall ayarları geri yüklendi."
             } else {
-                "Sieve durduruldu; bazı DNS/PAC ayarları geri yüklenemedi, yedek saklandı ve yeniden denenecek."
+                "Sieve durduruldu; bazı DNS/PAC/Firewall ayarları geri yüklenemedi, yedek saklandı."
             });
+        }
+        StopOutcome {
+            dns_ok,
+            pac_ok,
+            firewall_ok: fw_ok,
+        }
+    }
+
+    pub async fn full_stop(&self) -> StopReport {
+        let _g = self.lifecycle_lock.lock().await;
+        self.full_stop_locked().await
+    }
+
+    async fn full_stop_locked(&self) -> StopReport {
+        self.pause_gsb();
+        let outcome = self.stop_inner().await;
+
+        let mut remaining_steps = Vec::new();
+        if !outcome.dns_ok {
+            remaining_steps.push("Sistem DNS ayarları geri yüklenemedi.".into());
+        }
+        if !outcome.pac_ok {
+            remaining_steps.push("Sistem PAC/Proxy ayarları geri yüklenemedi.".into());
+        }
+        if !outcome.firewall_ok {
+            remaining_steps.push("Güvenlik duvarı kuralları temizlenemedi.".into());
+        }
+
+        // Persist user_stopped = true so reboot, logon, crash recovery, or upgrade never auto-starts Sieve.
+        let save_res = {
+            let mut cfg = self.config.write().unwrap_or_else(|e| e.into_inner());
+            cfg.user_stopped = true;
+            cfg.clone()
+        };
+        let persisted = tokio::task::spawn_blocking(move || {
+            let cfg_ok = save_res.save().is_ok();
+            let reg_ok = win_net::write_user_stopped_state(true).is_ok();
+            cfg_ok && reg_ok
+        })
+        .await
+        .unwrap_or(false);
+        if !persisted {
+            remaining_steps.push("Kalıcı durdurma tercihi diske/kayıt defterine kaydedilemedi.".into());
+        }
+
+        // Briefly wait for sockets to finish dropping, then verify ports are free.
+        let proxy_port = self.connect_proxy.port();
+        let (skip_dns, http80) = {
+            let c = self.config.read().unwrap_or_else(|e| e.into_inner());
+            (c.skip_system_dns, c.enable_http_port_80)
+        };
+        let mut ports_free = false;
+        for _ in 0..8 {
+            let p_ok = tokio::task::spawn_blocking(move || {
+                let proxy_ok = win_net::check_port_available(proxy_port, false);
+                if skip_dns {
+                    proxy_ok
+                } else {
+                    win_net::check_port_available(53, true)
+                        && win_net::check_port_available(53, false)
+                        && win_net::check_port_available(443, false)
+                        && (!http80 || win_net::check_port_available(80, false))
+                        && proxy_ok
+                }
+            })
+            .await
+            .unwrap_or(false);
+            if p_ok {
+                ports_free = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(80)).await;
+        }
+        if !ports_free {
+            remaining_steps.push(format!(
+                "Portlar (53/443/{}) henüz tamamen boşalmadı.",
+                proxy_port
+            ));
+        }
+
+        StopReport {
+            stopped: remaining_steps.is_empty(),
+            dns_restored: outcome.dns_ok,
+            pac_restored: outcome.pac_ok,
+            firewall_cleared: outcome.firewall_ok,
+            ports_free,
+            remaining_steps,
+            status: self.status(),
         }
     }
 
@@ -632,10 +819,12 @@ impl SieveEngine {
                 return Err("Özel DNS adresi maskelenmiş. Adresin tamamını yeniden girin.".into());
             }
             new_cfg.eduroam_restore = cfg.eduroam_restore.clone();
+            new_cfg.user_stopped = cfg.user_stopped;
             if new_cfg.eduroam_gaming_mode != cfg.eduroam_gaming_mode {
                 let enabled = new_cfg.eduroam_gaming_mode;
                 new_cfg.set_eduroam_gaming(enabled);
             }
+            new_cfg.enforce_anticheat_policy();
             if !is_admin && SieveConfig::requires_admin_change(&cfg, &new_cfg) {
                 return Err("ADMIN_REQUIRED: Bu güvenlik hassasiyetli ayar değişikliği (Özel DNS, Relay, Kalkan kapatma veya LAN paylaşımı) için Yönetici onayı gerekir.".into());
             }
@@ -712,6 +901,8 @@ impl SieveEngine {
         self.matcher.update_from_config(new_cfg);
         self.always_relay.update(new_cfg.all_always_relay_domains());
         self.shield.update_from_config(&new_cfg.exclusion_shield);
+        self.process_tracker
+            .set_builtin_anticheat_enabled(!new_cfg.eduroam_gaming_mode);
         self.process_tracker
             .update_excluded_apps(&new_cfg.exclusion_shield.excluded_apps);
         self.doh.gsb.store(new_cfg.isp_preset == IspPreset::GsbWifi, Ordering::Relaxed);
@@ -918,9 +1109,19 @@ impl SieveEngine {
             }
             IpcRequest::StopEngine => {
                 let _g = self.lifecycle_lock.lock().await;
-                self.pause_gsb();
-                self.stop_inner().await;
-                to_resp(self.status())
+                let rep = self.full_stop_locked().await;
+                if rep.stopped {
+                    to_resp(rep.status)
+                } else {
+                    IpcResponse::err(format!(
+                        "Durdurma tamamlanamadı: {}",
+                        rep.remaining_steps.join(" ")
+                    ))
+                }
+            }
+            IpcRequest::FullStop => {
+                let _g = self.lifecycle_lock.lock().await;
+                to_resp(self.full_stop_locked().await)
             }
             IpcRequest::GetConfig => {
                 let cfg = self.config.read().unwrap_or_else(|e| e.into_inner()).clone();
@@ -1164,21 +1365,29 @@ impl SieveEngine {
             IpcRequest::ToggleEduroamGamingMode { enabled } => {
                 let _guard = self.lifecycle_lock.lock().await;
                 let mut cfg = self.config.read().unwrap_or_else(|e| e.into_inner()).clone();
-                let old = cfg.clone();
                 cfg.set_eduroam_gaming(enabled);
-                if !is_admin && SieveConfig::requires_admin_change(&old, &cfg) {
-                    return IpcResponse::err("ADMIN_REQUIRED: Kampüs oyun modu anti-cheat kalkanını kapattığı için Yönetici onayı gerekir.");
-                }
                 match self.update_config_locked(cfg).await {
                     Ok(()) => {
+                        if enabled {
+                            let sig = Self::capture_network_signature().await;
+                            *self
+                                .eduroam_network_sig
+                                .write()
+                                .unwrap_or_else(|e| e.into_inner()) = Some(sig);
+                        } else {
+                            *self
+                                .eduroam_network_sig
+                                .write()
+                                .unwrap_or_else(|e| e.into_inner()) = None;
+                        }
                         crate::diag_archive::record_event(
                             "EDUROAM_GAME",
                             &format!("enabled={}", enabled),
                         );
                         log_line(if enabled {
-                            "Eduroam / Kampüs Oyun Modu AÇILDI (FortiGate DPI + DoT + UDP Tünel hazır)."
+                            "Eduroam / Kampüs Oyun Modu AÇILDI (ağ değişince otomatik kapanacak)."
                         } else {
-                            "Eduroam / Kampüs Oyun Modu kapatıldı."
+                            "Eduroam / Kampüs Oyun Modu kapatıldı; oyun/anti-cheat koruması tekrar aktif."
                         });
                         to_resp(self.status())
                     }
@@ -1387,7 +1596,9 @@ impl SieveEngine {
 
     fn gsb_auto_ready(&self) -> bool {
         let cfg = self.config.read().unwrap_or_else(|e| e.into_inner());
-        cfg.gsb_auto_enabled && cfg.gsb_restore.is_none()
+        cfg.gsb_auto_enabled
+            && !cfg.user_stopped
+            && cfg.gsb_restore.is_none()
             && !self.gsb_paused.load(Ordering::SeqCst)
             && !self.shutting_down.load(Ordering::SeqCst)
     }
@@ -1463,6 +1674,65 @@ impl SieveEngine {
         });
     }
 
+    async fn capture_network_signature() -> (Option<String>, Vec<String>) {
+        tokio::task::spawn_blocking(|| {
+            let ssid = gsb_auto::current_wifi_ssid();
+            let mut adapters: Vec<String> = win_net::scan_adapters()
+                .physical_adapters
+                .into_iter()
+                .map(|a| format!("{}={}", a.id, a.ipv4_address.unwrap_or_default()))
+                .collect();
+            adapters.sort();
+            (ssid, adapters)
+        })
+        .await
+        .unwrap_or((None, Vec::new()))
+    }
+
+    async fn auto_disable_eduroam_if_network_changed(&self) {
+        let eduroam_on = self
+            .config
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .eduroam_gaming_mode;
+        if !eduroam_on {
+            return;
+        }
+        let now_sig = Self::capture_network_signature().await;
+        let prev_sig = self
+            .eduroam_network_sig
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let changed = match prev_sig {
+            Some(prev) => prev.0 != now_sig.0 || (!now_sig.1.is_empty() && prev.1 != now_sig.1),
+            None => {
+                // If Eduroam was restored from config without a recorded signature, disable if not on an eduroam SSID.
+                !now_sig
+                    .0
+                    .as_deref()
+                    .map(|s| s.to_ascii_lowercase().contains("eduroam"))
+                    .unwrap_or(false)
+            }
+        };
+        if !changed {
+            return;
+        }
+        let _guard = self.lifecycle_lock.lock().await;
+        let mut cfg = self.config.read().unwrap_or_else(|e| e.into_inner()).clone();
+        if !cfg.eduroam_gaming_mode {
+            return;
+        }
+        cfg.set_eduroam_gaming(false);
+        if self.update_config_locked(cfg).await.is_ok() {
+            *self
+                .eduroam_network_sig
+                .write()
+                .unwrap_or_else(|e| e.into_inner()) = None;
+            log_line("Ağ değişikliği algılandı; Eduroam Oyun Modu otomatik kapatıldı ve oyun/anti-cheat koruması geri açıldı.");
+        }
+    }
+
     pub fn spawn_network_watcher(self: &Arc<Self>) -> Option<NetworkWatcherGuard> {
         #[cfg(windows)]
         {
@@ -1534,6 +1804,9 @@ impl SieveEngine {
                     let cfg = me.config.read().unwrap_or_else(|e| e.into_inner()).clone();
                     let phys_changed = phys_now != last_phys && !phys_now.is_empty();
                     let hs_changed = cfg.hotspot_sharing.enabled && hs_now != last_hotspot;
+
+                    // Always check Eduroam auto-disable on any network change (including skip_system_dns mode).
+                    me.auto_disable_eduroam_if_network_changed().await;
 
                     if cfg.skip_system_dns && !cfg.hotspot_sharing.enabled {
                         last_phys = phys_now;

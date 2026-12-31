@@ -12,7 +12,9 @@ dst=/usr/local/bin/sieve-linux
 install -D -m 0755 "$src" "$dst"
 if [ "${1:-}" = --service ]; then
     "$dst" --install-service
-    systemctl restart sieve.service
+    if systemctl is-active --quiet sieve.service; then
+        systemctl restart sieve.service
+    fi
     echo "Panel key: sudo cat /var/lib/sieve/panel-18090.key"
 else
     echo "Start as your regular user: sieve-linux --run"

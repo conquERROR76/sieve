@@ -1310,10 +1310,17 @@ pub fn configure_firewall_rules(
                     .map_err(|e| format!("Firewall Rules hatası: {}", e))?;
 
                 for rule_name in [FW_RULE_TCP, FW_RULE_UDP, FW_RULE_LAN_TCP] {
+                    let bname = BSTR::from(rule_name);
                     for _ in 0..3 {
-                        if rules.Remove(&BSTR::from(rule_name)).is_err() {
+                        if rules.Item(&bname).is_err() {
                             break;
                         }
+                        if let Err(e) = rules.Remove(&bname) {
+                            return Err(format!("Firewall kuralı ({rule_name}) kaldırılamadı: {e}"));
+                        }
+                    }
+                    if rules.Item(&bname).is_ok() {
+                        return Err(format!("Firewall kuralı ({rule_name}) sistemde hâlâ mevcut."));
                     }
                 }
 
@@ -1752,6 +1759,79 @@ unsafe fn cstr_to_string(ptr: *const u8) -> String {
         }
     }
     String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).to_string()
+}
+
+/// World-readable, admin-writable registry state for `user_stopped` so non-admin `--tray`
+/// processes can reliably read the persisted stop decision even when `%ProgramData%\Sieve`
+/// is ACL-locked to SYSTEM + Administrators.
+pub fn read_user_stopped_state() -> Option<bool> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
+        use winreg::RegKey;
+        let key = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(r"SOFTWARE\Sieve", KEY_READ)
+            .ok()?;
+        let val: u32 = key.get_value("UserStopped").ok()?;
+        Some(val != 0)
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+pub fn write_user_stopped_state(stopped: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_WRITE};
+        use winreg::RegKey;
+        let (key, _) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .create_subkey_with_flags(r"SOFTWARE\Sieve", KEY_WRITE)
+            .map_err(|e| format!("HKLM\\SOFTWARE\\Sieve yazılamadı: {e}"))?;
+        let val: u32 = if stopped { 1 } else { 0 };
+        key.set_value("UserStopped", &val)
+            .map_err(|e| format!("UserStopped kaydı yazılamadı: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = stopped;
+        Ok(())
+    }
+}
+
+pub fn write_active_service_pid(pid: u32) {
+    #[cfg(windows)]
+    {
+        use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_WRITE};
+        use winreg::RegKey;
+        if let Ok((key, _)) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .create_subkey_with_flags(r"SOFTWARE\Sieve", KEY_WRITE)
+        {
+            let _ = key.set_value("ActiveServicePid", &pid);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+    }
+}
+
+pub fn read_active_service_pid() -> Option<u32> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
+        use winreg::RegKey;
+        let key = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(r"SOFTWARE\Sieve", KEY_READ)
+            .ok()?;
+        key.get_value::<u32, _>("ActiveServicePid").ok()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
 }
 
 #[cfg(test)]

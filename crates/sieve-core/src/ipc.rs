@@ -18,6 +18,9 @@ pub enum IpcRequest {
     GetStatus,
     StartEngine,
     StopEngine,
+    /// Full stop: stops engine, restores DNS/PAC/Firewall, persists `user_stopped = true`,
+    /// verifies ports are free, and returns a structured StopReport.
+    FullStop,
     GetConfig,
     UpdateConfig { config: SieveConfig },
     ExportConfig,
@@ -125,6 +128,7 @@ fn timeout_for_request(req: &IpcRequest) -> Duration {
         | IpcRequest::StopVirtualLan
         | IpcRequest::ImportConfig { .. }
         | IpcRequest::StopEngine
+        | IpcRequest::FullStop
         | IpcRequest::EmergencyRestore => Duration::from_secs(20),
         _ => Duration::from_secs(5),
     }

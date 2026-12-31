@@ -1763,11 +1763,10 @@
             <span>Anti-Cheat &amp; Banka Koruması (Hariç Tutma Kalkanı)</span>
             <span class="pill green" id="shieldCount">0 domain</span>
           </div>
-          <div class="row" style="margin-bottom:8px; gap:16px;">
-            <label class="row-nowrap" style="cursor:pointer;">
-              <input type="checkbox" id="shieldGamesCheck">
-              <span style="font-size:12px;">Anti-Cheat &amp; Oyunlar (Vanguard, EAC, Steam)</span>
-            </label>
+          <div class="row" style="margin-bottom:8px; gap:16px; flex-wrap:wrap;">
+            <span class="chip" id="shieldGamesBadge" style="border-color:rgba(255,221,0,.35); background:rgba(255,221,0,.08); color:var(--text);">
+              <span style="font-size:12px;">✓ Anti-Cheat &amp; Oyunlar: Dahili &amp; Hep Açık (Vanguard, EAC, BattlEye, FACEIT, VAC/Steam, EA Javelin, Ricochet)</span>
+            </span>
             <label class="row-nowrap" style="cursor:pointer;">
               <input type="checkbox" id="shieldBanksCheck">
               <span style="font-size:12px;">e-Devlet &amp; Türk Bankaları</span>
@@ -3745,7 +3744,6 @@ document.getElementById("dohSelect").addEventListener("change", (e) => {
 });
 document.getElementById("encryptAllDnsCheck").addEventListener("change", (e) => saveField("encrypt_all_dns", e.target.checked));
 document.getElementById("poisonDetectCheck").addEventListener("change", (e) => saveField("auto_detect_dns_poisoning", e.target.checked));
-document.getElementById("shieldGamesCheck").addEventListener("change", saveShield);
 document.getElementById("shieldBanksCheck").addEventListener("change", saveShield);
 document.getElementById("copyLogsBtn").addEventListener("click", () => {
   copyText(document.getElementById("logBox").textContent || "", "Loglar panoya kopyalandı.");
@@ -4447,7 +4445,6 @@ function applyConfigToUi() {
   document.getElementById("ipv6Check").checked = !!cfg.enable_ipv6_dns;
   document.getElementById("sysPacCheck").checked = !!cfg.configure_system_pac;
   document.getElementById("skipSystemDnsCheck").checked = !!cfg.skip_system_dns;
-  document.getElementById("shieldGamesCheck").checked = !!(cfg.exclusion_shield?.protect_anticheat_games);
   document.getElementById("shieldBanksCheck").checked = !!(cfg.exclusion_shield?.protect_banks_gov);
 
   const smart = (cfg.operation_mode || "smart_auto") === "smart_auto";
@@ -4540,10 +4537,22 @@ function renderQuickModes(st) {
 for (const [id, field, command] of quickModes) {
   document.getElementById(id).addEventListener("click", async () => {
     if (modeBusy || !lastStatus) return;
+    const turningOn = !lastStatus[field];
+    if (field === "eduroam_gaming_mode" && turningOn) {
+      const ok = await askConfirm(
+        L("Eduroam Oyun Modu — Risk Uyarısı", "Eduroam Gaming Mode — Risk Warning"),
+        L(
+          "Bu mod yalnız kampüs/Eduroam ağında oyun engellerini aşmak için dahili anti-cheat/oyun muafiyetini geçici olarak devre dışı bırakır. Bu ağdan ayrıldığınızda otomatik kapanır ve oyun koruması geri açılır. Devam edilsin mi?",
+          "This mode temporarily suspends built-in anti-cheat/game exclusions to bypass campus/Eduroam game blocks. It automatically turns off when you leave this network and restores game protection. Continue?"
+        ),
+        L("Riski Anladım, Aç", "I Understand, Enable")
+      );
+      if (!ok) return;
+    }
     modeBusy = true;
     renderQuickModes(lastStatus);
     try {
-      const updated = await toggleQuickMode(command, field, !lastStatus[field]);
+      const updated = await toggleQuickMode(command, field, turningOn);
       cfg = await rpc("get_config");
       applyConfigToUi();
       await applyStatusToUi(updated?.metrics ? updated : await rpc("get_status"));
@@ -4879,12 +4888,20 @@ async function toggleEngine() {
     return;
   }
   pbtn.disabled = true;
-  pbtn.textContent = L("Durduruluyor…", "Stopping…");
+  pbtn.textContent = L("Tamamen durduruluyor…", "Stopping completely…");
   try {
-    await rpc("stop_engine");
+    await rpc("full_stop_all");
     setPrepDrawer({ show: false });
-    toast(L("Sieve durduruldu, DNS/PAC geri yüklendi.", "Sieve stopped, DNS/PAC restored."));
+    toast(L("Sieve, arka plan servisi ve tepsi tamamen durduruldu; DNS/PAC geri yüklendi.", "Sieve, background service, and tray stopped completely; DNS/PAC restored."));
   } catch (e) {
+    setPrepDrawer({
+      show: true,
+      state: "err",
+      title: L("Durdurma tamamlanamadı", "Stop did not complete"),
+      detail: e.message || L("Bazı adımlar tamamlanamadı.", "Some steps could not complete."),
+      pct: 100,
+      steps: { svc: "err" }
+    });
     toast(e.message, true);
   } finally {
     pbtn.disabled = false;
@@ -4943,7 +4960,7 @@ async function setOperationMode(mode) {
 async function saveShield() {
   if (!cfg) return;
   cfg.exclusion_shield = cfg.exclusion_shield || { protect_anticheat_games: true, protect_banks_gov: true, custom_exclusions: [] };
-  cfg.exclusion_shield.protect_anticheat_games = document.getElementById("shieldGamesCheck").checked;
+  cfg.exclusion_shield.protect_anticheat_games = !cfg.eduroam_gaming_mode;
   cfg.exclusion_shield.protect_banks_gov = document.getElementById("shieldBanksCheck").checked;
   await saveConfig();
   await refreshShield();

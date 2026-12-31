@@ -108,7 +108,12 @@ async function act(path,data={}){
  }catch(e){show(e.message);await refresh()}
 }
 $('power').onclick=()=>act(statusData.running?'stop':'start')
-for(const id of ['crisis','eduroam','adblock'])$(id).onchange=()=>act('toggle-'+id,{enabled:$(id).checked})
+for(const id of ['crisis','eduroam','adblock'])$(id).onchange=()=>{
+ if(id==='eduroam'&&$(id).checked){
+  if(!confirm('Eduroam Oyun Modu kampüs ağında oyun engellerini aşmak için dahili anti-cheat/oyun muafiyetini geçici olarak devre dışı bırakır. Devam edilsin mi?')){$(id).checked=false;return}
+ }
+ act('toggle-'+id,{enabled:$(id).checked})
+}
 document.querySelectorAll('[data-api]').forEach(el=>el.onclick=()=>act(el.dataset.api))
 $('saveRelay').onclick=()=>{act('relay',{enabled:$('relay').checked,url:$('url').value});$('url').value=''}
 $('test').onclick=()=>act('test-domain',{domain:$('domain').value})
