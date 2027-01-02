@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import com.sieve.android.BuildConfig
 import com.sieve.android.MainActivity
 import com.sieve.android.R
 import org.json.JSONObject
@@ -62,7 +63,8 @@ object UpdateChecker {
     private const val GITHUB_RELEASES_URL = "https://github.com/$GITHUB_REPO/releases"
     private const val FDROID_API = "https://f-droid.org/api/v1/packages/com.sieve.android"
     private const val FDROID_URL = "https://f-droid.org/packages/com.sieve.android/"
-    private const val PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.sieve.android"
+    private val PLAY_STORE_URL: String
+        get() = "https://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}"
 
     private const val PREF_UPDATE = "sieve_update_prefs"
     private const val KEY_LAST_CHECK_MS = "last_check_ms"
@@ -94,6 +96,7 @@ object UpdateChecker {
     )
 
     fun detectInstallSource(context: Context): InstallSource {
+        if (BuildConfig.IS_PLAY_STORE) return InstallSource.GOOGLE_PLAY
         val installer = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName

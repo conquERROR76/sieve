@@ -26,6 +26,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sieve.android.BuildConfig
 import com.sieve.android.core.AppLang
 import com.sieve.android.core.DiscordApkManager
 import com.sieve.android.core.SieveNative
@@ -133,7 +134,9 @@ fun GameTools(lang: AppLang, model: GameToolsModel = viewModel()) {
     val app = context.applicationContext
     val scope = rememberCoroutineScope()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        scope.launch { model.installed = withContext(Dispatchers.IO) { DiscordApkManager.installed(app) } }
+        if (!BuildConfig.IS_PLAY_STORE) {
+            scope.launch { model.installed = withContext(Dispatchers.IO) { DiscordApkManager.installed(app) } }
+        }
     }
     val room = model.room
     var code by remember { mutableStateOf("") }
@@ -143,7 +146,9 @@ fun GameTools(lang: AppLang, model: GameToolsModel = viewModel()) {
     var ready by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
-        model.refreshOnce(app)
+        if (!BuildConfig.IS_PLAY_STORE) {
+            model.refreshOnce(app)
+        }
         ready = withContext(Dispatchers.IO) {
             runCatching { SieveNative.ensureInitialized(app.filesDir.absolutePath) }.getOrDefault(false)
         }
@@ -233,6 +238,7 @@ fun GameTools(lang: AppLang, model: GameToolsModel = viewModel()) {
                 Text(if (result.optBoolean("udp")) "✓ UDP / STUN" else "✕ UDP / STUN")
             }
         }
+        if (!BuildConfig.IS_PLAY_STORE) {
         ToolCard(lang.pick("Discord indir / güncelle", "Download / update Discord", "تنزيل / تحديث Discord", "Скачать / обновить Discord")) {
             val blocked = lang.pick("İndirme başarısız. APKMirror açılıyor.", "Download failed. Opening APKMirror.", "فشل التنزيل. جارٍ فتح APKMirror.", "Ошибка загрузки. Открывается APKMirror.")
             val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -261,6 +267,7 @@ fun GameTools(lang: AppLang, model: GameToolsModel = viewModel()) {
                 TextButton({ model.refresh(app) }, enabled = !model.checking) { Text(lang.pick("Kontrol et", "Check", "تحقق", "Проверить")) }
                 TextButton({ openMirror(context) }) { Text("APKMirror ↗") }
             }
+        }
         }
     }
 }

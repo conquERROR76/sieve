@@ -2,10 +2,12 @@ package com.sieve.android.core
 
 import android.content.Context
 import androidx.work.*
+import com.sieve.android.BuildConfig
 import java.util.concurrent.TimeUnit
 
 class UpdateCheckWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        if (BuildConfig.IS_PLAY_STORE) return Result.success()
         val context = applicationContext
         val lang = SieveStrings.resolveLang(SievePrefs.load(context).language)
         val sieve = runCatching { UpdateChecker.checkForUpdateAndNotifyIfNeeded(context, lang) }

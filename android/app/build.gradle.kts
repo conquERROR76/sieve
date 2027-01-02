@@ -1,6 +1,15 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -17,6 +26,7 @@ android {
         versionName = "1.1.1"
         buildConfigField("boolean", "FIELD_TEST_LOGS", "true")
         buildConfigField("boolean", "FIELD_TEST_MODE", "false")
+        buildConfigField("boolean", "IS_PLAY_STORE", "false")
         manifestPlaceholders["appLabel"] = "Sieve NetTools"
 
         ndk {
@@ -26,8 +36,37 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("direct") {
+            dimension = "distribution"
+            applicationId = "com.sieve.android"
+            buildConfigField("boolean", "IS_PLAY_STORE", "false")
+        }
+        create("playStore") {
+            dimension = "distribution"
+            applicationId = "com.bykyo.sieve"
+            buildConfigField("boolean", "IS_PLAY_STORE", "true")
+            buildConfigField("boolean", "FIELD_TEST_LOGS", "false")
+        }
+    }
+
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            create("releaseUpload") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("releaseUpload")
+            }
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
