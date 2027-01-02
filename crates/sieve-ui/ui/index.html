@@ -1008,7 +1008,7 @@
       <div class="brand-text-col">
         <div class="brand-name-row">
           <div class="brand-title">Sieve</div>
-          <span class="brand-ver" id="brandSub">v1.1.1</span>
+          <span class="brand-ver" id="brandSub">v1.2.1</span>
         </div>
         <div class="brand-slogan">Gürültüyü süz, İnterneti özgürleştir.</div>
       </div>
@@ -1800,7 +1800,7 @@
       <!-- TAB 5: SYSTEM & SHIELD -->
       <section class="view" id="view-system">
         <div class="card">
-          <div class="card-title"><span>İmzalı güncellemeler</span><span id="updateBuild" class="pill">v1.1.1</span></div>
+          <div class="card-title"><span>İmzalı güncellemeler</span><span id="updateBuild" class="pill">v1.2.1</span></div>
           <div class="card-sub">GitHub Releases üzerinden yeni derlemeyi bulur. İmza ve dosya özeti doğrulanınca kurulumu sen başlatırsın.</div>
           <div class="row update-controls">
             <input id="updateRepo" type="text" maxlength="240" placeholder="https://github.com/kullanıcı/depo" aria-label="Sieve GitHub deposu">
@@ -1992,7 +1992,7 @@
         <div class="card">
           <div class="card-title"><span>Güvenlik, Kurtarma ve Açık Kaynak Şeffaflığı</span></div>
           <div class="card-sub" style="margin-bottom:12px; line-height:1.55;">
-            Sieve v1.1.1 çalışma zamanında sıfır <span class="mono">netsh.exe</span> / <span class="mono">schtasks.exe</span> / <span class="mono">powershell.exe</span> çağırır; tüm DNS, Firewall ve servis işlemleri doğrudan yerleşik Windows Win32/COM API'leriyle yapılır. Kapanışta <span class="mono">PRESHUTDOWN</span> kancası DNS ve PAC ayarlarını kesin geri yükler.
+            Sieve v1.2.1 çalışma zamanında sıfır <span class="mono">netsh.exe</span> / <span class="mono">schtasks.exe</span> / <span class="mono">powershell.exe</span> çağırır; tüm DNS, Firewall ve servis işlemleri doğrudan yerleşik Windows Win32/COM API'leriyle yapılır. Kapanışta <span class="mono">PRESHUTDOWN</span> kancası DNS ve PAC ayarlarını kesin geri yükler.
           </div>
           <div class="row">
             <button class="btn warn" id="flushDnsBtn">DNS Önbelleğini Temizle</button>
@@ -4181,7 +4181,7 @@ async function updateAction(command, fromAutoToggle = false) {
     savedRepo = result.repo || "";
     updateEl("Repo").value = savedRepo;
     updateEl("Auto").checked = !!result.enabled;
-    updateEl("Build").textContent = "v1.1.1 · #" + result.build;
+    updateEl("Build").textContent = "v1.2.1 · #" + result.build;
     updateEl("Install").hidden = !readyBuild;
     if (readyBuild) updateEl("Install").textContent = translateStaticText("Güncellemeyi kur") + " · #" + readyBuild;
     const uBanner = document.getElementById("updateBanner");

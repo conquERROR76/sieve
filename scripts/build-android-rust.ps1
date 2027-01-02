@@ -55,7 +55,8 @@ foreach ($t in $Targets) {
         throw "Cargo build failed for $t"
     }
 
-    $soSrc = Join-Path $repoRoot "crates\sieve-android\target\$t\release\libsieve_android.so"
+    $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $repoRoot "crates\sieve-android\target" }
+    $soSrc = Join-Path $targetDir "$t\release\libsieve_android.so"
     $abiDir = Join-Path $jniLibsRoot $info.abi
     New-Item -ItemType Directory -Force -Path $abiDir | Out-Null
     Copy-Item -Force $soSrc (Join-Path $abiDir "libsieve_android.so")

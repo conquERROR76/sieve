@@ -37,13 +37,14 @@ try {
     $env:CARGO_ENCODED_RUSTFLAGS = $prevEncodedFlags
 }
 
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $repoRoot "target" }
 $stageDir = Join-Path $repoRoot "dist\v1"
 if (-not (Test-Path $stageDir)) {
     New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 }
 
-Copy-Item (Join-Path $repoRoot "target\release\sieve-service.exe") (Join-Path $stageDir "sieve-service.exe") -Force
-Copy-Item (Join-Path $repoRoot "target\release\sieve-ui.exe") (Join-Path $stageDir "sieve-ui.exe") -Force
+Copy-Item (Join-Path $targetDir "release\sieve-service.exe") (Join-Path $stageDir "sieve-service.exe") -Force
+Copy-Item (Join-Path $targetDir "release\sieve-ui.exe") (Join-Path $stageDir "sieve-ui.exe") -Force
 
 # Verify neither release binary imports VCRUNTIME140.dll / VCRUNTIME140_1.dll
 function Test-PeNoVcRuntime {

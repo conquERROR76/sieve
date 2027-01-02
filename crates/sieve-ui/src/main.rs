@@ -1954,7 +1954,7 @@ async fn standalone_fallback(
                 "metrics": { "active_connections": 0, "total_bypassed": 0, "avg_latency_ms": 0, "http_active": false },
                 "service_memory_mb": 0.0,
                 "doh_provider": cfg.doh_provider.label(),
-                "version": format!("1 (Derleme {})", sieve_core::BUILD.trim())
+                "version": format!("{} (Derleme {})", env!("CARGO_PKG_VERSION"), sieve_core::BUILD.trim())
             }))
         }
         "get_config" => ok(serde_json::to_value(SieveConfig::load()).unwrap_or_default()),

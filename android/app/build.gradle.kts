@@ -22,15 +22,15 @@ android {
         applicationId = "com.sieve.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.1.1"
+        versionCode = 16
+        versionName = "1.2.1"
         buildConfigField("boolean", "FIELD_TEST_LOGS", "true")
         buildConfigField("boolean", "FIELD_TEST_MODE", "false")
         buildConfigField("boolean", "IS_PLAY_STORE", "false")
         manifestPlaceholders["appLabel"] = "Sieve NetTools"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -41,6 +41,7 @@ android {
         create("direct") {
             dimension = "distribution"
             applicationId = "com.sieve.android"
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86") }
             buildConfigField("boolean", "IS_PLAY_STORE", "false")
         }
         create("playStore") {
@@ -94,6 +95,13 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+// Keep direct updates compatible with the original GitHub signing certificate.
+androidComponents {
+    onVariants(selector().withFlavor("distribution" to "direct").withBuildType("release")) { variant ->
+        variant.signingConfig.setConfig(android.signingConfigs.getByName("debug"))
     }
 }
 
