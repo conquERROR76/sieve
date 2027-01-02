@@ -2,7 +2,7 @@
 
 > **Gürültüyü süz, İnterneti özgürleştir.** · *Filter the noise, free the internet.*
 
-[Android v1.0.2 Kararlı APK ve SHA-256](https://github.com/conquERROR76/sieve/releases/tag/v1.0.2)
+[Güncel Android APK ve SHA-256](https://github.com/conquERROR76/sieve/releases/latest)
 
 Android 8.0 ve üzeri desteklenir. Özel DNS ayarı Android 9 ve üzeri gerektirir.
 Kararlı paket adı `com.sieve.android` (`v1.0.2`, `versionCode = 12`). Türkçe, İngilizce, Arapça (RTL) ve Rusça destekler.

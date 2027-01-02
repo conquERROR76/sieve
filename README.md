@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.2.0">
-    <img src="https://img.shields.io/badge/Release-v1.2.0-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="Release v1.2.0" />
+  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.2.1">
+    <img src="https://img.shields.io/badge/Release-v1.2.1-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="Release v1.2.1" />
   </a>
   <img src="https://img.shields.io/badge/Theme-bykyo%20Brand-FFDD00?style=for-the-badge&labelColor=0D0D0F" alt="bykyo Brand Theme" />
   <img src="https://img.shields.io/badge/Languages-12%20(TR%20%7C%20EN%20%7C%20DE%20%7C%20ES%20%7C%20FR%20%7C%20ZH%20%7C%20HI%20%7C%20PT%20%7C%20SL%20%7C%20AR%20%7C%20RU)-18181D?style=for-the-badge&labelColor=0D0D0F" alt="12 Languages" />
@@ -19,14 +19,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.2.0.exe">
-    <img src="https://img.shields.io/badge/Windows-v1.2.0%20EXE-FFDD00?style=for-the-badge&logo=windows&logoColor=FFDD00&labelColor=0D0D0F" alt="Windows v1.2.0 EXE" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/SieveSetup-v1.2.1.exe">
+    <img src="https://img.shields.io/badge/Windows-v1.2.1%20EXE-FFDD00?style=for-the-badge&logo=windows&logoColor=FFDD00&labelColor=0D0D0F" alt="Windows v1.2.1 EXE" />
   </a>
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.1.1.apk">
-    <img src="https://img.shields.io/badge/Android-v1.1.1%20APK-FFDD00?style=for-the-badge&logo=android&logoColor=FFDD00&labelColor=0D0D0F" alt="Android v1.1.1 APK" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.2.1.apk">
+    <img src="https://img.shields.io/badge/Android-v1.2.1%20APK-FFDD00?style=for-the-badge&logo=android&logoColor=FFDD00&labelColor=0D0D0F" alt="Android v1.2.1 APK" />
   </a>
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/sieve-linux-v1.2.0-x86_64.tar.gz">
-    <img src="https://img.shields.io/badge/Linux-v1.2.0%20x86__64-FFDD00?style=for-the-badge&logo=linux&logoColor=FFDD00&labelColor=0D0D0F" alt="Linux v1.2.0 x86_64" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/sieve-linux-v1.2.1-x86_64.tar.gz">
+    <img src="https://img.shields.io/badge/Linux-v1.2.1%20x86__64-FFDD00?style=for-the-badge&logo=linux&logoColor=FFDD00&labelColor=0D0D0F" alt="Linux v1.2.1 x86_64" />
   </a>
   <img src="https://img.shields.io/badge/Stack-Rust%20%2B%20Win32%20%2B%20Kotlin%20%2B%20systemd-18181D?style=for-the-badge&logo=rust&logoColor=FFDD00&labelColor=0D0D0F" alt="Rust + Win32 + Kotlin + systemd" />
 </p>
@@ -58,10 +58,10 @@
   <img src="docs/images/sieve-features.jpg" alt="Sieve NetTools v1.0.0 Ekosistemi — Windows Masaüstü ve Android Mobil Özellikleri" width="100%" />
 </p>
 
-## Sieve NetTools (Windows v1.1.1)
+## Sieve NetTools (Windows v1.2.1)
 
 - **Sıfır Kernel Sürücüsü & Anti-Cheat Dostu:** `WinDivert` veya ağ sürücüsü yüklemez. **Riot Vanguard, Easy Anti-Cheat, Faceit, Steam**, e-Devlet ve Türk bankaları sabit **Hariç Tutma Kalkanı** ile her zaman doğrudan bağlanır.
-- **Gerçek Kurulumlu & Ultra Hafif Masaüstü Deneyimi:** `SieveSetup-v1.1.1.exe` ile tek seferde kurulur. Arka planda yalnızca hafif Rust (`tokio`) servisi ve native Win32 tepsi simgesi (~2–6 MB RAM) çalışır; kontrol paneli kapatıldığında WebView2 arayüzü bellekten **tamamen çıkar (0 MB UI RAM)**.
+- **Gerçek Kurulumlu & Ultra Hafif Masaüstü Deneyimi:** `SieveSetup-v1.2.1.exe` ile tek seferde kurulur. Arka planda yalnızca hafif Rust (`tokio`) servisi ve native Win32 tepsi simgesi (~2–6 MB RAM) çalışır; kontrol paneli kapatıldığında WebView2 arayüzü bellekten **tamamen çıkar (0 MB UI RAM)**.
 - **v1.1.0 Yeni Masaüstü & Altyapı Özellikleri:**
   - **Eduroam / Kampüs Oyun Modu (FortiGate DPI + DoT + UDP Tünel)** ve **Sosyal Medya Kriz Modu** tek tık anahtarları.
   - **Gizlilik Korumalı Tanı Arşivi + Sorun İşaretle:** Alan adları, IP ve sırlar maskelenmiş `.txt` tanı raporu oluşturma.
@@ -83,16 +83,16 @@
 
 ---
 
-## Sieve NetTools Mobile (Android v1.1.1)
+## Sieve NetTools Mobile (Android v1.2.1)
 
 Sieve NetTools Mobile (**Android 8.0+**) masaüstüyle **aynı Rust çekirdeğini** (`crates/sieve-core` + `crates/sieve-android`) paylaşır; root gerektirmez, uzak VPN sunucusu kullanmaz. **v1.1.0** ile **Sanal LAN & Oyun Odası**, **Tek Tık Discord Erişim & Ses (UDP) Tanısı**, **Resmi İmza Doğrulamalı Discord APK İndirici & Güncelleme Uyarıcısı**, **WorkManager 2 Saatlik Hızlı Güncelleme Kontrolü**, **Eduroam Wi-Fi Simgesi & Kablonet/TurkNet DPI Altyapı Düzeltmeleri** ve **12 Dil Desteği** eklendi.
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.1.1.apk">
-    <img src="https://img.shields.io/badge/APK%20%C4%B0ndir-Sieve%20Android%20v1.1.1-FFDD00?style=for-the-badge&logo=android&logoColor=0D0D0F&labelColor=0D0D0F" alt="Sieve Android v1.1.1 APK İndir" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.2.1.apk">
+    <img src="https://img.shields.io/badge/APK%20%C4%B0ndir-Sieve%20Android%20v1.2.1-FFDD00?style=for-the-badge&logo=android&logoColor=0D0D0F&labelColor=0D0D0F" alt="Sieve Android v1.2.1 APK İndir" />
   </a>
-  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.1.1">
-    <img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm%20Notlar%C4%B1-v1.1.1-18181D?style=for-the-badge&logo=github&logoColor=FFDD00&labelColor=0D0D0F" alt="v1.1.1 Sürüm Notları" />
+  <a href="https://github.com/conquERROR76/sieve/releases/tag/v1.2.1">
+    <img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm%20Notlar%C4%B1-v1.2.1-18181D?style=for-the-badge&logo=github&logoColor=FFDD00&labelColor=0D0D0F" alt="v1.2.1 Sürüm Notları" />
   </a>
 </p>
 
@@ -128,31 +128,31 @@ Sieve NetTools Mobile (**Android 8.0+**) masaüstüyle **aynı Rust çekirdeğin
 - **Yerel DNS Sızıntı Testi & Uygulama İçi İnternet Hız Testi:** `bash.ws` ile DNS sızıntı doğrulaması; Ookla Speedtest, FAST.com ve Cloudflare Speed Test.
 - **Aranabilir Terimler Sözlüğü (TR / EN / AR / RU):** Tüm DPI, SNI, DoH, DoT, QUIC, MITM, PAC kavramlarının 4 dilde sade açıklamaları.
 
-> **Android v1.1.1 Kurulum & Doğrulama:**
-> - [Sieve-NetTools-v1.1.1.apk](https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.1.1.apk) (`com.sieve.android`, v1.1.1)
+> **Android v1.2.1 Kurulum & Doğrulama:**
+> - [Sieve-NetTools-v1.2.1.apk](https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.2.1.apk) (`com.sieve.android`, v1.2.1)
 > - **SHA-256:** `134cbb2139d85eeb3a9a281d3f2576991057427d281b95725a148f3ea47a4ab6`
 > - Kaynak kodları ve derleme adımları için [android/README.md](android/README.md) sayfasına bakabilirsiniz.
 
 ---
 
-## Sieve NetTools Linux (v1.1.1)
+## Sieve NetTools Linux (v1.2.1)
 
 Sieve artık **Ubuntu, Debian, Arch, Fedora ve SteamOS (Steam Deck)** üzerinde tek bir hafif Rust ikilisi (`sieve-linux`) olarak çalışır. Ağır masaüstü/WebKitGTK bağımlılığı taşımaz; yalnızca `127.0.0.1:18090` üzerinde çalışan modern **bykyo** web kontrol paneli, `systemd` servis desteği ve root gerektirmeyen yerel PAC/SOCKS5/HTTP CONNECT proxy modu sunar.
 
 <p align="center">
-  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/sieve-linux-v1.1.1-x86_64.tar.gz">
-    <img src="https://img.shields.io/badge/Linux%20%C4%B0ndir-sieve--linux%20v1.1.1%20x86__64-FFDD00?style=for-the-badge&logo=linux&logoColor=0D0D0F&labelColor=0D0D0F" alt="Sieve Linux v1.1.1 İndir" />
+  <a href="https://github.com/conquERROR76/sieve/releases/latest/download/sieve-linux-v1.2.1-x86_64.tar.gz">
+    <img src="https://img.shields.io/badge/Linux%20%C4%B0ndir-sieve--linux%20v1.2.1%20x86__64-FFDD00?style=for-the-badge&logo=linux&logoColor=0D0D0F&labelColor=0D0D0F" alt="Sieve Linux v1.2.1 İndir" />
   </a>
 </p>
 
 ```bash
-tar -xzf sieve-linux-v1.1.1-x86_64.tar.gz
-cd sieve-linux-v1.1.1-x86_64
+tar -xzf sieve-linux-v1.2.1-x86_64.tar.gz
+cd sieve-linux-v1.2.1-x86_64
 ./install.sh
 # Kontrol Paneli: http://127.0.0.1:18090  |  PAC: http://127.0.0.1:18080/sieve.pac
 ```
 
-- **SHA-256 (`sieve-linux-v1.1.1-x86_64.tar.gz`):** `ba40ea5bc91c9e9421f6aefca7ec9253e57a5ff86f3763636c211eda4345de22`
+- **SHA-256 (`sieve-linux-v1.2.1-x86_64.tar.gz`):** `111724850a8df9c9bad5c34a058d00ca69ac183e204bc86e18c4eabd86b9de9b`
 - Ayrıntılı kurulum ve `systemd` komutları için [linux/README.md](linux/README.md) dosyasına bakın.
 
 ---
@@ -255,7 +255,7 @@ Sanal ağ sürücüsü kurmadan (Vanguard/EAC güvenli) tek tıkla `ChaCha20-Pol
 Sieve, antivirüs yanlış alarmlarını (false positive) en aza indirmek için sıfır child shell süreci, packer/obfuscator kullanmama ve tam PE kimlik bilgileri ilkeleriyle derlenir. Kurulum dosyasının bütünlüğünü her sürümde yayınlanan `SHA256SUMS.txt` ile doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\SieveSetup-v1.1.1.exe -Algorithm SHA256
+Get-FileHash .\SieveSetup-v1.2.1.exe -Algorithm SHA256
 # dd5c260e119e1577f5ff39c228fa559b1e80306041b851976b33809168fabf91
 ```
 
