@@ -130,7 +130,7 @@ Sieve NetTools Mobile (**Android 8.0+**) masaüstüyle **aynı Rust çekirdeğin
 
 > **Android v1.2.1 Kurulum & Doğrulama:**
 > - [Sieve-NetTools-v1.2.1.apk](https://github.com/conquERROR76/sieve/releases/latest/download/Sieve-NetTools-v1.2.1.apk) (`com.sieve.android`, v1.2.1)
-> - **SHA-256:** `134cbb2139d85eeb3a9a281d3f2576991057427d281b95725a148f3ea47a4ab6`
+> - **SHA-256:** `83da05ce0c1f40a5add8688b15960e84e4c0de13bdf26cdd6544957f8d03c6ba`
 > - Kaynak kodları ve derleme adımları için [android/README.md](android/README.md) sayfasına bakabilirsiniz.
 
 ---
@@ -256,7 +256,7 @@ Sieve, antivirüs yanlış alarmlarını (false positive) en aza indirmek için 
 
 ```powershell
 Get-FileHash .\SieveSetup-v1.2.1.exe -Algorithm SHA256
-# dd5c260e119e1577f5ff39c228fa559b1e80306041b851976b33809168fabf91
+# 4d058cb448e2f795031b3e772cfd4bd595a69acd964a4c858f30f88c8fa939cb
 ```
 
 | Tarama Platformu | Kapsam | Durum |
